@@ -288,3 +288,63 @@ import {buildClaimSheet,orderedPairs,buildMatrix,winAt,reachableClaims,OPEN} fro
   open.rows.forEach(r=>assert.ok(r.hit<=r.win+0.06,`${r.add}/${r.drop} lands ${r.hit} > win ${r.win}`));
   assert.equal(Math.round(edited.rows.find(r=>r.add==="a"&&r.drop==="r3").win*100),Math.round(winAt(curve,81)*100));
 }
+
+// ---- Playoff Lineup Builder ----
+{
+  const {playoffWeeks,optimalLineup,weekValue,buildPlayoffPlan,qualification}=await import("../lib/in-season-playoffs.ts");
+  const mk=(over)=>({id:"L",type:"Dynasty",eliminated:false,ok:true,name:"L",status:"in_season",week:13,fetchedAt:"",playoffWeekStart:15,settings:{playoff_round_type:0,trade_deadline:12},...over});
+  // playoff weeks: Niskayuna is hardcoded; standard follows rounds and round type
+  assert.deepEqual(playoffWeeks(mk({id:NISKAYUNA_LEAGUE_ID})),[15,16,17]);
+  assert.deepEqual(playoffWeeks(mk({playoffTeams:6})),[15,16,17]);
+  assert.deepEqual(playoffWeeks(mk({playoffTeams:4})),[15,16]);
+  assert.deepEqual(playoffWeeks(mk({playoffTeams:4,settings:{playoff_round_type:1}})),[15,16,17]);
+  assert.equal(playoffWeeks(mk({playoffTeams:4,playoffWeekStart:0,settings:{}})),null);
+
+  // weekValue: projection, bye, estimate (only when the schedule confirms a game), none
+  const payload={season:"2026",week:13,weeks:[15],fallbackWeek:14,fetchedAt:"",
+    schedule:{BUF:{15:{opp:"NE",home:true}},KC:{15:null},MIA:{15:{opp:"NYJ",home:false}}},
+    leagues:{L:{leagueId:"L",points:{a:{15:20,14:18},b:{14:12},c:{14:9},d:{}}}}};
+  const pl=(id,position,team,over={})=>({id,name:"P"+id,position,team,status:"Active",injuryStatus:"",...over});
+  assert.deepEqual(weekValue(payload,"L",pl("a","RB","BUF"),15),{pts:20,basis:"projection",opp:"NE",home:true});
+  assert.equal(weekValue(payload,"L",pl("c","RB","KC"),15).basis,"bye");
+  assert.deepEqual([weekValue(payload,"L",pl("b","RB","BUF"),15).basis,weekValue(payload,"L",pl("b","RB","BUF"),15).pts],["estimate",12]);
+  assert.equal(weekValue(payload,"L",pl("d","RB","MIA"),15).basis,"none");
+  assert.equal(weekValue({...payload,schedule:null},"L",pl("b","RB","BUF"),15).basis,"none","no schedule, no estimate");
+
+  // optimal lineup: best total, byes never start, flex takes the best leftover, dedicated slots are filled first
+  const slots=["QB","RB","RB","FLEX"];
+  const roster=[pl("q","QB","BUF"),pl("r1","RB","BUF"),pl("r2","RB","BUF"),pl("r3","RB","BUF"),pl("w1","WR","BUF"),pl("r4","RB","KC")];
+  const val={q:20,r1:15,r2:12,r3:11,w1:13,r4:30};
+  const v=(p)=>p.team==="KC"?{pts:0,basis:"bye",opp:null,home:null}:{pts:val[p.id],basis:"projection",opp:null,home:null};
+  const best=optimalLineup(slots,roster,v);
+  assert.equal(best.total,20+15+12+13);
+  assert.deepEqual(best.rows.map(r=>r.player&&r.player.id),["q","r1","r2","w1"]);
+  assert.ok(!best.rows.some(r=>r.player&&r.player.id==="r4"),"bye RB is not started");
+  // a lineup with nobody eligible leaves the slot empty instead of inventing a player
+  assert.equal(optimalLineup(["QB","TE"],[pl("q","QB","BUF")],v).rows[1].player,null);
+
+  // a full plan: my team vs the playoff field, with a bye weakness
+  const tm=(rosterId,wins,players,over={})=>({rosterId,owner:"o"+rosterId,players:players.map(p=>p.id),playerDetails:players,starters:[],points:wins*100,wins,losses:7-wins,ties:0,waiverBudget:null,...over});
+  const mineRoster=[pl("q","QB","BUF"),pl("r1","RB","KC"),pl("r2","RB","BUF"),pl("w1","WR","BUF")];
+  const otherA=[pl("oq","QB","BUF"),pl("or1","RB","BUF"),pl("or2","RB","BUF"),pl("ow","WR","BUF")];
+  const otherB=[pl("pq","QB","BUF"),pl("pr1","RB","BUF"),pl("pr2","RB","BUF"),pl("pw","WR","BUF")];
+  const lg=mk({playoffTeams:2,settings:{playoff_round_type:1,trade_deadline:12},rosterPositions:["QB","RB","RB","WR","BN"],teams:[tm("1",6,mineRoster,{isMine:true}),tm("2",7,otherA),tm("3",1,otherB)]});
+  const pts={q:20,r1:14,r2:9,w1:12,oq:22,or1:15,or2:14,ow:13,pq:5,pr1:5,pr2:5,pw:5};
+  const pay2={season:"2026",week:13,weeks:[15,16],fallbackWeek:14,fetchedAt:"",schedule:{BUF:{15:{opp:"NE",home:true},16:{opp:"NE",home:true}},KC:{15:null,16:{opp:"DEN",home:true}}},
+    leagues:{L:{leagueId:"L",points:Object.fromEntries(Object.entries(pts).map(([id,x])=>[id,{14:x,15:x,16:x}]))}}};
+  assert.equal(qualification(lg).status,"in");
+  const plan=buildPlayoffPlan(lg,pay2);
+  assert.deepEqual(plan.weeks.map(w=>w.week),[15,16]);
+  const w15=plan.weeks[0], w16=plan.weeks[1];
+  assert.equal(w15.byeStarters.map(p=>p.id).join(),"r1","r1 is on bye in week 15");
+  assert.equal(w15.total,20+9+12,"week 15 lineup leaves the bye RB out and an RB slot empty");
+  assert.equal(w15.lineup.filter(r=>!r.player).length,1);
+  assert.ok(w15.byeCost>=14-0.01,"bye cost is what r1 would have scored");
+  assert.equal(w16.total,20+14+9+12);
+  assert.equal(w15.fieldSize,2);assert.equal(w15.fieldRank,2,"the other playoff team projects higher");
+  assert.ok(plan.weaknesses.some(w=>w.id==="bye:15"&&w.severity==="high"),"empty slot from a bye is a high-severity weakness");
+  assert.equal(plan.tradeDeadlineWeek,12);
+  // never invents data: no payload means 0-point lineup and a data note
+  const none=buildPlayoffPlan(lg,null);
+  assert.equal(none.weeks[0].total,0);assert.ok(none.dataNotes.length>0);
+}

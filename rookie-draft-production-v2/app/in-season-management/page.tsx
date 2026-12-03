@@ -12,6 +12,7 @@ import { useInSeasonState } from "./use-in-season-state";
 import LeagueOverviewView from "./league-overview-view";
 import LineupView, { type LineupOutlook } from "./lineup-view";
 import ManagersView from "./managers-view";
+import PlayoffLineupsView from "./playoff-lineups-view";
 import ManagerModal from "./manager-modal";
 import GuillotineWaivers from "./guillotine-waivers";
 import OverviewSnapshot from "./overview-snapshot";
@@ -19,7 +20,7 @@ import { buildManagerCards } from "@/lib/in-season-managers";
 import type { LeagueTransactions } from "@/lib/in-season-managers";
 import styles from "./in-season-management.module.css";
 
-type Section = "overview" | "lineups" | "league-overview" | "waivers" | "guillotine" | "players" | "managers";
+type Section = "overview" | "lineups" | "playoff-lineups" | "league-overview" | "waivers" | "guillotine" | "players" | "managers";
 type SleeperCheck = {
   key: string;
   configuredName: string;
@@ -47,7 +48,7 @@ function displayDate(value: string | null) {
 
 export default function InSeasonManagementPage() {
   const pathname = usePathname();
-  const section: Section = pathname.endsWith("/lineups") ? "lineups" : pathname.endsWith("/league-overview") ? "league-overview" : pathname.endsWith("/waivers") ? "waivers" : pathname.endsWith("/guillotine") ? "guillotine" : pathname.endsWith("/players") ? "players" : pathname.endsWith("/managers") ? "managers" : "overview";
+  const section: Section = pathname.endsWith("/playoff-lineups") ? "playoff-lineups" : pathname.endsWith("/lineups") ? "lineups" : pathname.endsWith("/league-overview") ? "league-overview" : pathname.endsWith("/waivers") ? "waivers" : pathname.endsWith("/guillotine") ? "guillotine" : pathname.endsWith("/players") ? "players" : pathname.endsWith("/managers") ? "managers" : "overview";
   const [checks, setChecks] = useState<SleeperCheck[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -167,6 +168,7 @@ export default function InSeasonManagementPage() {
       {section === "overview" && leagueData.length > 0 && <DataHealth leagues={leagueData} />}
       {section === "managers" && <ManagersView cards={managerCards} loaded={leagueData.length > 0} txLoading={txLoading} txError={txError} onOpenManager={openManager} />}
       {section === "lineups" && <LineupView leagues={leagueData} intents={intents} onOpenManager={openManager} outlook={outlook} />}
+      {section === "playoff-lineups" && <PlayoffLineupsView leagues={leagueData} />}
       {section === "league-overview" && <LeagueOverviewView leagues={leagueData} intents={intents} onIntent={setIntent} saveError={saveError} onOpenManager={openManager} />}
 
       {section === "guillotine" && <GuillotineWaivers onOpenManager={openManager} />}
