@@ -58,6 +58,8 @@ export async function GET(request: Request) {
           }
         }
       }
+      // Players projected at 0 in every week (inactive, not playing) add nothing but size, so they are left out.
+      for (const id of Object.keys(points)) if (Object.values(points[id]).every((v) => v <= 0)) delete points[id];
       leagues[entry.id] = { leagueId: entry.id, points };
     } catch (error) {
       leagues[entry.id] = { leagueId: entry.id, points: {}, error: error instanceof Error ? error.message : "Projections unavailable" };
