@@ -65,3 +65,21 @@
 .errorBanner{display:flex;gap:8px;align-items:center;padding:10px 12px;border-radius:10px;background:rgba(255,113,132,.12);color:#ffb3bf;font-size:12px}
 .footnote{margin:0;color:#7890b1;font-size:10px;line-height:1.5}
 @media(max-width:640px){.hero{flex-direction:column}.weeks{grid-template-columns:1fr}}
+
+.hint{margin:-4px 0 10px;color:#7890b1;font-size:11px}
+button.groupCell{border:1px solid transparent;text-align:left;cursor:pointer;font:inherit}
+button.groupCell:hover{border-color:#20395f}
+.groupOn{border-color:#20e2dd!important;background:rgba(32,226,221,.08)!important}
+.groupDetail{margin-top:12px;padding:12px;border-radius:10px;background:#0a1629;border:1px solid #20395f}
+.groupDetail h4{margin:0 0 8px;font-size:12px;color:#fff}
+.groupDetail ol{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.groupDetail li{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 10px;border-radius:8px;background:#10213a;font-size:12px;color:#cfe0f5}
+.mineRow{box-shadow:inset 0 0 0 1px rgba(32,226,221,.65);background:rgba(32,226,221,.08)!important}
+.gdRank{color:#20e2dd;font-weight:900;font-size:11px}
+.gdMain{display:grid;gap:3px;min-width:0}
+.gdMain b{color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gdMain small{color:#7890b1;font-size:10px;line-height:1.4}
+.gdBar{display:block;height:4px;border-radius:99px;background:#1b2f4d;overflow:hidden}
+.gdBar i{display:block;height:100%;background:#20e2dd}
+.gdPts{display:grid;text-align:right;font-weight:900;color:#fff;font-variant-numeric:tabular-nums}
+.gdPts small{color:#7890b1;font-size:9px;font-weight:700}

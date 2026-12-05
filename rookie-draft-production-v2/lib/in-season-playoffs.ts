@@ -7,6 +7,7 @@ import {
   playerFlag,
   playoffFormat,
   slotLabel,
+  teamLabel,
   SLOT_ELIGIBILITY,
   type LeagueData,
   type PlayerDetail,
@@ -161,6 +162,12 @@ export function optimalLineup(slots: string[], players: PlayerDetail[], valueOf:
   return { rows, total: Math.round(rows.reduce((sum, row) => sum + (row.value?.pts ?? 0), 0) * 100) / 100 };
 }
 
+/** Only long-term trouble counts for playoff planning: Out/IR/PUP/suspended/no team. Questionable and Doubtful should be back by then. */
+export function longTermFlag(player: PlayerDetail): { label: string } | null {
+  const flag = playerFlag(player);
+  return flag && flag.severity === "critical" ? { label: flag.label } : null;
+}
+
 /** Roster players who can start: not on IR/reserve or taxi. */
 export function startablePlayers(team: TeamData): PlayerDetail[] {
   const reserve = new Set(team.reserve || []), taxi = new Set(team.taxi || []);
@@ -192,7 +199,8 @@ export type PlayoffWeekPlan = {
   fieldBest: number | null;
 };
 
-export type GroupGap = { group: string; weeks: { week: number; mine: number; median: number; rank: number; of: number }[]; avgRank: number; avgGap: number };
+export type GroupTeam = { rosterId: string; label: string; seed: number; bubble: boolean; isMine: boolean; rank: number; avg: number; weeks: number[]; players: { name: string; avg: number }[] };
+export type GroupGap = { group: string; teams: GroupTeam[]; weeks: { week: number; mine: number; median: number; rank: number; of: number }[]; avgRank: number; avgGap: number };
 export type Weakness = { id: string; severity: "high" | "watch"; title: string; detail: string; weeks: number[] };
 
 export type PlayoffTeamPlan = {
@@ -235,7 +243,13 @@ export function buildPlayoffPlan(league: LeagueData, payload: PlayoffProjectionP
   if (!qual || !weeks || !mine) return null;
   const slots = activeSlots(league);
   const standings = buildStandings(league, mine.rosterId);
-  const field = standings.filter((row) => row.rank <= qual.cutoff).map((row) => row.team);
+  // Playoff teams plus bubble teams (outside the cutoff but within a win of the last team in), so the comparison covers who you could face or displace.
+  const wins = (r: StandingRow) => r.wins + r.ties / 2;
+  const lastIn = standings[qual.cutoff - 1];
+  const fieldRows = standings.filter((row) => row.rank <= qual.cutoff || row.team.rosterId === mine.rosterId || (lastIn && wins(row) >= wins(lastIn) - 1));
+  const field = fieldRows.map((row) => row.team);
+  const fieldInfo = new Map(fieldRows.map((row) => [row.team.rosterId, row]));
+  const teamAcc: Record<string, Map<string, { weekPts: number[]; players: Map<string, { name: string; total: number; n: number }> }>> = {};
   const labels = roundLabels(league, weeks);
   const dataNotes: string[] = [];
   if (!payload) dataNotes.push("Projections have not loaded yet.");
@@ -267,7 +281,24 @@ export function buildPlayoffPlan(league: LeagueData, payload: PlayoffProjectionP
     // Every playoff team's best total this week, using the same projections.
     const rivals = field.map((team) => {
       const result = optimalLineup(slots, startablePlayers(team), (p) => weekValue(payload, league.id, p, week));
-      return { rosterId: team.rosterId, total: result.total, groups: groupPoints(result.rows) };
+      for (const row of result.rows) {
+        if (!row.player) continue;
+        const group = (teamAcc[row.player.position] ||= new Map());
+        const entry = group.get(team.rosterId) || { weekPts: [], players: new Map() };
+        group.set(team.rosterId, entry);
+        const player = entry.players.get(row.player.id) || { name: row.player.name, total: 0, n: 0 };
+        player.total += row.value?.pts ?? 0; player.n += 1;
+        entry.players.set(row.player.id, player);
+      }
+      const groupTotals = groupPoints(result.rows);
+      for (const group of GROUPS) {
+        if (!slots.some((slot) => eligibleFor(slot, group))) continue;
+        const map = (teamAcc[group] ||= new Map());
+        const entry = map.get(team.rosterId) || { weekPts: [], players: new Map() };
+        map.set(team.rosterId, entry);
+        entry.weekPts[i] = groupTotals[group] || 0;
+      }
+      return { rosterId: team.rosterId, total: result.total, groups: groupTotals };
     });
     const totals = rivals.map((r) => r.total);
     const mineTotal = best.total;
@@ -287,13 +318,18 @@ export function buildPlayoffPlan(league: LeagueData, payload: PlayoffProjectionP
       byeStarters, byeCost: round1(Math.max(0, ignoringByes.total - best.total)),
       estimated: starters.filter((p) => valueFor(p).basis === "estimate"),
       unprojected: starters.filter((p) => valueFor(p).basis === "none"),
-      flagged: starters.map((player) => ({ player, flag: playerFlag(player) })).filter((x) => x.flag).map((x) => ({ player: x.player, label: x.flag!.label })),
+      flagged: starters.map((player) => ({ player, flag: longTermFlag(player) })).filter((x) => x.flag).map((x) => ({ player: x.player, label: x.flag!.label })),
       fieldRank: rank, fieldSize: rivals.length, fieldMedian: median(totals), fieldBest: others.length ? Math.max(...others.map((r) => r.total)) : null,
     });
   }
 
   const groups: GroupGap[] = Object.entries(groupAcc).map(([group, list]) => ({
     group, weeks: list,
+    teams: [...(teamAcc[group] || new Map()).entries()].map(([rosterId, entry]) => {
+      const info = fieldInfo.get(rosterId)!;
+      const weekPts = weeks.map((_, w) => entry.weekPts[w] ?? 0);
+      return { rosterId, label: teamLabel(info.team), seed: info.rank, bubble: info.rank > qual.cutoff, isMine: rosterId === mine.rosterId, rank: 0, avg: round1(weekPts.reduce((a, b) => a + b, 0) / weekPts.length), weeks: weekPts.map(round1), players: [...entry.players.values()].map((p) => ({ name: p.name, avg: round1(p.total / p.n) })).sort((a, b) => b.avg - a.avg) };
+    }).sort((a, b) => b.avg - a.avg || a.seed - b.seed).map((team, index) => ({ ...team, rank: index + 1 })),
     avgRank: round1(list.reduce((s, w) => s + w.rank, 0) / list.length),
     avgGap: round1(list.reduce((s, w) => s + (w.mine - w.median), 0) / list.length),
   }));
@@ -301,13 +337,18 @@ export function buildPlayoffPlan(league: LeagueData, payload: PlayoffProjectionP
   return {
     leagueId: league.id, weeks: planWeeks, groups, qualification: qual, dataNotes,
     tradeDeadlineWeek: Number(league.settings?.trade_deadline || 0) > 0 && Number(league.settings?.trade_deadline) < 99 ? Number(league.settings?.trade_deadline) : null,
-    weaknesses: findWeaknesses(planWeeks, groups, startablePlayers(mine), slots),
+    weaknesses: findWeaknesses(planWeeks, groups, startablePlayers(mine), slots, (mine.playerDetails || []).filter((p) => (mine.reserve || []).includes(p.id))),
   };
 }
 
 /** Plain-language problems worth fixing before the deadline, most serious first. */
-export function findWeaknesses(weeks: PlayoffWeekPlan[], groups: GroupGap[], roster: PlayerDetail[], slots: string[]): Weakness[] {
+export function findWeaknesses(weeks: PlayoffWeekPlan[], groups: GroupGap[], roster: PlayerDetail[], slots: string[], injuredReserve: PlayerDetail[] = []): Weakness[] {
   const out: Weakness[] = [];
+  // 0. Long-term injuries sitting on IR: they are left out of every lineup above.
+  const longTerm = injuredReserve.map((player) => ({ player, flag: longTermFlag(player) })).filter((x) => x.flag);
+  if (longTerm.length) {
+    out.push({ id: "ir", severity: "watch", weeks: weeks.map((w) => w.week), title: `${longTerm.length} long-term injur${longTerm.length === 1 ? "y" : "ies"} on IR`, detail: longTerm.map((x) => `${x.player.name} (${x.player.position}, ${x.flag!.label})`).join(", ") + ". They are left out of the lineups above, so check whether any could be back for the playoffs." });
+  }
   // 1. Byes that cost points or leave a slot empty.
   for (const w of weeks) {
     const empty = w.lineup.filter((row) => !row.player).length;
@@ -327,8 +368,8 @@ export function findWeaknesses(weeks: PlayoffWeekPlan[], groups: GroupGap[], ros
     if (bottomThird && g.avgGap <= -1.5) {
       out.push({
         id: `group:${g.group}`, severity: g.avgRank > of * 0.85 || g.avgGap <= -6 ? "high" : "watch", weeks: g.weeks.map((w) => w.week),
-        title: `${g.group} trails the playoff field`,
-        detail: `Your best ${g.group} lineup projects about ${Math.abs(g.avgGap).toFixed(1)} points per week below the median playoff team and ranks about ${Math.round(g.avgRank)} of ${of}.`,
+        title: `${g.group} trails the playoff and bubble teams`,
+        detail: `Your best ${g.group} lineup projects about ${Math.abs(g.avgGap).toFixed(1)} points per week below the median playoff or bubble team and ranks about ${Math.round(g.avgRank)} of ${of}.`,
       });
     }
   }
@@ -336,14 +377,14 @@ export function findWeaknesses(weeks: PlayoffWeekPlan[], groups: GroupGap[], ros
   for (const position of ["QB", "RB", "WR", "TE"]) {
     const needed = slots.filter((slot) => eligibleFor(slot, position) && (SLOT_ELIGIBILITY[slot] || [slot]).length === 1).length;
     if (!needed) continue;
-    const healthy = roster.filter((p) => p.position === position && !playerFlag(p));
+    const healthy = roster.filter((p) => p.position === position && !longTermFlag(p));
     if (healthy.length <= needed) {
       out.push({ id: `depth:${position}`, severity: "watch", weeks: weeks.map((w) => w.week), title: `No ${position} depth`, detail: `You carry ${healthy.length} healthy ${position}${healthy.length === 1 ? "" : "s"} for ${needed} dedicated slot${needed === 1 ? "" : "s"}. One injury or bye leaves the slot to a flex or an empty spot.` });
     }
   }
   // 4. Trust problems in the plan itself.
   for (const w of weeks) {
-    if (w.flagged.length) out.push({ id: `injury:${w.week}`, severity: "watch", weeks: [w.week], title: `Week ${w.week}: ${w.flagged.length} planned starter${w.flagged.length === 1 ? " is" : "s are"} listed with a status`, detail: w.flagged.map((f) => `${f.player.name} (${f.label})`).join(", ") + ". Check these before relying on the plan." });
+    if (w.flagged.length) out.push({ id: `injury:${w.week}`, severity: "watch", weeks: [w.week], title: `Week ${w.week}: ${w.flagged.length} planned starter${w.flagged.length === 1 ? " has" : "s have"} a long-term injury or status`, detail: w.flagged.map((f) => `${f.player.name} (${f.label})`).join(", ") + ". Check these before relying on the plan." });
   }
   const noProj = [...new Set(weeks.flatMap((w) => w.unprojected.map((p) => p.name)))];
   if (noProj.length) out.push({ id: "noproj", severity: "watch", weeks: weeks.map((w) => w.week), title: "Some starters have no projection yet", detail: `${noProj.join(", ")} ${noProj.length === 1 ? "has" : "have"} no Sleeper projection for a playoff week, so the plan counts them as 0 and may undersell them.` });

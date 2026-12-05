@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CalendarClock, RefreshCw, Trophy } from "lucide-react";
 import NflPlayerName from "@/components/NflPlayerName";
 import { findMine, isGuillotine, sortLeagues, teamLabel, type LeagueData } from "@/lib/in-season";
-import { buildPlayoffPlan, playoffWeeks, qualification, type PlayoffProjectionPayload, type PlayoffTeamPlan, type PlayoffWeekPlan, type ValueBasis } from "@/lib/in-season-playoffs";
+import { buildPlayoffPlan, playoffWeeks, qualification, type GroupGap, type PlayoffProjectionPayload, type PlayoffTeamPlan, type PlayoffWeekPlan, type ValueBasis } from "@/lib/in-season-playoffs";
 import css from "./playoff-lineups.module.css";
 
 const BASIS_TEXT: Record<ValueBasis, string> = { projection: "", estimate: "est.", bye: "BYE", none: "no proj." };
@@ -19,7 +19,7 @@ function WeekCard({ plan }: { plan: PlayoffWeekPlan }) {
         <div className={css.total}><b>{plan.total.toFixed(1)}</b><small>projected</small></div>
       </header>
       <div className={css.fieldLine}>
-        {plan.fieldRank != null && plan.fieldSize > 1 && <span>#{plan.fieldRank} of {plan.fieldSize} playoff teams</span>}
+        {plan.fieldRank != null && plan.fieldSize > 1 && <span>#{plan.fieldRank} of {plan.fieldSize} playoff/bubble teams</span>}
         {ahead != null && plan.fieldSize > 1 && <span className={ahead >= 0 ? css.good : css.bad}>{ahead >= 0 ? "+" : ""}{ahead.toFixed(1)} vs median</span>}
       </div>
       <ul className={css.lineup}>
@@ -56,7 +56,31 @@ function WeekCard({ plan }: { plan: PlayoffWeekPlan }) {
   );
 }
 
+function GroupDetail({ group }: { group: GroupGap }) {
+  const best = Math.max(...group.teams.map((t) => t.avg), 1);
+  return (
+    <div className={css.groupDetail}>
+      <h4>{group.group}: playoff and bubble teams, ranked by projected points per week</h4>
+      <ol>
+        {group.teams.map((team) => (
+          <li key={team.rosterId} className={team.isMine ? css.mineRow : ""}>
+            <span className={css.gdRank}>#{team.rank}</span>
+            <span className={css.gdMain}>
+              <b>{team.isMine ? `${team.label} (you)` : team.label}</b>
+              <small>Seed {team.seed}{team.bubble ? " · bubble" : ""} · {team.players.map((p) => `${p.name} ${p.avg.toFixed(1)}`).join(", ") || "no starters"}</small>
+              <span className={css.gdBar}><i style={{ width: `${Math.max(4, (team.avg / best) * 100)}%` }} /></span>
+            </span>
+            <span className={css.gdPts}>{team.avg.toFixed(1)}<small>{team.weeks.map((w) => w.toFixed(0)).join(" / ")}</small></span>
+          </li>
+        ))}
+      </ol>
+      <p className={css.footnote}>Points are each team&rsquo;s best projected lineup at {group.group} (including flex slots) per playoff week. Small numbers under the average are the individual weeks.</p>
+    </div>
+  );
+}
+
 function TeamPanel({ league, plan }: { league: LeagueData; plan: PlayoffTeamPlan }) {
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
   const q = plan.qualification;
   const mine = findMine(league);
   const record = `${q.row.wins}-${q.row.losses}${q.row.ties ? `-${q.row.ties}` : ""}`;
@@ -90,20 +114,21 @@ function TeamPanel({ league, plan }: { league: LeagueData; plan: PlayoffTeamPlan
 
       {plan.groups.length > 0 && (
         <div className={css.groups}>
-          <h3>Position groups vs the other playoff teams</h3>
+          <h3>Position groups vs the other playoff and bubble teams</h3><p className={css.hint}>Tap a position to see every team ranked.</p>
           <div className={css.groupGrid}>
             {plan.groups.map((g) => {
               const of = g.weeks[0]?.of ?? 0;
               const tone = of >= 3 && g.avgRank > of * (2 / 3) ? css.bad : g.avgRank <= Math.max(1, of / 3) ? css.good : "";
               return (
-                <div key={g.group} className={css.groupCell}>
+                <button type="button" key={g.group} aria-expanded={openGroup === g.group} className={`${css.groupCell} ${openGroup === g.group ? css.groupOn : ""}`} onClick={() => setOpenGroup(openGroup === g.group ? null : g.group)}>
                   <b>{g.group}</b>
                   <span className={tone}>avg rank {g.avgRank.toFixed(1)} of {of}</span>
                   <small>{g.avgGap >= 0 ? "+" : ""}{g.avgGap.toFixed(1)} vs median / wk</small>
-                </div>
+                </button>
               );
             })}
           </div>
+          {openGroup && plan.groups.find((g) => g.group === openGroup) && <GroupDetail group={plan.groups.find((g) => g.group === openGroup)!} />}
         </div>
       )}
 
@@ -148,7 +173,7 @@ export default function PlayoffLineupsView({ leagues }: { leagues: LeagueData[] 
         <div>
           <div className={css.kicker}>Playoff planning</div>
           <h2>Playoff Lineup Builder</h2>
-          <p>The best lineup your roster can field in each playoff week, compared with the other playoff teams in your league, so you can spot weak positions and bye-week problems while trades are still open. Projections come from Sleeper under each league&rsquo;s own scoring. Players Sleeper has not projected are labelled, never guessed.</p>
+          <p>The best lineup your roster can field in each playoff week, compared with the other playoff and bubble teams in your league, so you can spot weak positions and bye-week problems while trades are still open. Projections come from Sleeper under each league&rsquo;s own scoring. Players Sleeper has not projected are labelled, never guessed.</p>
         </div>
       </div>
 
@@ -173,7 +198,7 @@ export default function PlayoffLineupsView({ leagues }: { leagues: LeagueData[] 
           {loading && !payload && <div className={css.empty}><RefreshCw size={18} className={css.spin} /><strong>Loading playoff-week projections…</strong></div>}
           {error && <div className={css.errorBanner} role="alert"><AlertTriangle size={16} /> {error}. No lineup numbers are shown without projections.</div>}
           {payload?.missingWeeks?.length ? <p className={css.note}><AlertTriangle size={13} /> Sleeper has no projections yet for week{payload.missingWeeks.length === 1 ? "" : "s"} {payload.missingWeeks.join(", ")}.</p> : null}
-          {active && activePlan && (payload || !loading) && <TeamPanel league={active} plan={activePlan} />}
+          {active && activePlan && (payload || !loading) && <TeamPanel key={active.id} league={active} plan={activePlan} />}
         </>
       )}
 

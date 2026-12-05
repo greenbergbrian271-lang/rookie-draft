@@ -348,3 +348,40 @@ import {buildClaimSheet,orderedPairs,buildMatrix,winAt,reachableClaims,OPEN} fro
   const none=buildPlayoffPlan(lg,null);
   assert.equal(none.weeks[0].total,0);assert.ok(none.dataNotes.length>0);
 }
+
+// ---- Playoff Lineup Builder: injuries, IR, bubble teams, position group detail ----
+{
+  const {buildPlayoffPlan,longTermFlag}=await import("../lib/in-season-playoffs.ts");
+  const pl=(id,position,over={})=>({id,name:"P"+id,position,team:"BUF",status:"Active",injuryStatus:"",...over});
+  // only long-term statuses count
+  assert.equal(longTermFlag(pl("a","RB",{injuryStatus:"Questionable"})),null);
+  assert.equal(longTermFlag(pl("a","RB",{injuryStatus:"Doubtful"})),null);
+  assert.equal(longTermFlag(pl("a","RB",{injuryStatus:"IR"})).label,"IR");
+  assert.equal(longTermFlag(pl("a","RB",{injuryStatus:"Out"})).label,"Out");
+
+  const tm=(rosterId,wins,players,over={})=>({rosterId,owner:"o"+rosterId,players:players.map(p=>p.id),playerDetails:players,starters:[],points:wins*100,wins,losses:10-wins,ties:0,waiverBudget:null,...over});
+  const mine=[pl("q","QB"),pl("r1","RB",{injuryStatus:"Questionable"}),pl("r2","RB"),pl("ir","RB",{injuryStatus:"IR"})];
+  const a=[pl("aq","QB"),pl("ar1","RB"),pl("ar2","RB")];
+  const b=[pl("bq","QB"),pl("br1","RB"),pl("br2","RB")];
+  const far=[pl("fq","QB"),pl("fr1","RB"),pl("fr2","RB")];
+  const lg={id:"L",type:"Dynasty",eliminated:false,ok:true,name:"L",status:"in_season",week:13,fetchedAt:"",playoffTeams:2,playoffWeekStart:15,settings:{playoff_round_type:1},rosterPositions:["QB","RB","RB","BN"],
+    teams:[tm("1",8,mine,{isMine:true,reserve:["ir"]}),tm("2",9,a),tm("3",7,b),tm("4",2,far)]};
+  const pts={q:20,r1:15,r2:10,ir:12,aq:22,ar1:16,ar2:14,bq:10,br1:6,br2:5,fq:30,fr1:30,fr2:30};
+  const pay={season:"2026",week:13,weeks:[15,16],fallbackWeek:14,fetchedAt:"",schedule:{BUF:{15:{opp:"NE",home:true},16:{opp:"NE",home:true}}},
+    leagues:{L:{leagueId:"L",points:Object.fromEntries(Object.entries(pts).map(([id,x])=>[id,{14:x,15:x,16:x}]))}}};
+  const plan=buildPlayoffPlan(lg,pay);
+  // Questionable starter is not flagged; the IR player is called out and kept out of the lineup
+  assert.ok(plan.weeks.every(w=>w.flagged.length===0),"questionable starters are not flagged");
+  assert.ok(plan.weaknesses.some(w=>w.id==="ir"&&/P ir|Pir/.test(w.detail)),"IR player is listed");
+  assert.ok(!plan.weeks[0].lineup.some(r=>r.player&&r.player.id==="ir"));
+  // Field: playoff teams (2 of 4 = rosters 2 and 1) plus the bubble team (7 wins, within a win of the last team in at 8); the 2-win team is out
+  const rbGroup=plan.groups.find(g=>g.group==="RB");
+  assert.deepEqual(rbGroup.teams.map(t=>t.rosterId).sort(),["1","2","3"]);
+  assert.equal(rbGroup.teams.find(t=>t.rosterId==="3").bubble,true);
+  assert.equal(rbGroup.teams.find(t=>t.rosterId==="2").bubble,false);
+  // Ranked by projected RB points per week: team 2 (16+14=30), me (15+10=25), team 3 (6+5=11)
+  assert.deepEqual(rbGroup.teams.map(t=>[t.rosterId,t.rank,t.avg]),[["2",1,30],["1",2,25],["3",3,11]]);
+  assert.equal(rbGroup.teams[1].isMine,true);
+  assert.deepEqual(rbGroup.teams[0].players.map(p=>p.name),["Par1","Par2"]);
+  assert.equal(plan.weeks[0].fieldSize,3);
+}
