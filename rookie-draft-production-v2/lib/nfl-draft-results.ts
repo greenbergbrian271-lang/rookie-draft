@@ -91,6 +91,10 @@ function extract(root:any){
 export async function getNflDraftPicks(draftYear=2027):Promise<NflDraftPick[]>{
   const archived=historicalWorkbookPicks(draftYear);
   if(draftYear<2027&&archived.length)return archived;
+  return fetchLivePicks(draftYear);
+}
+
+async function fetchLivePicks(draftYear:number):Promise<NflDraftPick[]>{
   try{
     const calls=Array.from({length:7},(_,i)=>fetch("https://site.web.api.espn.com/apis/v2/scoreboard/header?draft_year="+draftYear+"&draft_round="+(i+1),{next:{revalidate:60}}).then(r=>r.ok?r.json():null).catch(()=>null));
     const payloads=(await Promise.all(calls)).filter(Boolean);
@@ -102,3 +106,4 @@ export async function getNflDraftPicks(draftYear=2027):Promise<NflDraftPick[]>{
 }
 
 export function normalizeDraftName(value:any){return norm(value)}
+
