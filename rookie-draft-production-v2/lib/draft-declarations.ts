@@ -21,3 +21,15 @@ export async function loadLearnedHosts():Promise<string[]>{
     return Array.isArray(v?.hosts)?v.hosts.map((x:any)=>String(x.host||x)).filter(Boolean):[];
   }catch{return[]}
 }
+
+// Master underclassmen tracker link: one per draft class, edited from the gear icon in the Draft Declarations popup.
+export const trackerKey=(draftClass:number)=>`draft_declarations_tracker_url_${draftClass}`;
+// Starting link for the current cycle; replace it from the gear icon whenever a new tracker is published.
+export const DEFAULT_TRACKERS:Record<number,string>={2027:"https://www.nfl.com/news/2027-nfl-draft-underclassmen-tracker-which-college-football-players-intend-to-enter"};
+export const defaultTrackerUrl=(draftClass:number)=>DEFAULT_TRACKERS[draftClass]||"";
+export async function loadTrackerUrl(draftClass:number):Promise<string>{
+  try{
+    const c=await ensureTursoSchema(),r=rows(await c.execute({sql:"select value from settings where key=?",args:[trackerKey(draftClass)]}))[0] as any;
+    return r?String(r.value||""):defaultTrackerUrl(draftClass);
+  }catch{return defaultTrackerUrl(draftClass)}
+}

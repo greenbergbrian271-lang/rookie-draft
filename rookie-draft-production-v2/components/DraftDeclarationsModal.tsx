@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useMemo,useRef,useState} from "react";
-import {Search,ClipboardList,Users,ArrowLeft,ExternalLink,CheckCircle2,AlertTriangle,Plus,X} from "lucide-react";
+import {Search,ClipboardList,Users,ArrowLeft,ExternalLink,CheckCircle2,AlertTriangle,Plus,X,Settings} from "lucide-react";
 import {useDraftClass} from "@/lib/use-draft-class";
 import {schoolStyle} from "@/lib/school-colors";
 
@@ -35,9 +35,18 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
  const [rows,setRows]=useState<Row[]>([]),[showUndecided,setShowUndecided]=useState(false),[applying,setApplying]=useState(false),[reviewKind,setReviewKind]=useState<"scan"|"manual">("scan");
  const [entries,setEntries]=useState<{playerId:string;decision:"DECLARED"|"RETURNING";source:string}[]>([{playerId:"",decision:"DECLARED",source:""}]);
  const cancel=useRef(false),[startedAt,setStartedAt]=useState(0);
+ const [tracker,setTracker]=useState(""),[trackerEdit,setTrackerEdit]=useState(false),[trackerDraft,setTrackerDraft]=useState(""),[trackerSaving,setTrackerSaving]=useState(false),[trackerErr,setTrackerErr]=useState("");
+
+ async function loadTracker(){try{const j=await fetch(`/api/draft-declarations/tracker?draftClass=${draftClass}`,{cache:"no-store"}).then(r=>r.json());setTracker(typeof j?.url==="string"?j.url:"")}catch{}}
+ async function saveTracker(){
+  setTrackerSaving(true);setTrackerErr("");
+  try{const r=await fetch("/api/draft-declarations/tracker",{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({draftClass,url:trackerDraft})}),j=await r.json();if(!r.ok)throw new Error(j.error||"Could not save the link.");setTracker(j.url||"");setTrackerEdit(false)}
+  catch(e:any){setTrackerErr(e?.message||"Could not save the link.")}
+  finally{setTrackerSaving(false)}
+ }
 
  async function load(){setBusy(true);setError("");try{const [p,t,a]=await Promise.all([fetch("/api/players",{cache:"no-store"}).then(r=>r.json()),fetch("/api/workflow-tags?tag=DECLARES",{cache:"no-store"}).then(r=>r.json()),fetch("/api/workflow-tags?tag=ALL_STAR",{cache:"no-store"}).then(r=>r.json()).catch(()=>[])]);setPlayers(Array.isArray(p)?p:[]);/* an accepted all-star invite counts as declared */setDeclared(new Set([...(Array.isArray(t)?t:[]),...(Array.isArray(a)?a:[])].map((x:any)=>String(x.playerId))))}catch{setError("Could not load players from the cloud database.")}finally{setBusy(false)}}
- useEffect(()=>{if(open){cancel.current=true;setMode("home");setSearch("");setScope("ALL");setPhase("intro");setRows([]);setScanNotes([]);setShowUndecided(false);setEntries([{playerId:"",decision:"DECLARED",source:""}]);setError("");void load()}else cancel.current=true},[open,draftClass]);
+ useEffect(()=>{if(open){cancel.current=true;setMode("home");setSearch("");setScope("ALL");setPhase("intro");setRows([]);setScanNotes([]);setShowUndecided(false);setEntries([{playerId:"",decision:"DECLARED",source:""}]);setError("");setTrackerEdit(false);setTrackerErr("");void load();void loadTracker()}else cancel.current=true},[open,draftClass]);
 
  const current=useMemo(()=>players.filter(p=>p.draft_class===draftClass),[players,draftClass]);
  const undecidedAll=useMemo(()=>current.filter(p=>!declared.has(String(p.id))).sort((a,b)=>a.position.localeCompare(b.position)||a.name.localeCompare(b.name)),[current,declared]);
@@ -124,7 +133,17 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
   <div className="page-head"><div><div className="ey">GM Tools · {draftClass} class</div><h2 id="declarations-title">Draft Declarations</h2></div><button className="small ghost" disabled={applying} onClick={closeAll}>Close</button></div>
   {mode!=="home"&&!applying&&<button className="small ghost" onClick={home} style={{marginBottom:12}}><ArrowLeft size={14}/> Back to options</button>}
 
-  {mode==="home"&&<><p className="muted">Nothing here changes a player until you approve it. Declared saves the status only; Returning runs the returning-player flow and moves the player and his scouting report to {draftClass+1}.</p>
+  {mode==="home"&&<><div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",margin:"0 0 12px"}}>
+    {tracker?<a className="button small" href={tracker} target="_blank" rel="noreferrer" style={{display:"inline-flex",gap:6,alignItems:"center"}}><ExternalLink size={14}/> {draftClass} Underclassmen Tracker</a>:<span className="muted">No underclassmen tracker link set for the {draftClass} class.</span>}
+    <button className="small ghost" aria-label="Underclassmen tracker settings" title="Underclassmen tracker link settings" onClick={()=>{setTrackerDraft(tracker);setTrackerErr("");setTrackerEdit(v=>!v)}}><Settings size={16}/></button>
+   </div>
+   {trackerEdit&&<div className="card" style={{padding:12,marginBottom:12,display:"grid",gap:8}}>
+    <label style={{display:"grid",gap:4}}>Master underclassmen tracker link ({draftClass} class)<input value={trackerDraft} onChange={e=>setTrackerDraft(e.target.value)} placeholder="https://…" onKeyDown={e=>{if(e.key==="Enter"&&!trackerSaving)void saveTracker()}}/></label>
+    <p className="muted" style={{fontSize:12,margin:0}}>Saved per draft class, so next year you can paste a new link. Scans use this page as a starting point. Leave it blank to clear.</p>
+    {trackerErr&&<div className="notice" role="alert">{trackerErr}</div>}
+    <div style={{display:"flex",gap:8}}><button className="small" disabled={trackerSaving} onClick={saveTracker}>{trackerSaving?"Saving…":"Save link"}</button><button className="small ghost" disabled={trackerSaving} onClick={()=>setTrackerEdit(false)}>Cancel</button></div>
+   </div>}
+   <p className="muted">Nothing here changes a player until you approve it. Declared saves the status only; Returning runs the returning-player flow and moves the player and his scouting report to {draftClass+1}.</p>
    <div className="grid" style={{gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:12}}>
     <button className="card" style={{textAlign:"left",padding:18,display:"block",width:"100%",cursor:"pointer"}} onClick={()=>setMode("scan")}><Search size={22}/><h3>Scan for draft decisions</h3><p className="muted">Searches trusted sources for each undecided player, then shows what it found for your review.</p></button>
     <button className="card" style={{textAlign:"left",padding:18,display:"block",width:"100%",cursor:"pointer"}} onClick={()=>setMode("manual")}><ClipboardList size={22}/><h3>Manual Draft Declaration</h3><p className="muted">Tell it the players and their status. A source is optional and teaches future scans where to look.</p></button>

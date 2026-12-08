@@ -1,5 +1,5 @@
 import {ensureTursoSchema,rows} from "@/lib/turso";
-import {TRUSTED_HOSTS,SOCIAL_HOSTS,hostOf,hostMatches,isOfficialSchoolHost,loadLearnedHosts} from "@/lib/draft-declarations";
+import {TRUSTED_HOSTS,SOCIAL_HOSTS,hostOf,hostMatches,isOfficialSchoolHost,loadLearnedHosts,loadTrackerUrl} from "@/lib/draft-declarations";
 
 export const maxDuration=60;
 const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
@@ -7,7 +7,7 @@ const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
 type Evidence={outlet:string;url:string;headline:string;date:string;claim:string;kind:"news"|"official"|"social"|"learned";grounded:boolean};
 type Result={playerId:number;decision:"DECLARED"|"RETURNING"|"UNDECIDED";confidence:"High"|"Medium"|"Low"|"None";summary:string;evidence:Evidence[]};
 
-function prompt(players:any[],learned:string[]){
+function prompt(players:any[],learned:string[],tracker:string){
   const today=new Date().toISOString().slice(0,10),cls=players[0]?.draft_class;
   return `Today is ${today}. You are researching college football players who are eligible for the ${cls} NFL Draft (held in April ${cls}).
 For each player below, use Google Search to find out whether he has publicly announced a decision to (a) DECLARE for the NFL Draft or (b) RETURN to school / withdraw from the draft for another college season.
@@ -15,7 +15,7 @@ For each player below, use Google Search to find out whether he has publicly ann
 Rules:
 - Only treat a decision as made if a trusted source reports a concrete announcement by the player (or official confirmation by his school/agent). Mock drafts, speculation, "expected to", "considering", rankings and old-year news do NOT count; those are UNDECIDED.
 - Trusted sources: NFL.com, ESPN, CBS Sports, NBC Sports, Fox Sports, Sports Illustrated, Yahoo Sports, USA Today, The Athletic, NYT, ProFootballTalk, 247Sports, On3, Rivals, NCAA.com, the player's school official athletics site, and the player's own verified social account (X/Instagram).${learned.length?" Also trusted because the user supplied them: "+learned.join(", ")+".":""}
-- The news must concern the ${cls} draft cycle. Ignore declarations for earlier years.
+${tracker?"- Start with the master underclassmen tracker the user maintains: "+tracker+" . Use it to find each player's status, but still cite the underlying trusted report where one exists.\n":""}- The news must concern the ${cls} draft cycle. Ignore declarations for earlier years.
 - Match the right person: same name AND same school AND position.
 - Never guess. If you cannot find a qualifying report, the decision is UNDECIDED with no evidence.
 - Every piece of evidence must be a real page you found, with its real URL.
@@ -61,9 +61,9 @@ export async function POST(req:Request){
     const declared=new Set((rows(await c.execute({sql:"select player_id from workflow_tags where tag in ('DECLARES','ALL_STAR')",args:[]})) as any[]).map(r=>Number(r.player_id)));
     const todo=players.filter(p=>!declared.has(Number(p.id)));
     if(!todo.length)return Response.json({results:[]});
-    const learned=await loadLearnedHosts();
+    const learned=await loadLearnedHosts(),tracker=await loadTrackerUrl(Number(todo[0]?.draft_class)||2027);
 
-    const json=await callGemini(prompt(todo,learned),apiKey);
+    const json=await callGemini(prompt(todo,learned,tracker),apiKey);
     const cand=json?.candidates?.[0];
     const text=(cand?.content?.parts||[]).map((x:any)=>String(x?.text||"")).join("");
     // Hosts the search engine actually retrieved; evidence must match one of these to count as grounded.
