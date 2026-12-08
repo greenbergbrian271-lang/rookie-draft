@@ -1,5 +1,6 @@
 import {ensureTursoSchema,rows} from "@/lib/turso";
 import {TRUSTED_HOSTS,SOCIAL_HOSTS,hostOf,hostMatches,isOfficialSchoolHost,loadLearnedHosts,loadTrackerUrl} from "@/lib/draft-declarations";
+import {readTracker,schoolsAgree,normalizePlayerName} from "@/lib/draft-tracker";
 
 export const maxDuration=60;
 const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
@@ -7,7 +8,7 @@ const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
 type Evidence={outlet:string;url:string;headline:string;date:string;claim:string;kind:"news"|"official"|"social"|"learned";grounded:boolean};
 type Result={playerId:number;decision:"DECLARED"|"RETURNING"|"UNDECIDED";confidence:"High"|"Medium"|"Low"|"None";summary:string;evidence:Evidence[]};
 
-function prompt(players:any[],learned:string[],tracker:string){
+function prompt(players:any[],learned:string[]){
   const today=new Date().toISOString().slice(0,10),cls=players[0]?.draft_class;
   return `Today is ${today}. You are researching college football players who are eligible for the ${cls} NFL Draft (held in April ${cls}).
 For each player below, use Google Search to find out whether he has publicly announced a decision to (a) DECLARE for the NFL Draft or (b) RETURN to school / withdraw from the draft for another college season.
@@ -15,7 +16,7 @@ For each player below, use Google Search to find out whether he has publicly ann
 Rules:
 - Only treat a decision as made if a trusted source reports a concrete announcement by the player (or official confirmation by his school/agent). Mock drafts, speculation, "expected to", "considering", rankings and old-year news do NOT count; those are UNDECIDED.
 - Trusted sources: NFL.com, ESPN, CBS Sports, NBC Sports, Fox Sports, Sports Illustrated, Yahoo Sports, USA Today, The Athletic, NYT, ProFootballTalk, 247Sports, On3, Rivals, NCAA.com, the player's school official athletics site, and the player's own verified social account (X/Instagram).${learned.length?" Also trusted because the user supplied them: "+learned.join(", ")+".":""}
-${tracker?"- Start with the master underclassmen tracker the user maintains: "+tracker+" . Use it to find each player's status, but still cite the underlying trusted report where one exists.\n":""}- The news must concern the ${cls} draft cycle. Ignore declarations for earlier years.
+- The news must concern the ${cls} draft cycle. Ignore declarations for earlier years.
 - Match the right person: same name AND same school AND position.
 - Never guess. If you cannot find a qualifying report, the decision is UNDECIDED with no evidence.
 - Every piece of evidence must be a real page you found, with its real URL.
@@ -39,8 +40,11 @@ async function callGemini(text:string,apiKey:string){
     last=await r.text();
     if(r.ok)return JSON.parse(last);
     if(r.status!==429&&r.status<500)break;
+    if(attempt===2)break;
   }
-  throw new Error("Search request failed: "+last.slice(0,200));
+  let reason=last.slice(0,200);
+  try{const e=JSON.parse(last)?.error;if(e)reason=(e.status?e.status+": ":"")+String(e.message||"").slice(0,180)}catch{}
+  throw new Error("The search service rejected the request ("+reason+")");
 }
 
 function parseArray(text:string):any[]{
@@ -50,20 +54,51 @@ function parseArray(text:string):any[]{
   try{const v=JSON.parse(clean.slice(start,end+1));return Array.isArray(v)?v:[]}catch{return[]}
 }
 
+// Step 1 of a scan: read the master underclassmen tracker directly (no AI) and match its list to the undecided players.
+async function trackerPhase(body:any){
+  const draftClass=Number(body?.draftClass)||2027,wanted=new Set<number>((Array.isArray(body?.playerIds)?body.playerIds:[]).map(Number).filter(Boolean));
+  const url=await loadTrackerUrl(draftClass);
+  if(!url)return Response.json({tracker:{ok:false,url:"",count:0,error:"No tracker link is set for this class (gear icon).",unmatched:[]},results:[]});
+  const read=await readTracker(url);
+  if(!read.ok)return Response.json({tracker:{ok:false,url,count:0,error:read.error||"Could not read the tracker.",unmatched:[]},results:[]});
+  const c=await ensureTursoSchema();
+  const all=rows(await c.execute({sql:"select id,name,position,college,draft_class from players where draft_class=?",args:[draftClass]})) as any[];
+  const byName=new Map<string,any[]>();
+  for(const p of all){const k=normalizePlayerName(p.name);if(!k)continue;(byName.get(k)||byName.set(k,[]).get(k)!).push(p)}
+  const host=hostOf(url),outlet=host==="nfl.com"?"NFL.com tracker":host||"Tracker";
+  const results:any[]=[],unmatched:string[]=[],used=new Set<number>();
+  for(const e of read.entries){
+    const cands=byName.get(normalizePlayerName(e.name))||[];
+    const samePos=(p:any)=>String(p.position||"").toUpperCase()===e.position;
+    const best=cands.find(p=>schoolsAgree(p.college||"",e.school)&&samePos(p))||cands.find(p=>schoolsAgree(p.college||"",e.school))||cands.find(samePos)||(cands.length===1?cands[0]:null);
+    if(!best){unmatched.push(e.name+" ("+e.position+", "+e.school+")");continue}
+    if(!wanted.has(Number(best.id))||used.has(Number(best.id)))continue; // already declared / not in this scan
+    used.add(Number(best.id));
+    const schoolOk=schoolsAgree(best.college||"",e.school),posOk=samePos(best);
+    const confidence=schoolOk&&posOk?"High":schoolOk||posOk?"Medium":"Low";
+    const evidence:any[]=[{outlet,url,headline:"Listed under "+e.school,date:"",claim:"Listed as intending to enter the "+draftClass+" draft.",kind:hostMatches(host,TRUSTED_HOSTS)?"news":"learned",grounded:true}];
+    if(e.url){const h=hostOf(e.url);evidence.push({outlet:"Announcement linked by the tracker"+(h?" ("+h+")":""),url:e.url,headline:"",date:"",claim:"",kind:"tracker",grounded:true})}
+    results.push({playerId:Number(best.id),decision:"DECLARED",confidence,summary:"Listed on the "+outlet+" under "+e.school+(schoolOk&&posOk?".":" (school/position differs from your list, so check it).") ,evidence,via:"tracker"});
+  }
+  return Response.json({tracker:{ok:true,url,count:read.entries.length,matched:results.length,unmatched:unmatched.slice(0,40)},results});
+}
+
 export async function POST(req:Request){
   try{
+    const body=await req.json();
+    if(body?.phase==="tracker")return await trackerPhase(body);
     const apiKey=process.env.GEMINI_API_KEY;
     if(!apiKey)return Response.json({error:"GEMINI_API_KEY is not configured for this deployment, so web scanning is unavailable."},{status:503});
-    const body=await req.json(),ids:number[]=(Array.isArray(body?.playerIds)?body.playerIds:[]).map(Number).filter(Boolean).slice(0,8);
+    const ids:number[]=(Array.isArray(body?.playerIds)?body.playerIds:[]).map(Number).filter(Boolean).slice(0,8);
     if(!ids.length)return Response.json({error:"playerIds required"},{status:400});
     const c=await ensureTursoSchema(),marks=ids.map(()=>"?").join(",");
     const players=rows(await c.execute({sql:`select id,name,position,college,draft_class from players where id in (${marks})`,args:ids})) as any[];
     const declared=new Set((rows(await c.execute({sql:"select player_id from workflow_tags where tag in ('DECLARES','ALL_STAR')",args:[]})) as any[]).map(r=>Number(r.player_id)));
     const todo=players.filter(p=>!declared.has(Number(p.id)));
     if(!todo.length)return Response.json({results:[]});
-    const learned=await loadLearnedHosts(),tracker=await loadTrackerUrl(Number(todo[0]?.draft_class)||2027);
+    const learned=await loadLearnedHosts();
 
-    const json=await callGemini(prompt(todo,learned,tracker),apiKey);
+    const json=await callGemini(prompt(todo,learned),apiKey);
     const cand=json?.candidates?.[0];
     const text=(cand?.content?.parts||[]).map((x:any)=>String(x?.text||"")).join("");
     // Hosts the search engine actually retrieved; evidence must match one of these to count as grounded.

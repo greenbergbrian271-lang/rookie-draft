@@ -11,7 +11,7 @@ type Evidence={outlet:string;url:string;headline:string;date:string;claim:string
 type Row={playerId:number;name:string;position:string;college:string;assessment:"DECLARED"|"RETURNING"|"UNDECIDED";confidence:string;summary:string;evidence:Evidence[];call:Call;source?:string;state?:"ok"|"error";message?:string};
 const LABEL:Record<string,string>={DECLARED:"Declared",RETURNING:"Returning",UNDECIDED:"No decision found",SKIP:"Skip"};
 const COLOR:Record<string,string>={DECLARED:"#34d399",RETURNING:"#fbbf24",UNDECIDED:"#8aa4c8",SKIP:"#8aa4c8"};
-const BATCH=5,CONCURRENCY=2;
+const BATCH=3,CONCURRENCY=2;
 const isUrl=(s:string)=>/^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(s.trim());
 const norm=(s:string)=>(s||"").toLowerCase();
 
@@ -31,7 +31,7 @@ function PlayerPicker({options,value,onChange}:{options:Player[];value:string;on
 export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boolean;onClose:()=>void;onDone?:()=>void}){
  const draftClass=useDraftClass();
  const [mode,setMode]=useState<Mode>("home"),[players,setPlayers]=useState<Player[]>([]),[declared,setDeclared]=useState<Set<string>>(new Set()),[search,setSearch]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
- const [scope,setScope]=useState("ALL"),[phase,setPhase]=useState<"intro"|"running"|"review">("intro"),[progress,setProgress]=useState({done:0,total:0}),[scanNotes,setScanNotes]=useState<string[]>([]);
+ const [scope,setScope]=useState("ALL"),[phase,setPhase]=useState<"intro"|"running"|"review">("intro"),[progress,setProgress]=useState({done:0,total:0}),[scanNotes,setScanNotes]=useState<string[]>([]),[stage,setStage]=useState<"tracker"|"search">("tracker");
  const [rows,setRows]=useState<Row[]>([]),[showUndecided,setShowUndecided]=useState(false),[applying,setApplying]=useState(false),[reviewKind,setReviewKind]=useState<"scan"|"manual">("scan");
  const [entries,setEntries]=useState<{playerId:string;decision:"DECLARED"|"RETURNING";source:string}[]>([{playerId:"",decision:"DECLARED",source:""}]);
  const cancel=useRef(false),[startedAt,setStartedAt]=useState(0);
@@ -58,28 +58,47 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
 
  async function runScan(){
   const targets=scanTargets;if(!targets.length)return;
-  cancel.current=false;setError("");setScanNotes([]);setRows([]);setPhase("running");setStartedAt(Date.now());setProgress({done:0,total:targets.length});
-  const batches:Player[][]=[];for(let i=0;i<targets.length;i+=BATCH)batches.push(targets.slice(i,i+BATCH));
-  const out=new Map<number,any>(),notes:string[]=[];let next=0,fatal="";
+  cancel.current=false;setError("");setScanNotes([]);setRows([]);setPhase("running");setStartedAt(Date.now());setStage("tracker");setProgress({done:0,total:targets.length});
+  const out=new Map<number,any>(),notes:string[]=[],failures=new Map<string,string[]>();
+  // Step 1: the master underclassmen tracker, read directly (no AI, fast).
+  try{
+   const r=await fetch("/api/draft-declarations/scan",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({phase:"tracker",draftClass,playerIds:targets.map(p=>p.id)})});
+   const j=await r.json().catch(()=>({}));
+   if(!r.ok)notes.push("Underclassmen tracker check failed ("+(j.error||"HTTP "+r.status)+"), so every player was searched on the web instead.");
+   else{
+    const t=j.tracker||{};
+    if(!t.ok)notes.push("Underclassmen tracker could not be read ("+(t.error||"unknown reason")+"), so every player was searched on the web instead.");
+    else{
+     for(const x of j.results||[])out.set(Number(x.playerId),x);
+     notes.push("Tracker read: "+t.count+" players listed, "+(t.matched||0)+" matched your undecided "+draftClass+" players."+((t.unmatched||[]).length?" Not in your list: "+t.unmatched.slice(0,8).join("; ")+(t.unmatched.length>8?" and "+(t.unmatched.length-8)+" more":"")+".":""));
+    }
+   }
+  }catch{notes.push("Underclassmen tracker check hit a network error, so every player was searched on the web instead.")}
+  if(cancel.current)return;
+  // Step 2: only players the tracker did not cover get searched on NFL.com, ESPN, CBS, X and the other trusted outlets.
+  const rest=targets.filter(p=>!out.has(Number(p.id)));
+  setStage("search");setProgress({done:0,total:rest.length});setStartedAt(Date.now());
+  const batches:Player[][]=[];for(let i=0;i<rest.length;i+=BATCH)batches.push(rest.slice(i,i+BATCH));
+  let next=0,fatal="";
   async function worker(){
    while(!cancel.current&&!fatal){
     const mine=next++;if(mine>=batches.length)return;const b=batches[mine];
     try{
      const r=await fetch("/api/draft-declarations/scan",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({playerIds:b.map(p=>p.id)})});
-     const j=await r.json();
-     if(r.status===503){fatal=j.error||"Scanning is not configured.";return}
-     if(!r.ok)notes.push(b.map(p=>p.name).join(", ")+": "+(j.error||"scan failed")+" — not scanned, try again.");
+     const j=await r.json().catch(()=>null);
+     if(r.status===503){fatal=(j&&j.error)||"Scanning is not configured.";return}
+     if(!r.ok||!j){const why=(j&&j.error)||(r.status===504?"the search timed out":"HTTP "+r.status);failures.set(why,[...(failures.get(why)||[]),...b.map(p=>p.name)])}
      else for(const x of j.results||[])out.set(Number(x.playerId),x);
-    }catch{notes.push(b.map(p=>p.name).join(", ")+": network error — not scanned.")}
+    }catch{const why="network error";failures.set(why,[...(failures.get(why)||[]),...b.map(p=>p.name)])}
     setProgress(pr=>({...pr,done:Math.min(pr.total,pr.done+b.length)}));
    }
   }
   await Promise.all(Array.from({length:CONCURRENCY},worker));
   if(cancel.current)return;
-  if(fatal){setError(fatal);setPhase("intro");return}
+  if(fatal&&!out.size){setError(fatal);setPhase("intro");return}
+  if(fatal)notes.push("Web search was skipped: "+fatal);
+  for(const [why,names] of failures)notes.push(names.length+" player"+(names.length===1?"":"s")+" not searched ("+why+"): "+names.slice(0,6).join(", ")+(names.length>6?" and "+(names.length-6)+" more":"")+". Run the scan again to retry just the undecided players.");
   const built:Row[]=targets.filter(p=>out.has(Number(p.id))).map(p=>{const x=out.get(Number(p.id));const sure=x.decision!=="UNDECIDED"&&(x.confidence==="High"||x.confidence==="Medium");return toRow(p,{assessment:x.decision,confidence:x.confidence,summary:x.summary||"",evidence:x.evidence||[],call:sure?x.decision:"SKIP"})});
-  const missed=targets.length-built.length;
-  if(missed>0&&!notes.length)notes.push(missed+" player(s) came back without a result.");
   setScanNotes(notes);setRows(built);setReviewKind("scan");setPhase("review");
  }
 
@@ -155,11 +174,11 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
    <div style={{maxHeight:420,overflowY:"auto",marginTop:12}}>{undecided.map(p=><div key={p.id} className="card" style={{padding:10,marginBottom:6,display:"flex",justifyContent:"space-between",gap:12,alignItems:"center"}}><div><strong>{p.name}</strong><div className="muted" style={{fontSize:12}}>{p.position} · {p.college||"College not set"}</div></div><button className="small" onClick={()=>{setEntries([{playerId:String(p.id),decision:"DECLARED",source:""}]);setMode("manual");setPhase("intro")}}>Record decision</button></div>)}{!busy&&!undecided.length&&<p className="muted">No undecided players match.</p>}</div></>}
 
   {mode==="scan"&&phase==="intro"&&<div>
-   <p className="muted">Scans NFL.com, ESPN, CBS Sports and the other trusted outlets, plus school sites and player social accounts, and any sources you've taught it. Speculation and mock drafts don't count. Early in the cycle most players will correctly come back as no decision.</p>
+   <p className="muted">Step 1 reads your master underclassmen tracker link (gear icon on the previous screen) and marks anyone listed there. Step 2 searches NFL.com, ESPN, CBS Sports, the other trusted outlets, school sites and player social accounts, but only for players the tracker did not list. Speculation and mock drafts don't count. Nothing is saved until you approve it.</p>
    <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap",margin:"12px 0"}}><label style={{display:"flex",gap:8,alignItems:"center"}}>Position<select value={scope} onChange={e=>setScope(e.target.value)}><option value="ALL">All ({undecidedAll.length})</option>{positions.map(p=><option key={p} value={p}>{p} ({undecidedAll.filter(x=>x.position===p).length})</option>)}</select></label><button disabled={busy||!scanTargets.length} onClick={runScan}>Scan {scanTargets.length} player{scanTargets.length===1?"":"s"}</button></div>
-   <p className="muted" style={{fontSize:12}}>Rough estimate, based on the number of players selected: about {Math.max(1,Math.ceil(scanTargets.length/BATCH/CONCURRENCY*0.4))}–{Math.max(2,Math.ceil(scanTargets.length/BATCH/CONCURRENCY*0.8))} minutes. Keep this window open.</p></div>}
+   <p className="muted" style={{fontSize:12}}>The tracker step takes seconds. The search step, for players the tracker does not list, takes about {Math.max(1,Math.ceil(scanTargets.length/BATCH/CONCURRENCY*0.4))}–{Math.max(2,Math.ceil(scanTargets.length/BATCH/CONCURRENCY*0.8))} minutes if nobody is on the tracker. Keep this window open.</p></div>}
 
-  {mode==="scan"&&phase==="running"&&<div><h3>Scanning…</h3><div style={{height:10,borderRadius:6,background:"#0a1b31",border:"1px solid #25456f",overflow:"hidden",margin:"10px 0"}}><div style={{height:"100%",width:`${progress.total?progress.done/progress.total*100:0}%`,background:"#67e8f9",transition:"width .3s"}}/></div><p className="muted">{progress.done} of {progress.total} players checked{progress.done>=BATCH&&startedAt?` · about ${Math.max(1,Math.ceil((Date.now()-startedAt)/progress.done*(progress.total-progress.done)/60000))} min left`:""}</p><p className="muted" style={{fontSize:12}}>Keep this popup open; closing it cancels the scan. You can use other browser tabs meanwhile.</p><button className="ghost small" onClick={()=>{cancel.current=true;setPhase("intro")}}>Cancel</button></div>}
+  {mode==="scan"&&phase==="running"&&<div><h3>{stage==="tracker"?"Checking the underclassmen tracker…":"Searching NFL.com, ESPN, CBS, X and other trusted sources…"}</h3><div style={{height:10,borderRadius:6,background:"#0a1b31",border:"1px solid #25456f",overflow:"hidden",margin:"10px 0"}}><div style={{height:"100%",width:`${progress.total?progress.done/progress.total*100:0}%`,background:"#67e8f9",transition:"width .3s"}}/></div><p className="muted">{stage==="tracker"?"Reading the master tracker first.":progress.done+" of "+progress.total+" remaining players searched (players found on the tracker are already done)"}{stage==="search"&&progress.done>=BATCH&&startedAt?` · about ${Math.max(1,Math.ceil((Date.now()-startedAt)/progress.done*(progress.total-progress.done)/60000))} min left`:""}</p><p className="muted" style={{fontSize:12}}>Keep this popup open; closing it cancels the scan. You can use other browser tabs meanwhile.</p><button className="ghost small" onClick={()=>{cancel.current=true;setPhase("intro")}}>Cancel</button></div>}
 
   {mode==="manual"&&phase!=="review"&&<div style={{display:"grid",gap:10}}>
    <p className="muted">Add each player and his status. Source is optional; a link's site is remembered so future scans check it too.</p>
