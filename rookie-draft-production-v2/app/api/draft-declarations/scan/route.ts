@@ -63,6 +63,9 @@ async function trackerPhase(body:any){
   if(!read.ok)return Response.json({tracker:{ok:false,url,count:0,error:read.error||"Could not read the tracker.",unmatched:[]},results:[]});
   const c=await ensureTursoSchema();
   const all=rows(await c.execute({sql:"select id,name,position,college,draft_class from players where draft_class=?",args:[draftClass]})) as any[];
+  // Players whose status is already decided are never touched or searched again.
+  const decidedIds=new Set((rows(await c.execute({sql:"select player_id from workflow_tags where tag in ('DECLARES','ALL_STAR')",args:[]})) as any[]).map(r=>Number(r.player_id)));
+  for(const id of decidedIds)wanted.delete(id);
   const byName=new Map<string,any[]>();
   for(const p of all){const k=normalizePlayerName(p.name);if(!k)continue;(byName.get(k)||byName.set(k,[]).get(k)!).push(p)}
   const host=hostOf(url),outlet=host==="nfl.com"?"NFL.com tracker":host||"Tracker";
@@ -136,6 +139,6 @@ export async function POST(req:Request){
     });
     return Response.json({results,searchesRun:(cand?.groundingMetadata?.webSearchQueries||[]).length});
   }catch(e:any){
-    return Response.json({error:e?.message||"Scan failed"},{status:500});
+    const msg=String(e?.message||"Scan failed");return Response.json({error:msg},{status:/RESOURCE_EXHAUSTED|\b429\b|rate/i.test(msg)?429:500});
   }
 }
