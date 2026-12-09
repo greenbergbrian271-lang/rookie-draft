@@ -1,5 +1,6 @@
 import {ensureTursoSchema,rows} from "@/lib/turso";
 import {recordAudit} from "@/lib/audit";
+import {ensureDecisionSources,saveDecisionSources,hostOf} from "@/lib/draft-declarations";
 import {POST as moveToNextClass} from "@/app/api/returning-player/route";
 
 export const dynamic="force-dynamic";
@@ -12,6 +13,9 @@ export async function POST(req:Request){
     const body=await req.json(),playerId=Number(body?.playerId),draftClass=Number(body?.draftClass),to=String(body?.to||"").toUpperCase();
     if(!playerId||!draftClass||(to!=="RETURNING"&&to!=="DECLARED"))return Response.json({error:"playerId, draftClass and to (RETURNING or DECLARED) are required"},{status:400});
     const c=await ensureTursoSchema(),now=new Date().toISOString();
+    await ensureDecisionSources(c);
+    const sourceUrl=String(body?.sourceUrl||"").trim();
+    const newSource=async(decision:"DECLARED"|"RETURNING")=>{await saveDecisionSources(c,playerId,draftClass,decision,sourceUrl?[{outlet:hostOf(sourceUrl)||"Source",url:sourceUrl}]:[]).catch(()=>{})};
     const player:any=rows(await c.execute({sql:"select * from players where id=?",args:[playerId]}))[0];
     if(!player)return Response.json({error:"Player not found"},{status:404});
 
@@ -29,6 +33,7 @@ export async function POST(req:Request){
         return Response.json({error:out.error||"Could not move the player to returning.",detail:out.detail},{status:res.status||500});
       }
       await recordAudit(c,{action:"DECISION_OVERTURNED",entityType:"player",entityId:playerId,summary:`${player.name} · Declared → Returning (moved to ${out.toDraftClass})`,before:{decision:"DECLARED",draftClass},after:{decision:"RETURNING",draftClass:out.toDraftClass}});
+      await newSource("RETURNING");
       return Response.json({ok:true,to:"RETURNING",toDraftClass:out.toDraftClass,preservedScoutingNotes:out.preservedScoutingNotes||0});
     }
 
@@ -65,6 +70,7 @@ export async function POST(req:Request){
     st.push({sql:"delete from returning_player_reports where id=?",args:[report.id]});
     await c.batch(st,"write");
     await recordAudit(c,{action:"DECISION_OVERTURNED",entityType:"player",entityId:playerId,summary:`${player.name} · Returning → Declared (moved back to ${draftClass})`,before:{decision:"RETURNING",draftClass:toClass},after:{decision:"DECLARED",draftClass}});
+    await newSource("DECLARED");
     return Response.json({ok:true,to:"DECLARED",draftClass,restoredEvaluations:evals.length,restoredSessions:sessions.length});
   }catch(e:any){return Response.json({error:e?.message||"Could not overturn the decision."},{status:500})}
 }

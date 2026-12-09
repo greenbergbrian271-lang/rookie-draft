@@ -6,7 +6,8 @@ import {schoolStyle} from "@/lib/school-colors";
 
 type Player={id:string|number;name:string;position:string;college?:string;draft_class:number;scouting_status:string};
 type Mode="home"|"scan"|"manual"|"undecided"|"decided";
-type Decided={playerId:number;name:string;position:string;college:string;headshotUrl?:string;jersey?:string;note?:string;toDraftClass?:number};
+type DecidedSource={outlet:string;url:string;headline?:string};
+type Decided={playerId:number;name:string;position:string;college:string;headshotUrl?:string;jersey?:string;note?:string;toDraftClass?:number;sources?:DecidedSource[]};
 type Call="DECLARED"|"RETURNING"|"SKIP";
 type Evidence={outlet:string;url:string;headline:string;date:string;claim:string;kind:string;grounded:boolean};
 type Row={playerId:number;name:string;position:string;college:string;assessment:"DECLARED"|"RETURNING"|"UNDECIDED";confidence:string;summary:string;evidence:Evidence[];call:Call;source?:string;state?:"ok"|"error";message?:string};
@@ -36,7 +37,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
  const [rows,setRows]=useState<Row[]>([]),[showUndecided,setShowUndecided]=useState(false),[applying,setApplying]=useState(false),[reviewKind,setReviewKind]=useState<"scan"|"manual">("scan");
  const [entries,setEntries]=useState<{playerId:string;decision:"DECLARED"|"RETURNING";source:string}[]>([{playerId:"",decision:"DECLARED",source:""}]);
  const cancel=useRef(false),[startedAt,setStartedAt]=useState(0);
- const [decided,setDecided]=useState<{declared:Decided[];returning:Decided[]}>({declared:[],returning:[]}),[decidedTab,setDecidedTab]=useState<"DECLARED"|"RETURNING">("DECLARED"),[decidedSearch,setDecidedSearch]=useState(""),[decidedBusy,setDecidedBusy]=useState(false),[confirmId,setConfirmId]=useState<number|null>(null),[overturningId,setOverturningId]=useState<number|null>(null),[decidedMsg,setDecidedMsg]=useState<{type:"ok"|"err";text:string}|null>(null),[rateWait,setRateWait]=useState(false);
+ const [decided,setDecided]=useState<{declared:Decided[];returning:Decided[]}>({declared:[],returning:[]}),[decidedTab,setDecidedTab]=useState<"DECLARED"|"RETURNING">("DECLARED"),[decidedSearch,setDecidedSearch]=useState(""),[decidedBusy,setDecidedBusy]=useState(false),[otOpen,setOtOpen]=useState(false),[otSel,setOtSel]=useState<number[]>([]),[otSearch,setOtSearch]=useState(""),[otSource,setOtSource]=useState(""),[otBusy,setOtBusy]=useState(false),[otResults,setOtResults]=useState<Record<number,{ok:boolean;text:string}>>({}),[decidedMsg,setDecidedMsg]=useState<{type:"ok"|"err";text:string}|null>(null),[rateWait,setRateWait]=useState(false);
  const [tracker,setTracker]=useState(""),[trackerEdit,setTrackerEdit]=useState(false),[trackerDraft,setTrackerDraft]=useState(""),[trackerSaving,setTrackerSaving]=useState(false),[trackerErr,setTrackerErr]=useState("");
 
  async function loadTracker(){try{const j=await fetch(`/api/draft-declarations/tracker?draftClass=${draftClass}`,{cache:"no-store"}).then(r=>r.json());setTracker(typeof j?.url==="string"?j.url:"")}catch{}}
@@ -47,18 +48,21 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
   catch(e:any){setDecidedMsg({type:"err",text:e?.message||"Could not load decided players."})}
   finally{setDecidedBusy(false)}
  }
- async function overturn(p:Decided){
-  const to=decidedTab==="DECLARED"?"RETURNING":"DECLARED";
-  setOverturningId(p.playerId);setDecidedMsg(null);
-  try{
-   const r=await fetch("/api/draft-declarations/overturn",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({playerId:p.playerId,draftClass,to})}),j=await r.json().catch(()=>({}));
-   if(!r.ok)throw new Error(j.error||"Could not overturn the decision.");
-   setConfirmId(null);
-   setDecidedMsg({type:"ok",text:to==="RETURNING"?`${p.name} is now Returning and moved to the ${draftClass+1} class.`:`${p.name} is now Declared and back in the ${draftClass} class.`});
-   window.dispatchEvent(new Event("rookie-draft:players-changed"));onDone?.();
-   await Promise.all([loadDecided(),load()]);
-  }catch(e:any){setDecidedMsg({type:"err",text:e?.message||"Could not overturn the decision."})}
-  finally{setOverturningId(null)}
+ function openOverturn(){setOtSel([]);setOtSearch("");setOtSource("");setOtResults({});setDecidedMsg(null);setOtOpen(true)}
+ async function runOverturn(){
+  if(!otSel.length||otBusy)return;
+  const to=decidedTab==="DECLARED"?"RETURNING":"DECLARED",list=(decidedTab==="DECLARED"?decided.declared:decided.returning).filter(p=>otSel.includes(p.playerId));
+  setOtBusy(true);setOtResults({});let changed=0,failed=0;
+  for(const p of list){
+   try{
+    const r=await fetch("/api/draft-declarations/overturn",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({playerId:p.playerId,draftClass,to,sourceUrl:otSource.trim()||undefined})}),j=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(j.error||"Could not overturn the decision.");
+    changed++;setOtResults(m=>({...m,[p.playerId]:{ok:true,text:to==="RETURNING"?`Now Returning (moved to ${draftClass+1})`:`Now Declared (back in ${draftClass})`}}));
+   }catch(e:any){failed++;setOtResults(m=>({...m,[p.playerId]:{ok:false,text:e?.message||"Failed"}}))}
+  }
+  setOtBusy(false);
+  if(changed){window.dispatchEvent(new Event("rookie-draft:players-changed"));onDone?.();await Promise.all([loadDecided(),load()])}
+  if(!failed){setOtOpen(false);setDecidedMsg({type:"ok",text:`${changed} player${changed===1?"":"s"} overturned to ${to==="RETURNING"?"Returning":"Declared"}.`})}
  }
  async function saveTracker(){
   setTrackerSaving(true);setTrackerErr("");
@@ -68,7 +72,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
  }
 
  async function load(){setBusy(true);setError("");try{const [p,t,a]=await Promise.all([fetch("/api/players",{cache:"no-store"}).then(r=>r.json()),fetch("/api/workflow-tags?tag=DECLARES",{cache:"no-store"}).then(r=>r.json()),fetch("/api/workflow-tags?tag=ALL_STAR",{cache:"no-store"}).then(r=>r.json()).catch(()=>[])]);setPlayers(Array.isArray(p)?p:[]);/* an accepted all-star invite counts as declared */setDeclared(new Set([...(Array.isArray(t)?t:[]),...(Array.isArray(a)?a:[])].map((x:any)=>String(x.playerId))))}catch{setError("Could not load players from the cloud database.")}finally{setBusy(false)}}
- useEffect(()=>{if(open){cancel.current=true;setMode("home");setSearch("");setScope("ALL");setPhase("intro");setRows([]);setScanNotes([]);setShowUndecided(false);setEntries([{playerId:"",decision:"DECLARED",source:""}]);setError("");setTrackerEdit(false);setTrackerErr("");setDecidedSearch("");setDecidedTab("DECLARED");setConfirmId(null);setDecidedMsg(null);void load();void loadTracker()}else cancel.current=true},[open,draftClass]);
+ useEffect(()=>{if(open){cancel.current=true;setMode("home");setSearch("");setScope("ALL");setPhase("intro");setRows([]);setScanNotes([]);setShowUndecided(false);setEntries([{playerId:"",decision:"DECLARED",source:""}]);setError("");setTrackerEdit(false);setTrackerErr("");setDecidedSearch("");setDecidedTab("DECLARED");setOtOpen(false);setDecidedMsg(null);void load();void loadTracker()}else cancel.current=true},[open,draftClass]);
 
  const current=useMemo(()=>players.filter(p=>p.draft_class===draftClass),[players,draftClass]);
  const undecidedAll=useMemo(()=>current.filter(p=>!declared.has(String(p.id))).sort((a,b)=>a.position.localeCompare(b.position)||a.name.localeCompare(b.name)),[current,declared]);
@@ -142,6 +146,12 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
  const pending=rows.filter(r=>r.call!=="SKIP"&&r.state!=="ok");
  const nDecl=pending.filter(r=>r.call==="DECLARED").length,nRet=pending.filter(r=>r.call==="RETURNING").length;
 
+ function saveSources(r:Row,decision:"DECLARED"|"RETURNING"){
+  const sources=r.evidence.filter(e=>e.url).map(e=>({outlet:e.outlet,url:e.url,headline:e.headline||""}));
+  if(!sources.length)return Promise.resolve();
+  return fetch("/api/draft-declarations/decision-sources",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({playerId:r.playerId,draftClass,decision,sources})}).catch(()=>{});
+ }
+
  async function applyAll(){
   setApplying(true);setError("");let any=false;
   for(const r of rows){
@@ -151,10 +161,12 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
      const src=r.evidence.map(e=>e.outlet).filter((v,i,a)=>a.indexOf(v)===i).join(", ")||r.source||"";
      const res=await fetch("/api/workflow-tags",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({playerId:r.playerId,tag:"DECLARES",detail:("Yes"+(src?" · "+src:"")+" · "+new Date().toISOString().slice(0,10)).slice(0,300)})});
      if(!res.ok)throw new Error((await res.json().catch(()=>({}))).error||"Could not save status");
+     void saveSources(r,"DECLARED");
      setRows(rs=>rs.map(x=>x.playerId===r.playerId?{...x,state:"ok",message:"Saved as Declared"}:x));
     }else{
      const res=await fetch("/api/returning-player",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({playerId:r.playerId,fromDraftClass:draftClass})});
      const j=await res.json();if(!res.ok)throw new Error(j.error||j.detail||"Returning-player move failed");
+     void saveSources(r,"RETURNING");
      setRows(rs=>rs.map(x=>x.playerId===r.playerId?{...x,state:"ok",message:`Moved to ${j.toDraftClass} · ${j.preservedScoutingNotes||0} scouting note(s) kept`}:x));
     }
     any=true;
@@ -192,7 +204,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
     <button className="card" style={{textAlign:"left",padding:18,display:"block",width:"100%",cursor:"pointer"}} onClick={()=>setMode("scan")}><Search size={22}/><h3>Scan for draft decisions</h3><p className="muted">Searches trusted sources for each undecided player, then shows what it found for your review.</p></button>
     <button className="card" style={{textAlign:"left",padding:18,display:"block",width:"100%",cursor:"pointer"}} onClick={()=>setMode("manual")}><ClipboardList size={22}/><h3>Manual Draft Declaration</h3><p className="muted">Tell it the players and their status. A source is optional and teaches future scans where to look.</p></button>
     <button className="card" style={{textAlign:"left",padding:18,display:"block",width:"100%",cursor:"pointer"}} onClick={()=>{setSearch("");setMode("undecided")}}><Users size={22}/><h3>View Undecided Players</h3><p className="muted">{busy?"Loading…":`${undecidedAll.length} undecided · ${declared.size?current.length-undecidedAll.length:0} declared`}</p></button>
-    <button className="card" style={{textAlign:"left",padding:18,display:"block",width:"100%",cursor:"pointer"}} onClick={()=>{setDecidedSearch("");setDecidedTab("DECLARED");setConfirmId(null);setDecidedMsg(null);setMode("decided");void loadDecided()}}><UserCheck size={22}/><h3>View Decided Players</h3><p className="muted">See who has declared or is returning to school, and overturn a decision if it changes.</p></button>
+    <button className="card" style={{textAlign:"left",padding:18,display:"block",width:"100%",cursor:"pointer"}} onClick={()=>{setDecidedSearch("");setDecidedTab("DECLARED");setOtOpen(false);setDecidedMsg(null);setMode("decided");void loadDecided()}}><UserCheck size={22}/><h3>View Decided Players</h3><p className="muted">See who has declared or is returning to school, and overturn a decision if it changes.</p></button>
    </div></>}
 
   {mode==="undecided"&&<><h3>Undecided players <span className="muted">· {undecided.length}</span></h3><p className="muted">{draftClass} players with no recorded decision.</p>
@@ -200,25 +212,51 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
    <div style={{maxHeight:420,overflowY:"auto",marginTop:12}}>{undecided.map(p=><div key={p.id} className="card" style={{padding:10,marginBottom:6,display:"flex",justifyContent:"space-between",gap:12,alignItems:"center"}}><div><strong>{p.name}</strong><div className="muted" style={{fontSize:12}}>{p.position} · {p.college||"College not set"}</div></div><button className="small" onClick={()=>{setEntries([{playerId:String(p.id),decision:"DECLARED",source:""}]);setMode("manual");setPhase("intro")}}>Record decision</button></div>)}{!busy&&!undecided.length&&<p className="muted">No undecided players match.</p>}</div></>}
 
   {mode==="decided"&&(()=>{
-   const list=(decidedTab==="DECLARED"?decided.declared:decided.returning).filter(p=>!decidedSearch.trim()||norm(p.name+" "+p.position+" "+(p.college||"")).includes(norm(decidedSearch)));
+   const full=decidedTab==="DECLARED"?decided.declared:decided.returning;
+   const list=full.filter(p=>!decidedSearch.trim()||norm(p.name+" "+p.position+" "+(p.college||"")).includes(norm(decidedSearch)));
+   const otList=full.filter(p=>!otSearch.trim()||norm(p.name+" "+p.position+" "+(p.college||"")).includes(norm(otSearch)));
+   const toLabel=decidedTab==="DECLARED"?"Returning":"Declared";
    return <div>
-    <h3>Decided players <span className="muted">· {draftClass} class</span></h3>
-    <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center",margin:"8px 0 12px"}}>
-     <button className={decidedTab==="DECLARED"?"small":"small ghost"} onClick={()=>{setDecidedTab("DECLARED");setConfirmId(null)}}>Declared <b>{decided.declared.length}</b></button>
-     <button className={decidedTab==="RETURNING"?"small":"small ghost"} onClick={()=>{setDecidedTab("RETURNING");setConfirmId(null)}}>Returning <b>{decided.returning.length}</b></button>
+    <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}>
+     <h3 style={{margin:0}}>Decided players <span className="muted">· {draftClass} class</span></h3>
+     <button className="small ghost" onClick={openOverturn} disabled={!decided.declared.length&&!decided.returning.length} style={{display:"inline-flex",gap:6,alignItems:"center"}}><Undo2 size={14}/> Overturn Decision</button>
+    </div>
+    <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",margin:"12px 0"}}>
+     <button className={decidedTab==="DECLARED"?"small":"small ghost"} style={{display:"inline-flex",gap:8,alignItems:"center"}} onClick={()=>setDecidedTab("DECLARED")}>Declared <b style={{opacity:.85}}>{decided.declared.length}</b></button>
+     <button className={decidedTab==="RETURNING"?"small":"small ghost"} style={{display:"inline-flex",gap:8,alignItems:"center"}} onClick={()=>setDecidedTab("RETURNING")}>Returning <b style={{opacity:.85}}>{decided.returning.length}</b></button>
      <input style={{maxWidth:320}} value={decidedSearch} onChange={e=>setDecidedSearch(e.target.value)} placeholder="Search player or college…"/>
     </div>
-    <p className="muted" style={{fontSize:12}}>{decidedTab==="DECLARED"?"Players marked as declared (including accepted all-star invites). Overturning one moves him to Returning: he and his scouting report go to the "+(draftClass+1)+" class.":"Players who returned to school and moved to the "+(draftClass+1)+" class. Overturning one marks him Declared and moves him back to the "+draftClass+" class with his scouting report restored."}</p>
+    <p className="muted" style={{fontSize:12}}>{decidedTab==="DECLARED"?"Players marked as declared, including accepted all-star invites. Click a source to see what the decision was based on.":"Players who returned to school and moved to the "+(draftClass+1)+" class. Click a source to see what the decision was based on."}</p>
     {decidedMsg&&<div className="notice" role={decidedMsg.type==="err"?"alert":"status"} style={{marginBottom:10,borderColor:decidedMsg.type==="ok"?"#34d399":undefined}}>{decidedMsg.text}</div>}
     <div className="columns scout-queue-columns">{POSITIONS.map(pos=>{const col=list.filter(p=>p.position===pos);return <div className={"col scout-col scout-col-"+pos.toLowerCase()} key={pos}><h3>{pos}<span>{col.length}</span></h3><div className="list">
-     {col.map(p=><div key={p.playerId} style={{marginBottom:8}}>
-      <div className="pros college-card scouting-player-card" style={schoolStyle(p.college)}>{p.headshotUrl?<img className="player-headshot" src={p.headshotUrl} alt="" onError={e=>{(e.currentTarget as HTMLImageElement).style.display="none"}}/>:<div className="player-headshot player-headshot-fallback">{p.name.split(" ").map(x=>x[0]).slice(0,2).join("")}</div>}<div className="player-card-copy"><span className="name">{p.name}</span><div className="college-card-school">{p.college||"College not set"}{p.jersey?` · #${p.jersey}`:""}</div>{p.note&&<div className="college-card-school" style={{opacity:.85}}>{p.note}</div>}</div></div>
-      {confirmId===p.playerId
-       ?<div className="card" style={{padding:8,margin:"4px 0 0",fontSize:12}}><div style={{marginBottom:6}}>{decidedTab==="DECLARED"?`Move ${p.name} to Returning (${draftClass+1} class)?`:`Mark ${p.name} as Declared and move him back to ${draftClass}?`}</div><div style={{display:"flex",gap:6}}><button className="small" disabled={overturningId!==null} onClick={()=>overturn(p)}>{overturningId===p.playerId?"Working…":"Confirm"}</button><button className="small ghost" disabled={overturningId!==null} onClick={()=>setConfirmId(null)}>Cancel</button></div></div>
-       :<button className="small ghost" style={{width:"100%",marginTop:4}} disabled={overturningId!==null} onClick={()=>{setConfirmId(p.playerId);setDecidedMsg(null)}}><Undo2 size={13}/> Overturn Decision</button>}
-     </div>)}
+     {col.map(p=><div key={p.playerId} className="pros college-card scouting-player-card" style={{...schoolStyle(p.college),marginBottom:8}}>{p.headshotUrl?<img className="player-headshot" src={p.headshotUrl} alt="" onError={e=>{(e.currentTarget as HTMLImageElement).style.display="none"}}/>:<div className="player-headshot player-headshot-fallback">{p.name.split(" ").map(x=>x[0]).slice(0,2).join("")}</div>}<div className="player-card-copy"><span className="name">{p.name}</span><div className="college-card-school">{p.college||"College not set"}{p.jersey?` · #${p.jersey}`:""}</div>
+      <div className="college-card-school" style={{display:"flex",flexWrap:"wrap",gap:"2px 10px",marginTop:2}}>{(p.sources&&p.sources.length)?p.sources.slice(0,4).map(s=><a key={s.url} href={s.url} target="_blank" rel="noreferrer" title={s.headline||s.url} style={{color:"inherit",textDecoration:"underline",textUnderlineOffset:2,whiteSpace:"nowrap"}}>{s.outlet} ↗</a>):<span style={{opacity:.8}}>{p.note||"No source saved"}</span>}</div></div></div>)}
      {!col.length&&<div className="empty">{decidedBusy?"Loading…":"No players."}</div>}
     </div></div>})}</div>
+    {otOpen&&<div role="dialog" aria-modal="true" aria-label="Overturn decision" style={{position:"fixed",inset:0,zIndex:1700,display:"grid",placeItems:"center",background:"rgba(2,6,18,.7)",padding:16}} onClick={e=>{if(e.target===e.currentTarget&&!otBusy)setOtOpen(false)}}>
+     <div className="card" style={{width:"min(640px,100%)",maxHeight:"88vh",overflow:"auto",padding:18,display:"grid",gap:12}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}><h3 style={{margin:0}}>Overturn decision</h3><button className="small ghost" aria-label="Close" disabled={otBusy} onClick={()=>setOtOpen(false)}><X size={16}/></button></div>
+      <p className="muted" style={{margin:0,fontSize:13}}>Pick the players who changed their mind. They will be switched from <b>{decidedTab==="DECLARED"?"Declared":"Returning"}</b> to <b>{toLabel}</b>{decidedTab==="DECLARED"?`, moving them and their scouting reports to the ${draftClass+1} class.`:`, moving them back to the ${draftClass} class with their scouting reports restored.`} To switch the other direction, change the tab first.</p>
+      <div style={{display:"flex",gap:8}}>
+       <button className={decidedTab==="DECLARED"?"small":"small ghost"} disabled={otBusy} onClick={()=>{setDecidedTab("DECLARED");setOtSel([]);setOtResults({})}}>Declared → Returning</button>
+       <button className={decidedTab==="RETURNING"?"small":"small ghost"} disabled={otBusy} onClick={()=>{setDecidedTab("RETURNING");setOtSel([]);setOtResults({})}}>Returning → Declared</button>
+      </div>
+      <input value={otSearch} onChange={e=>setOtSearch(e.target.value)} placeholder="Search player or college…"/>
+      <div style={{display:"grid",gap:4,maxHeight:"38vh",overflow:"auto"}}>
+       {otList.map(p=>{const on=otSel.includes(p.playerId),res=otResults[p.playerId];return <label key={p.playerId} style={{display:"flex",alignItems:"center",gap:10,padding:"6px 8px",borderRadius:8,cursor:"pointer",background:on?"rgba(59,130,246,.18)":"transparent"}}>
+        <input type="checkbox" checked={on} disabled={otBusy} onChange={()=>setOtSel(sel=>on?sel.filter(id=>id!==p.playerId):[...sel,p.playerId])}/>
+        <span style={{flex:1}}><b>{p.name}</b> <span className="muted">{p.position} · {p.college||"College not set"}</span></span>
+        {res&&<span style={{fontSize:12,color:res.ok?"#34d399":"#f87171"}}>{res.text}</span>}
+       </label>})}
+       {!otList.length&&<div className="empty">No players.</div>}
+      </div>
+      <label style={{display:"grid",gap:4}}>Source for the new decision (optional)<input value={otSource} onChange={e=>setOtSource(e.target.value)} placeholder="https://… link to the report or the player's announcement"/></label>
+      <div style={{display:"flex",gap:8,justifyContent:"flex-end"}}>
+       <button className="small ghost" disabled={otBusy} onClick={()=>setOtOpen(false)}>Cancel</button>
+       <button className="small" disabled={!otSel.length||otBusy} onClick={runOverturn}>{otBusy?"Working…":`Overturn ${otSel.length||""} player${otSel.length===1?"":"s"} to ${toLabel}`}</button>
+      </div>
+     </div>
+    </div>}
    </div>})()}
 
   {mode==="scan"&&phase==="intro"&&<div>

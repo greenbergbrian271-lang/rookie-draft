@@ -1,4 +1,5 @@
 import {ensureTursoSchema,rows} from "@/lib/turso";
+import {safeHttpsUrl} from "@/lib/all-star-games";
 
 // Outlets whose reporting counts as a trusted source for a draft decision.
 export const TRUSTED_HOSTS=[
@@ -32,4 +33,24 @@ export async function loadTrackerUrl(draftClass:number):Promise<string>{
     const c=await ensureTursoSchema(),r=rows(await c.execute({sql:"select value from settings where key=?",args:[trackerKey(draftClass)]}))[0] as any;
     return r?String(r.value||""):defaultTrackerUrl(draftClass);
   }catch{return defaultTrackerUrl(draftClass)}
+}
+
+// Sources behind each decision, so the Decided Players screen can link to them. Created lazily; keyed by the class the decision was made in.
+let sourcesTableReady=false;
+export async function ensureDecisionSources(c:any){
+  if(sourcesTableReady)return;
+  await c.execute("create table if not exists draft_decision_sources(id integer primary key autoincrement,player_id integer not null,draft_class integer not null,decision text not null,outlet text,url text not null,headline text,created_at text not null)");
+  await c.execute("create index if not exists idx_draft_decision_sources_player on draft_decision_sources(player_id,draft_class)");
+  sourcesTableReady=true;
+}
+export type DecisionSource={outlet:string;url:string;headline?:string};
+export async function saveDecisionSources(c:any,playerId:number,draftClass:number,decision:"DECLARED"|"RETURNING",sources:DecisionSource[],replace=true){
+  await ensureDecisionSources(c);
+  const now=new Date().toISOString(),seen=new Set<string>(),st:any[]=[];
+  if(replace)st.push({sql:"delete from draft_decision_sources where player_id=? and draft_class=?",args:[playerId,draftClass]});
+  for(const s of sources){
+    const url=safeHttpsUrl(s.url);if(!url||seen.has(url))continue;seen.add(url);
+    st.push({sql:"insert into draft_decision_sources(player_id,draft_class,decision,outlet,url,headline,created_at) values(?,?,?,?,?,?,?)",args:[playerId,draftClass,decision,String(s.outlet||hostOf(url)||"Source").slice(0,120),url,String(s.headline||"").slice(0,300),now]});
+  }
+  if(st.length)await c.batch(st,"write");
 }
