@@ -64,7 +64,9 @@ export async function readTracker(rawUrl:string):Promise<TrackerRead>{
   return {ok:false,url,via:"",entries:[],error:last||"Could not read the tracker."};
 }
 
-const schoolNorm=(s:string)=>normalizeSourceText(s).replace(/\b(university|of|the|state univ)\b/g," ").replace(/\s+/g," ").trim();
+// Common nicknames/abbreviations so "Mizzou" matches "MISSOURI", "Penn St." matches "Penn State", etc.
+const ALIASES:[RegExp,string][]=[[/\bmizzou\b/g,"missouri"],[/\bole miss\b/g,"mississippi"],[/\bpitt\b/g,"pittsburgh"],[/\buconn\b/g,"connecticut"],[/\bumass\b/g,"massachusetts"],[/\bcal\b/g,"california"],[/\bbama\b/g,"alabama"],[/\bva tech\b/g,"virginia tech"],[/\bgeorgia tech\b/g,"georgia tech"],[/\bfsu\b/g,"florida state"],[/\bosu\b/g,"ohio state"],[/\bmsu\b/g,"michigan state"],[/\bsmu\b/g,"southern methodist"],[/\bbyu\b/g,"brigham young"],[/\btcu\b/g,"texas christian"],[/\bucf\b/g,"central florida"],[/\bunlv\b/g,"nevada las vegas"],[/\bwestern mich\b/g,"western michigan"],[/\bst\b/g,"state"]];
+const schoolNorm=(s:string)=>{let t=normalizeSourceText(s);for(const [re,to] of ALIASES)t=t.replace(re,to);return t.replace(/\b(university|of|the)\b/g," ").replace(/\s+/g," ").trim()};
 export function schoolsAgree(a:string,b:string){
   const x=schoolNorm(a),y=schoolNorm(b);
   if(!x||!y)return false;

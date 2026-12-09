@@ -1,5 +1,6 @@
 import {ensureTursoSchema,rows} from "@/lib/turso";
 import {ALL_STAR_GAMES,gameDefinition,gameKeyFromLegacy,safeHttpsUrl,normalizePersonName} from "@/lib/all-star-games";
+import {syncAllBowls} from "@/lib/bowl-sync";
 import {historicalAllStarGames} from "@/lib/historical-all-star";
 
 export const dynamic="force-dynamic";
@@ -38,7 +39,7 @@ export async function GET(req:Request){
       }));
       return Response.json({draftClass,historical:true,games});
     }
-    if(draftClass===2027)await migrateLegacy(q);
+    if(draftClass===2027){await migrateLegacy(q);await syncAllBowls(q,2027)}
     const settings=rows(await q.execute("select * from all_star_game_settings"));
     const inviteRows=rows(await q.execute({sql:"select a.game_key,a.player_id,a.roster_key,a.source_kind,a.source_url,a.source_excerpt,a.discovered_at,a.participation_status,p.name,p.position,p.college,p.headshot_url from all_star_invites a join players p on p.id=a.player_id where p.draft_class=? order by p.position,p.watch_order,p.name",args:[draftClass]}));
     const scanRows=rows(await q.execute("select key,value,updated_at from settings where key like 'all_star_scan_%'"));

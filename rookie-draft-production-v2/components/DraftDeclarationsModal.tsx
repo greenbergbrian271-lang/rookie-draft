@@ -234,7 +234,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
      {!col.length&&<div className="empty">{decidedBusy?"Loading…":"No players."}</div>}
     </div></div>})}</div>
     {otOpen&&<div role="dialog" aria-modal="true" aria-label="Overturn decision" style={{position:"fixed",inset:0,zIndex:1700,display:"grid",placeItems:"center",background:"rgba(2,6,18,.7)",padding:16}} onClick={e=>{if(e.target===e.currentTarget&&!otBusy)setOtOpen(false)}}>
-     <div className="card" style={{width:"min(640px,100%)",maxHeight:"88vh",overflow:"auto",padding:18,display:"grid",gap:12}}>
+     <div className="card" style={{width:"min(640px,100%)",maxHeight:"88vh",overflowY:"auto",padding:"20px 22px",display:"flex",flexDirection:"column",gap:16}}>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}><h3 style={{margin:0}}>Overturn decision</h3><button className="small ghost" aria-label="Close" disabled={otBusy} onClick={()=>setOtOpen(false)}><X size={16}/></button></div>
       <p className="muted" style={{margin:0,fontSize:13}}>Pick the players who changed their mind. They will be switched from <b>{decidedTab==="DECLARED"?"Declared":"Returning"}</b> to <b>{toLabel}</b>{decidedTab==="DECLARED"?`, moving them and their scouting reports to the ${draftClass+1} class.`:`, moving them back to the ${draftClass} class with their scouting reports restored.`} To switch the other direction, change the tab first.</p>
       <div style={{display:"flex",gap:8}}>
@@ -242,18 +242,18 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
        <button className={decidedTab==="RETURNING"?"small":"small ghost"} disabled={otBusy} onClick={()=>{setDecidedTab("RETURNING");setOtSel([]);setOtResults({})}}>Returning → Declared</button>
       </div>
       <input value={otSearch} onChange={e=>setOtSearch(e.target.value)} placeholder="Search player or college…"/>
-      <div style={{display:"grid",gap:4,maxHeight:"38vh",overflow:"auto"}}>
-       {otList.map(p=>{const on=otSel.includes(p.playerId),res=otResults[p.playerId];return <label key={p.playerId} style={{display:"flex",alignItems:"center",gap:10,padding:"6px 8px",borderRadius:8,cursor:"pointer",background:on?"rgba(59,130,246,.18)":"transparent"}}>
-        <input type="checkbox" checked={on} disabled={otBusy} onChange={()=>setOtSel(sel=>on?sel.filter(id=>id!==p.playerId):[...sel,p.playerId])}/>
-        <span style={{flex:1}}><b>{p.name}</b> <span className="muted">{p.position} · {p.college||"College not set"}</span></span>
-        {res&&<span style={{fontSize:12,color:res.ok?"#34d399":"#f87171"}}>{res.text}</span>}
+      <div style={{display:"flex",flexDirection:"column",gap:6,maxHeight:"40vh",overflowY:"auto",paddingRight:4}}>
+       {otList.map(p=>{const on=otSel.includes(p.playerId),res=otResults[p.playerId];return <label key={p.playerId} style={{display:"flex",flexDirection:"row",alignItems:"center",justifyContent:"flex-start",gap:12,width:"100%",boxSizing:"border-box",padding:"9px 12px",borderRadius:10,cursor:"pointer",border:"1px solid "+(on?"rgba(96,165,250,.7)":"rgba(148,163,184,.18)"),background:on?"rgba(59,130,246,.18)":"rgba(15,23,42,.5)"}}>
+        <input type="checkbox" checked={on} disabled={otBusy} onChange={()=>setOtSel(sel=>on?sel.filter(id=>id!==p.playerId):[...sel,p.playerId])} style={{width:18,height:18,minWidth:18,flex:"0 0 18px",margin:0,padding:0}}/>
+        <span style={{flex:"1 1 auto",minWidth:0,display:"flex",flexWrap:"wrap",alignItems:"baseline",columnGap:10}}><b style={{whiteSpace:"nowrap"}}>{p.name}</b><span className="muted" style={{fontSize:13}}>{p.position} · {p.college||"College not set"}</span></span>
+        {res&&<span style={{flex:"0 0 auto",fontSize:12,color:res.ok?"#34d399":"#f87171",maxWidth:"45%",textAlign:"right"}}>{res.text}</span>}
        </label>})}
        {!otList.length&&<div className="empty">No players.</div>}
       </div>
-      <label style={{display:"grid",gap:4}}>Source for the new decision (optional)<input value={otSource} onChange={e=>setOtSource(e.target.value)} placeholder="https://… link to the report or the player's announcement"/></label>
-      <div style={{display:"flex",gap:8,justifyContent:"flex-end"}}>
+      <label style={{display:"flex",flexDirection:"column",gap:6,fontSize:13}}>Source for the new decision (optional)<input value={otSource} onChange={e=>setOtSource(e.target.value)} placeholder="https://… link to the report or the player's announcement"/></label>
+      <div style={{display:"flex",gap:10,justifyContent:"flex-end",paddingTop:4}}>
        <button className="small ghost" disabled={otBusy} onClick={()=>setOtOpen(false)}>Cancel</button>
-       <button className="small" disabled={!otSel.length||otBusy} onClick={runOverturn}>{otBusy?"Working…":`Overturn ${otSel.length||""} player${otSel.length===1?"":"s"} to ${toLabel}`}</button>
+       <button className="small" disabled={!otSel.length||otBusy} onClick={runOverturn}>{otBusy?"Working…":otSel.length?`Overturn ${otSel.length} player${otSel.length===1?"":"s"} to ${toLabel}`:`Overturn to ${toLabel}`}</button>
       </div>
      </div>
     </div>}

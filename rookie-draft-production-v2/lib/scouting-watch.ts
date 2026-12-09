@@ -119,8 +119,17 @@ export async function addPlayersToScouting(players: Pick<DbPlayer, "id" | "name"
         }
         throw new Error(j?.error ? `${j.error}${j.detail ? ` (${j.detail})` : ""}` : `Could not add ${p.name} to scouting (HTTP ${r.status}).`);
       }
+      // A bowl decision stored before the player reached the Scouting tab must survive the default seeding.
+      const defaults: Record<string, string> = {};
+      for (const [k, v] of Object.entries(defaultsFor(p.position))) if (typeof v === "string") defaults[k] = v;
+      try {
+        const have = await fetch(`/api/evaluations?playerId=${p.id}`, { cache: "no-store" }).then((x) => (x.ok ? x.json() : []));
+        const stored = Array.isArray(have) ? have.find((e: any) => e.category === "All Star Game?") : null;
+        const bowl = String(stored?.commentary ?? "").trim();
+        if (bowl && !/^none$/i.test(bowl)) defaults["All Star Game?"] = bowl;
+      } catch {}
       await Promise.all(
-        Object.entries(defaultsFor(p.position)).map(([category, commentary]) =>
+        Object.entries(defaults).map(([category, commentary]) =>
           fetch("/api/evaluations", {
             method: "POST",
             headers: { "content-type": "application/json" },
