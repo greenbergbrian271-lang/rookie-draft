@@ -56,7 +56,7 @@ export async function GET(req:Request){
     const finalize=(list:DecisionSource[],p:any,verb:string)=>{
       let out=list.filter((s,i,a)=>a.findIndex(y=>y.url===s.url)===i);
       const posts=out.filter(s=>/announcement/i.test(s.outlet));
-      if(posts.length)out=out.filter(s=>!(s.url===trackerHost||/tracker/i.test(s.outlet)||/underclassmen-tracker/i.test(s.url)));
+      if(posts.length)out=out.filter(s=>/announcement/i.test(s.outlet)||!(s.url===trackerHost||/tracker/i.test(s.outlet)||/underclassmen-tracker/i.test(s.url)));
       out=out.map(label);
       if(!out.length)out=[{outlet:"Search for source",url:"https://www.google.com/search?q="+encodeURIComponent([p.name,p.college,verb].filter(Boolean).join(" ")),headline:"No saved source. This opens a web search."}];
       return out;
