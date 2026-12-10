@@ -19,8 +19,12 @@ type Pick={
   player:string|null;
   position:string|null;
   proTeam:string|null;
+  projected?:boolean;
+  via?:string|null;
+  record?:string|null;
 };
 type LeagueResult={
+  projection?:{season:number;basis:string;picks:Pick[]}|null;
   league:string;
   slug:string;
   boardKey?:string;
@@ -76,6 +80,7 @@ export default function DraftDayPage(){
   const [query,setQuery]=useState("");
   const [intelTab,setIntelTab]=useState<"board"|"adp">("board");
   const [hideSelected,setHideSelected]=useState(false);
+  const [feedView,setFeedView]=useState<"projection"|"results">("projection");
   const [loading,setLoading]=useState(true);
   const [boardLoading,setBoardLoading]=useState(false);
   const [syncing,setSyncing]=useState<""|"picks"|"adp">("");
@@ -227,10 +232,12 @@ export default function DraftDayPage(){
     intelRows.find(p=>p.position===pos&&p.boardGrade!=null&&!draftedNames.has(normName(p.name)))||null
   ])) as Record<(typeof FINAL_BOARD_POSITIONS)[number],IntelRow|null>,[intelRows,draftedNames]);
 
-  const visibleFeed=useMemo(()=>(active?.picks||[]).filter(p=>{
+  const showProjection=!!active?.projection&&feedView==="projection";
+  const feedPicks=showProjection?active!.projection!.picks:(active?.picks||[]);
+  const visibleFeed=useMemo(()=>feedPicks.filter(p=>{
     if(archivedNames.has(normName(p.player)))return false;
     return !q||(p.team+" "+(p.player||"")+" "+(p.position||"")+" "+(p.proTeam||"")).toLowerCase().includes(q);
-  }),[active,q,archivedNames]);
+  }),[feedPicks,q,archivedNames]);
 
   const visibleBoard=useMemo(()=>intelRows.filter(p=>{
     const key=normName(p.name);
@@ -260,7 +267,7 @@ export default function DraftDayPage(){
     return[...map.entries()].map(([team,picks])=>({team,picks})).sort((a,b)=>b.picks.length-a.picks.length||a.team.localeCompare(b.team));
   },[active,archivedNames]);
 
-  const madeCount=active?.picks.filter(p=>p.player&&!archivedNames.has(normName(p.player))).length||0;
+  const madeCount=feedPicks.filter(p=>p.player&&!archivedNames.has(normName(p.player))).length;
   const totalPicks=active?.total||((activeMeta?.rounds||0)*(activeMeta?.teams||0));
   const myStrength=strengthData?.rows?.find(row=>row.isMine);
   const positionalStrength=FINAL_BOARD_POSITIONS.map(pos=>{const cell=myStrength?.positions?.[pos];return {pos,rank:cell?.rank??null,teams:strengthData?.teams||0,label:cell?.label||"Unavailable"}});
@@ -319,8 +326,8 @@ export default function DraftDayPage(){
         {leagues.map(l=><button key={l.slug} className={slug===l.slug?"active":""} onClick={()=>{setSlug(l.slug);setQuery("");setIntelTab("board")}}>{l.name}</button>)}
       </div>
       <div className="dd-inline-status">
-        <span>{active?.status||(historical?"Historical draft unavailable":"Waiting for Sleeper")}</span>
-        <b>{madeCount} / {totalPicks||"—"} picks</b>
+        <span>{showProjection?"projected "+active!.projection!.season+" order":active?.status||(historical?"Historical draft unavailable":"Waiting for Sleeper")}</span>
+        <b>{showProjection?feedPicks.length+" projected picks":madeCount+" / "+(totalPicks||"—")+" picks"}</b>
       </div>
     </section>
 
@@ -370,7 +377,9 @@ export default function DraftDayPage(){
     <section className="dd-command-grid">
       <article className="dd-panel dd-live-panel">
         <header>
-          <div><span>{historical?"Historical rookie draft":"Live Sleeper draft"}</span><h2>Draft feed</h2></div>
+          <div><span>{showProjection?"Projected "+active!.projection!.season+" order":historical?"Historical rookie draft":"Live Sleeper draft"}</span><h2>Draft feed</h2>
+            {active?.projection&&<div className="dd-feed-toggle" role="tablist"><button className={showProjection?"active":""} onClick={()=>setFeedView("projection")}>{active.projection.season} projection</button><button className={!showProjection?"active":""} onClick={()=>setFeedView("results")}>Last draft</button></div>}
+            {showProjection&&<small className="dd-proj-note">{active!.projection!.basis}</small>}</div>
           <div className="dd-live-count"><b>{madeCount}</b><small>picks</small></div>
         </header>
         {active?.error&&<div className="dd-inline-error">{active.error}</div>}
@@ -380,10 +389,10 @@ export default function DraftDayPage(){
             const logo=nflLogo(p.proTeam);
             return <div className={"dd-feed-row "+(p.isMine?"mine":"")} key={p.pickNo}>
               <div className="dd-feed-pick"><strong>{p.round}.{String(p.slot).padStart(2,"0")}</strong></div>
-              <div className="dd-photo"><PlayerImage autoResolve player={boardPlayer||{id:(p as any).dbPlayerId,name:p.player||"",headshot_url:(p as any).headshotUrl}} alt="" className="dd-photo-img" initialsClassName="dd-photo-fallback"/></div>
+              <div className="dd-photo">{p.projected?<span className="dd-photo-fallback">{p.team.split(/\s+/).map(w=>w[0]).slice(0,2).join("").toUpperCase()}</span>:<PlayerImage autoResolve player={boardPlayer||{id:(p as any).dbPlayerId,name:p.player||"",headshot_url:(p as any).headshotUrl}} alt="" className="dd-photo-img" initialsClassName="dd-photo-fallback"/>}</div>
               <div className="dd-feed-player">
-                <strong>{p.player||"Open pick"}</strong>
-                <span>{p.team}{boardPlayer?" · Board #"+boardPlayer.overallRank:""}</span>
+                <strong>{p.player||(p.projected?p.team:"Open pick")}</strong>
+                <span>{p.projected?(p.via?"via "+p.via+" · ":"")+(p.record?"Proj. "+p.record:"Projected"):p.team+(boardPlayer?" · Board #"+boardPlayer.overallRank:"")}</span>
               </div>
               <div className={"dd-pos-pill "+posTone(p.position)}>{p.position||"—"}</div>
               <div className="dd-feed-logo">{logo?<Image src={logo} alt={p.proTeam+" logo"} width={28} height={28}/>:<span>—</span>}</div>
@@ -513,6 +522,7 @@ export default function DraftDayPage(){
       @media(max-width:500px){.dd-best-grid{grid-template-columns:1fr}.dd-controls{grid-template-columns:1fr}.dd-controls button{width:100%}.dd-board-head span:nth-child(5),.dd-board-row>div:nth-child(5){display:none}.dd-board-grid{grid-template-columns:24px 34px minmax(0,1fr) 42px 30px 34px;gap:6px;padding-left:7px;padding-right:7px}.dd-adp-grid{grid-template-columns:24px 34px minmax(0,1fr) 42px 38px;gap:6px;padding-left:7px;padding-right:7px}.dd-command-grid{grid-template-columns:minmax(0,1fr)}.dd-intel-actions{flex-wrap:wrap}.dd-intel-head{padding:10px!important}}
       .dd-board-head>span,.dd-adp-head>span{text-align:center}.dd-board-head>span:nth-child(3),.dd-adp-head>span:nth-child(3){text-align:left}.dd-board-row>div:nth-child(n+4),.dd-adp-row>div:nth-child(n+4){text-align:center;justify-self:center}.dd-board-row>.dd-player,.dd-adp-row>.dd-player{text-align:left}
       .dd-best-id{display:flex;align-items:center;gap:10px;margin-top:8px}.dd-best-text{min-width:0;flex:1}.dd-best-text .dd-best-rank{margin-top:0}.dd-best-photo{flex:0 0 46px;width:46px;height:46px}
+      .dd-feed-toggle{display:flex;gap:6px;margin-top:8px}.dd-feed-toggle button{border:1px solid #1f3b60;background:#0d2038;color:#9fb6d3;border-radius:999px;padding:5px 10px;font-size:12px;font-weight:700;cursor:pointer}.dd-feed-toggle button.active{background:#16406b;color:#fff;border-color:#2f6db5}.dd-proj-note{display:block;margin-top:6px;color:#7f97b6;font-size:11px;line-height:1.35}
       .dd-photo{width:100%;aspect-ratio:1;border-radius:50%;overflow:hidden;background:#132a49;display:grid;place-items:center}.dd-photo-img{width:100%;height:100%;object-fit:cover;object-position:top center;display:block}.dd-photo-fallback{display:grid;place-items:center;width:100%;height:100%;font-size:11px;font-weight:950;color:#9fb5d3}
       @media(max-width:500px){.dd-hero h1{font-size:25px;line-height:1.1;overflow-wrap:anywhere}.dd-hero p{font-size:13px}.dd-team-grid>details,.dd-team-grid summary{min-width:0}.dd-team-grid summary span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dd-feed-row{grid-template-columns:40px 34px minmax(0,1fr) 40px 28px auto;gap:6px;padding:5px 6px}.dd-feed-player{min-width:0}.dd-feed-player *{overflow-wrap:anywhere}.dd-leagues{width:100%}}
     `}</style>

@@ -157,7 +157,33 @@ async function leaguePicks(l:any){
     if(k){s.dbPlayerId=k.id;s.headshotUrl=k.headshot_url||null}
   }
   const picks=slots.filter((p:any)=>p.playerId);
-  return{league:l.name,slug:l.slug,boardKey:l.boardKey,draftId:draft.draft_id,total,status:draft.status,teams,rounds,picks,slots};
+  let projection:any=null;
+  const leagueSeason=Number(league?.season||0);
+  if(draft.status==="complete"&&leagueSeason&&Number(draft.season||0)<=leagueSeason){
+    const nextSeason=leagueSeason+1;
+    const standing=[...people.rosters].map((r:any)=>{
+      const st=r.settings||{};
+      return{rosterId:Number(r.roster_id),wins:Number(st.wins||0),ties:Number(st.ties||0),losses:Number(st.losses||0),pf:Number(st.fpts||0)+Number(st.fpts_decimal||0)/100};
+    }).sort((a:any,b:any)=>{
+      const ga=a.wins+a.ties+a.losses,gb=b.wins+b.ties+b.losses;
+      const pa=ga?(a.wins+a.ties/2)/ga:0,pb=gb?(b.wins+b.ties/2)/gb:0;
+      return pa-pb||a.pf-b.pf||a.rosterId-b.rosterId;
+    });
+    const orderByRoster=new Map<number,any>(standing.map((x:any,i:number)=>[x.rosterId,{...x,draftSlot:i+1}]));
+    const nTeams=standing.length||teams;
+    const pSlots=Array.from({length:nTeams*rounds},(_,index)=>{
+      const pickNo=index+1,round=Math.floor(index/nTeams)+1;
+      const slot=slotForPick(pickNo,nTeams,draft.type);
+      const original=standing[slot-1]?.rosterId||slot;
+      const owner=currentOwner(original,round,traded,nextSeason);
+      const o=orderByRoster.get(original);
+      return{round,pickNo,slot,rosterId:owner,team:people.byRoster[owner]||`Roster ${owner}`,isMine:people.mine.has(owner),playerId:null,player:null,position:null,proTeam:null,projected:true,
+        via:owner!==original?(people.byRoster[original]||`Roster ${original}`):null,
+        record:o?`${o.wins}-${o.losses}${o.ties?"-"+o.ties:""}`:null};
+    });
+    projection={season:nextSeason,basis:"Reverse regular-season standings (win %, then points for), with traded "+nextSeason+" picks applied",picks:pSlots};
+  }
+  return{league:l.name,slug:l.slug,boardKey:l.boardKey,draftId:draft.draft_id,total,status:draft.status,teams,rounds,picks,slots,projection};
 }
 
 export async function GET(req:Request){
