@@ -10,6 +10,14 @@ const LEAGUE_VIEWS=[
   {slug:"dr",boardKey:"drew-ross",name:"D+R",fallbackRounds:3,fallbackTeams:12,superflex:true}
 ];
 
+const NICKS:Record<string,string>={nick:"nicholas",chris:"christopher",mike:"michael",matt:"matthew",will:"william",bill:"william",billy:"william",tom:"thomas",tommy:"thomas",jim:"james",jimmy:"james",joe:"joseph",joey:"joseph",dan:"daniel",danny:"daniel",rob:"robert",bob:"robert",bobby:"robert",tony:"anthony",andy:"andrew",drew:"andrew",alex:"alexander",ben:"benjamin",sam:"samuel",jake:"jacob",josh:"joshua",zach:"zachary",zack:"zachary",jon:"jonathan",jack:"john",johnny:"john",ricky:"richard",rich:"richard",rick:"richard",dave:"david",ted:"theodore",teddy:"theodore",tj:"thomas",dj:"daniel",cj:"christopher",aj:"anthony",deshaun:"deshaun",ollie:"oliver",ken:"kenneth",kenny:"kenneth",ron:"ronald",ronnie:"ronald",jeff:"jeffrey",greg:"gregory",steve:"steven",stevie:"steven",pat:"patrick",ty:"tyrese"};
+function fuzzyParts(name:any){
+  const t=String(name||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[.'’,]/g," ").replace(/[^a-z0-9\s-]/g," ").split(/\s+/).filter(Boolean).filter(w=>!/^(jr|sr|ii|iii|iv|v)$/.test(w));
+  if(t.length<2)return{first:t[0]||"",last:""};
+  const first=t[0].replace(/-/g,""),last=t.slice(1).join("").replace(/-/g,"");
+  return{first:NICKS[first]||first,last};
+}
+
 async function historicalDraftResult(draftClass:number,slug:string){
   const source=historicalLeagueDraft(draftClass,slug);
   if(!source)return null;
@@ -130,11 +138,22 @@ async function leaguePicks(l:any){
 
   const db=await ensureTursoSchema();
   const known=rows(await db.execute("select id,name,headshot_url,draft_class from players order by draft_class desc"));
-  const byName=new Map<string,any>();
-  for(const k of known as any[]){const key=normalizeDraftName(k.name);const cur=byName.get(key);if(!cur||(!cur.headshot_url&&k.headshot_url))byName.set(key,k)}
+  const byName=new Map<string,any>(),byLast=new Map<string,any[]>();
+  for(const k of known as any[]){
+    const f=fuzzyParts(k.name);if(!f.last)continue;
+    const key=f.first+"|"+f.last,cur=byName.get(key);
+    if(!cur||(!cur.headshot_url&&k.headshot_url))byName.set(key,k);
+    byLast.set(f.last,[...(byLast.get(f.last)||[]),k]);
+  }
   for(const s of slots as any[]){
     if(!s.player)continue;
-    const k=byName.get(normalizeDraftName(s.player));
+    const f=fuzzyParts(s.player);
+    let k=byName.get(f.first+"|"+f.last);
+    if(!k){
+      const c=(byLast.get(f.last)||[]).filter((x:any)=>{const o=fuzzyParts(x.name);return o.first===f.first||(o.first.length>=3&&f.first.length>=3&&(o.first.startsWith(f.first)||f.first.startsWith(o.first)))});
+      const uniq=new Map(c.map((x:any)=>[x.id,x]));
+      if(uniq.size>=1)k=[...uniq.values()].sort((x:any,y:any)=>Number(!!y.headshot_url)-Number(!!x.headshot_url)||Number(y.draft_class)-Number(x.draft_class))[0];
+    }
     if(k){s.dbPlayerId=k.id;s.headshotUrl=k.headshot_url||null}
   }
   const picks=slots.filter((p:any)=>p.playerId);
