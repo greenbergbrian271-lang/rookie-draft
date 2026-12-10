@@ -128,6 +128,15 @@ async function leaguePicks(l:any){
     };
   });
 
+  const db=await ensureTursoSchema();
+  const known=rows(await db.execute("select id,name,headshot_url,draft_class from players order by draft_class desc"));
+  const byName=new Map<string,any>();
+  for(const k of known as any[]){const key=normalizeDraftName(k.name);const cur=byName.get(key);if(!cur||(!cur.headshot_url&&k.headshot_url))byName.set(key,k)}
+  for(const s of slots as any[]){
+    if(!s.player)continue;
+    const k=byName.get(normalizeDraftName(s.player));
+    if(k){s.dbPlayerId=k.id;s.headshotUrl=k.headshot_url||null}
+  }
   const picks=slots.filter((p:any)=>p.playerId);
   return{league:l.name,slug:l.slug,boardKey:l.boardKey,draftId:draft.draft_id,total,status:draft.status,teams,rounds,picks,slots};
 }

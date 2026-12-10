@@ -380,7 +380,7 @@ export default function DraftDayPage(){
             const logo=nflLogo(p.proTeam);
             return <div className={"dd-feed-row "+(p.isMine?"mine":"")} key={p.pickNo}>
               <div className="dd-feed-pick"><strong>{p.round}.{String(p.slot).padStart(2,"0")}</strong></div>
-              <div className="dd-photo"><PlayerImage player={boardPlayer||{name:p.player||""}} alt="" className="dd-photo-img" initialsClassName="dd-photo-fallback"/></div>
+              <div className="dd-photo"><PlayerImage autoResolve player={boardPlayer||{id:(p as any).dbPlayerId,name:p.player||"",headshot_url:(p as any).headshotUrl}} alt="" className="dd-photo-img" initialsClassName="dd-photo-fallback"/></div>
               <div className="dd-feed-player">
                 <strong>{p.player||"Open pick"}</strong>
                 <span>{p.team}{boardPlayer?" · Board #"+boardPlayer.overallRank:""}</span>
