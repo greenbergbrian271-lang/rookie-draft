@@ -957,3 +957,17 @@ body.scouting-compact-tabs .qb-prospect-rail{top:100px;max-height:calc(100vh - 1
   .page-head h1{font-size:26px}
   .scroll-top-btn{right:14px;bottom:calc(76px + env(safe-area-inset-bottom))}
 }
+
+/* Game Notes matchup on phones: one team per line -> logo, rank, name, score */
+@media(max-width:800px){
+  .game-note-matchup{flex-direction:column!important;flex-wrap:nowrap!important;align-items:flex-start!important;gap:6px!important}
+  .game-note-matchup .game-note-vs{display:none}
+  .game-note-team{display:flex!important;align-items:center;gap:7px!important;width:100%;max-width:100%}
+  /* DOM order differs for the home team (score first, logo last); order: makes both teams read the same */
+  .game-note-team .game-note-school-logo{order:0;width:28px!important;height:28px!important;flex:0 0 28px}
+  .game-note-team>sup{order:1;flex:0 0 auto;font-size:11px;font-weight:900;color:var(--muted);vertical-align:baseline;position:static;min-width:22px}
+  .game-note-team>span:not(.game-note-pff-team){order:2;min-width:0;font-size:15px;font-weight:800;line-height:1.2}
+  .game-note-team>.game-note-team-score{order:3;flex:0 0 auto;font-size:18px!important}
+  .game-note-team>.game-note-pff-team{order:4;flex:0 0 auto}
+  .game-note-date{margin-top:2px}
+}
