@@ -971,3 +971,14 @@ body.scouting-compact-tabs .qb-prospect-rail{top:100px;max-height:calc(100vh - 1
   .game-note-team>.game-note-pff-team{order:4;flex:0 0 auto}
   .game-note-date{margin-top:2px}
 }
+
+/* Site-wide mobile safety net (iPhone 14 Pro Max, 430px): no page may be wider than the viewport */
+@media(max-width:800px){
+  .main,.main>*{min-width:0;max-width:100%}
+  .main :where(div,section,article,form,label){min-width:0}
+  .main :where(img,video,canvas,svg){max-width:100%}
+  .main :where(h1,h2,h3,p,a,li,td,th,span,strong){overflow-wrap:anywhere}
+  .main :where(pre,code){white-space:pre-wrap;word-break:break-word}
+  .main :where(table){max-width:100%}
+  .main :where([style*="grid-template-columns"]){min-width:0}
+}
