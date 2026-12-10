@@ -45,8 +45,8 @@ const checks=[
   ["components/NextInQueueSection.tsx",/Next in Queue by Position/,"homepage next-in-queue section"],
   ["app/page.tsx",/NextInQueueSection/,"homepage renders next-in-queue section"],
   ["app/page.tsx",/Refresh Schedule/,"homepage has live schedule refresh control"],
-  ["app/api/college-football/route.ts",/fresh\?null:await cacheGet/,"college-football refresh bypasses schedule cache"],
-  ["app/api/college-football/route.ts",/rankings=fresh\?null:await cacheGet/,"college-football refresh bypasses rankings cache"],
+  ["app/api/college-football/route.ts",/fresh\?\[\]:\(await cacheGet/,"college-football refresh bypasses schedule cache"],
+  ["app/api/college-football/route.ts",/rankings=fresh\?\[\]:\(await cacheGet/,"college-football refresh bypasses rankings cache"],
   ["components/PlayerProfile.tsx",/Timeline/,"prospect timeline tab"],
   ["components/PlayerProfile.tsx",/Refresh Summary/,"AI summary freshness control"],
   ["app/api/player-profile/route.ts",/buildTimeline/,"player profile timeline backend"],
@@ -68,7 +68,9 @@ const checks=[
   ["app/api/pff-process/route.ts",/player_id/,"PFF canonical player linkage"],
   ["app/api/pff-process/route.ts",/setDraftClassAnalysisSeason/,"PFF analysis-season assignment"],
   ["components/PlayerProfile.tsx",/Explain Grade/,"Explain Grade UI"],
-  ["app/nav.tsx",/data-health/,"Data Health navigation"]
+  ["app/nav.tsx",/data-health/,"Data Health navigation"],
+  ["app/page.tsx",/Added to Watch List/,"Homepage Watch Later confirmation toast"],
+  ["app/page.tsx",/On Watch List/,"Homepage Watch Later already-on-list state"]
 ];
 
 let passed=0;

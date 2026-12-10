@@ -1,0 +1,23 @@
+name: Check
+
+# Runs typecheck, regression tests, unit tests and a production build
+# on every push and pull request so broken changes are caught before
+# they reach production.
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rookie-draft-production-v2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # No lockfile is committed, so install from package.json
+      - run: npm install --no-audit --no-fund
+      - run: npm run check
