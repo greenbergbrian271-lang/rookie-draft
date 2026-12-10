@@ -70,7 +70,10 @@ const checks=[
   ["components/PlayerProfile.tsx",/Explain Grade/,"Explain Grade UI"],
   ["app/nav.tsx",/data-health/,"Data Health navigation"],
   ["app/page.tsx",/Added to Watch List/,"Homepage Watch Later confirmation toast"],
-  ["app/page.tsx",/On Watch List/,"Homepage Watch Later already-on-list state"]
+  ["app/page.tsx",/On Watch List/,"Homepage Watch Later already-on-list state"],
+  ["app/layout.tsx",/GlobalPlayerSearch/,"Site-wide player search is mounted"],
+  ["app/tool-menus.tsx",/openPlayerSearch/,"Toolbar player search button"],
+  ["lib/final-board.ts",/FINAL_BOARD_MAX_TIER_SIZE/,"Final board splits oversized tiers"]
 ];
 
 let passed=0;

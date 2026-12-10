@@ -15,6 +15,30 @@ export type FinalBoardScoredRow=FinalBoardGradeRow&{
 
 export const FINAL_BOARD_POSITIONS:FinalBoardPos[]=["QB","RB","WR","TE"];
 export const FINAL_BOARD_TIER_GAP=2.5;
+// Tiers larger than this are split at their biggest internal grade drop (repeatedly) so a dense
+// middle of the board doesn't collapse into one giant tier. Split pieces keep at least MIN players.
+export const FINAL_BOARD_MAX_TIER_SIZE=10;
+export const FINAL_BOARD_MIN_SPLIT_TIER_SIZE=3;
+
+/** Returns the indexes (into the grade-sorted list) where a new tier starts, excluding 0. */
+export function finalBoardTierBreaks(grades:number[],gap=FINAL_BOARD_TIER_GAP,maxSize=FINAL_BOARD_MAX_TIER_SIZE,minSize=FINAL_BOARD_MIN_SPLIT_TIER_SIZE):number[]{
+  const breaks:number[]=[];
+  // 1) a drop of `gap`+ points always starts a new tier (the original rule)
+  const hard=[0];for(let i=1;i<grades.length;i++)if(grades[i-1]-grades[i]>=gap)hard.push(i);hard.push(grades.length);
+  // 2) split oversized tiers at their largest internal drop until every tier fits
+  const split=(lo:number,hi:number)=>{
+    if(hi-lo<=maxSize)return;
+    let best=-1,bestGap=-Infinity,bestCentre=Infinity;
+    for(let i=lo+minSize;i<=hi-minSize;i++){
+      const d=grades[i-1]-grades[i],centre=Math.abs(i-(lo+hi)/2);
+      if(d>bestGap+1e-9||(Math.abs(d-bestGap)<=1e-9&&centre<bestCentre)){best=i;bestGap=d;bestCentre=centre}
+    }
+    if(best<0)return;
+    split(lo,best);breaks.push(best);split(best,hi);
+  };
+  for(let t=0;t<hard.length-1;t++){if(t>0)breaks.push(hard[t]);split(hard[t],hard[t+1])}
+  return breaks.sort((a,b)=>a-b);
+}
 const POS_MULTIPLIER_ROW:Record<FinalBoardPos,number>={QB:4,RB:5,WR:6,TE:7};
 const HANDCUFF_ROW:Record<FinalBoardPos,number>={QB:15,RB:16,WR:17,TE:18};
 const NFL_TEAM_ALIASES:Record<string,string[]>={
@@ -69,12 +93,14 @@ export function buildFinalBoardRows(
     if(a.boardGrade==null)return 1;if(b.boardGrade==null)return -1;
     return b.boardGrade-a.boardGrade||a.position.localeCompare(b.position)||a.name.localeCompare(b.name);
   });
+  const graded=sorted.filter(row=>row.boardGrade!=null).map(row=>row.boardGrade as number);
+  const breaks=new Set(finalBoardTierBreaks(graded));
   let rank=0,tier=1,previousGrade:number|null=null;
   return sorted.map(row=>{
     const overallRank=row.boardGrade==null?null:++rank;
     let rowTier:number|null=null,tierGapBefore:number|null=null;
     if(row.boardGrade!=null){
-      if(previousGrade!=null){const gap=previousGrade-row.boardGrade;if(gap>=FINAL_BOARD_TIER_GAP){tier++;tierGapBefore=gap}}
+      if(previousGrade!=null&&breaks.has(rank-1)){tier++;tierGapBefore=previousGrade-row.boardGrade}
       rowTier=tier;previousGrade=row.boardGrade;
     }
     return {...row,overallRank,positionRank:positionRanks.get(String(row.id))??null,tier:rowTier,tierGapBefore};

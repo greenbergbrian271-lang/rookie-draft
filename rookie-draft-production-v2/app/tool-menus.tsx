@@ -2,7 +2,8 @@
 import {useEffect,useState} from "react";
 import Link from "next/link";
 import {usePathname,useRouter} from "next/navigation";
-import {Briefcase,Check,Home,RefreshCw,Search,Table2,TriangleAlert} from "lucide-react";
+import {Briefcase,Check,Home,RefreshCw,Search,Table2,TriangleAlert,UserSearch} from "lucide-react";
+import {openPlayerSearch} from "@/components/GlobalPlayerSearch";
 import {schoolStyle} from "@/lib/school-colors";
 import {MobileSections} from "./nav";
 import AddPlayersModal from "@/components/AddPlayersModal";
@@ -50,6 +51,7 @@ if(isLocked){const sourceUrl=HISTORICAL_SHEET_URLS[draftClass];return <div class
 return <><div className="tool-menubar" onMouseLeave={()=>setOpen(null)}>
 <div className="tool-menubar-actions" role="group" aria-label="Site shortcuts">
   <Link href="/" className={`tool-icon-button${pathname==="/"?" active":""}`} aria-label="Home" title="Home" aria-current={pathname==="/"?"page":undefined}><Home size={17} strokeWidth={2.2}/></Link>
+  <button type="button" className="tool-icon-button" aria-label="Search players" title="Search players (Ctrl/⌘ K)" onClick={openPlayerSearch}><UserSearch size={17} strokeWidth={2.2}/></button>
   <div className="tool-refresh-wrap">
     <button type="button" className={`tool-icon-button${refreshing?" spinning":""}`} aria-label="Refresh platform status" title="Refresh status of Sleeper, ESPN, NFL Draft Source and other connected platforms" aria-busy={refreshing} disabled={refreshing} onClick={refreshAll}><RefreshCw size={17} strokeWidth={2.2}/></button>
     {reportOpen&&report&&<div className="tool-dropdown tool-dropdown-panel tool-refresh-panel" role="status" onKeyDown={e=>{if(e.key==="Escape")setReportOpen(false)}}>

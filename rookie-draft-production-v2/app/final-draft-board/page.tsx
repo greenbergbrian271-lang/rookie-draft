@@ -40,7 +40,7 @@ type ScoredRow=GradeRow&{
 const POSITIONS:Pos[]=["QB","RB","WR","TE"];
 const POS_MULTIPLIER_ROW:Record<Pos,number>={QB:4,RB:5,WR:6,TE:7};
 const HANDCUFF_ROW:Record<Pos,number>={QB:15,RB:16,WR:17,TE:18};
-const TIER_GAP=2.5;
+const TIER_GAP=2.5,MAX_TIER_SIZE=10;
 const FALLBACK_LEAGUES:League[]=[
   {key:"one-league",name:"One League",tePremium:false,enabled:true},
   {key:"drew-ross",name:"D+R",tePremium:false,enabled:true},
@@ -237,7 +237,7 @@ export default function Page(){
         </div>
         <div className="board-auto-stack">
           <span className="board-auto-note">Automatically sorted by board grade</span>
-          <span className="board-tier-note">Auto tiers · new tier at a {TIER_GAP.toFixed(1)}+ point drop</span>
+          <span className="board-tier-note">Auto tiers · new tier at a {TIER_GAP.toFixed(1)}+ point drop · tiers over {MAX_TIER_SIZE} split at their biggest drop</span>
         </div>
       </div>
 

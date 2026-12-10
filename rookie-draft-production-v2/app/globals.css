@@ -982,3 +982,6 @@ body.scouting-compact-tabs .qb-prospect-rail{top:100px;max-height:calc(100vh - 1
   .main :where(table){max-width:100%}
   .main :where([style*="grid-template-columns"]){min-width:0}
 }
+
+/* Toolbar has 6 icon buttons on phones (Home, Search, Refresh + 3 tool menus); narrow them slightly so the 5 section labels keep their room. Height stays 34px for tapping. */
+@media(max-width:480px){.tool-menubar .tool-icon-button,.tool-menubar .tool-menu-button{width:30px!important;min-width:30px!important}}

@@ -1,0 +1,149 @@
+"use client";
+// Site-wide player search. Opened by the search button in the top toolbar (which dispatches the
+// "player-search:open" window event), by Ctrl/Cmd+K, or by "/" when not typing in a field.
+// Lives inside the player-card providers so results can open the college or NFL card directly.
+import {useCallback,useEffect,useMemo,useRef,useState} from "react";
+import {X} from "lucide-react";
+import {usePlayerProfile} from "@/components/PlayerProfile";
+import {useNflPlayerCard} from "@/components/NflPlayerCard";
+import {useDraftClassState} from "@/lib/use-draft-class";
+
+export const PLAYER_SEARCH_EVENT="player-search:open";
+export function openPlayerSearch(){window.dispatchEvent(new Event(PLAYER_SEARCH_EVENT))}
+
+type CollegePlayer={id:number;name:string;position:string;college?:string|null;draft_class:number;headshot_url?:string|null;scouting_status?:string|null};
+type NflPlayer={name:string;position?:string;team?:string;playerId?:string;leagues:string[]};
+type Result={kind:"college";player:CollegePlayer;score:number}|{kind:"nfl";player:NflPlayer;score:number};
+
+const norm=(v:unknown)=>String(v??"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9 ]/g,"").replace(/\s+/g," ").trim();
+const initials=(name:string)=>name.split(" ").map(w=>w[0]).filter(Boolean).slice(0,2).join("").toUpperCase();
+
+function matchScore(query:string,name:string,extra=""):number{
+  const n=norm(name);if(!query)return 0;
+  if(n===query)return 100;
+  if(n.startsWith(query))return 80;
+  if(n.split(" ").some(w=>w.startsWith(query)))return 65;
+  if(n.includes(query))return 45;
+  const parts=query.split(" ");
+  if(parts.length>1&&parts.every(p=>n.includes(p)))return 40;
+  if(extra&&norm(extra).includes(query))return 20; // college / NFL team
+  return 0;
+}
+
+export default function GlobalPlayerSearch(){
+  const {openPlayer}=usePlayerProfile(),{openNflPlayer}=useNflPlayerCard(),{draftClass}=useDraftClassState();
+  const [open,setOpen]=useState(false),[q,setQ]=useState(""),[active,setActive]=useState(0);
+  const [college,setCollege]=useState<CollegePlayer[]|null>(null),[nfl,setNfl]=useState<NflPlayer[]|null>(null),[error,setError]=useState("");
+  const inputRef=useRef<HTMLInputElement>(null),listRef=useRef<HTMLDivElement>(null);
+
+  const show=useCallback(()=>{setOpen(true);setActive(0)},[]);
+  const close=useCallback(()=>{setOpen(false);setQ("")},[]);
+
+  // open from the toolbar button or keyboard shortcuts
+  useEffect(()=>{
+    const onOpen=()=>show();
+    const onKey=(e:KeyboardEvent)=>{
+      const t=e.target as HTMLElement|null,typing=!!t&&(t.tagName==="INPUT"||t.tagName==="TEXTAREA"||t.tagName==="SELECT"||t.isContentEditable);
+      if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();show()}
+      else if(e.key==="/"&&!typing&&!e.metaKey&&!e.ctrlKey&&!e.altKey){e.preventDefault();show()}
+    };
+    window.addEventListener(PLAYER_SEARCH_EVENT,onOpen);window.addEventListener("keydown",onKey);
+    return()=>{window.removeEventListener(PLAYER_SEARCH_EVENT,onOpen);window.removeEventListener("keydown",onKey)};
+  },[show]);
+
+  // load players the first time search opens (college prospects from every class + NFL players on your Sleeper rosters)
+  useEffect(()=>{
+    if(!open)return;
+    globalThis.setTimeout(()=>inputRef.current?.focus(),0);
+    if(college===null)fetch("/api/players",{cache:"no-store"}).then(r=>r.ok?r.json():Promise.reject()).then(x=>setCollege(Array.isArray(x)?x:[])).catch(()=>{setCollege([]);setError("Could not load college players.")});
+    if(nfl===null)fetch("/api/dynasty-rosters",{cache:"no-store"}).then(r=>r.ok?r.json():{rosters:[]}).then((x:any)=>{
+      const byKey=new Map<string,NflPlayer>();
+      for(const league of Array.isArray(x?.rosters)?x.rosters:[])for(const p of Array.isArray(league?.players)?league.players:[]){
+        const key=norm(p?.name);if(!key)continue;
+        const label=String(league.label||league.league||"").trim();
+        const existing=byKey.get(key);
+        if(existing){if(label&&!existing.leagues.includes(label))existing.leagues.push(label)}
+        else byKey.set(key,{name:p.name,position:p.position,team:p.team,playerId:p.playerId,leagues:label?[label]:[]});
+      }
+      setNfl([...byKey.values()]);
+    }).catch(()=>setNfl([]));
+  },[open,college,nfl]);
+
+  // lock page scroll behind the sheet
+  useEffect(()=>{if(!open)return;const prev=document.body.style.overflow;document.body.style.overflow="hidden";return()=>{document.body.style.overflow=prev}},[open]);
+
+  const results=useMemo<Result[]>(()=>{
+    const query=norm(q);if(query.length<2)return [];
+    const out:Result[]=[];
+    for(const p of college||[]){
+      const s=matchScore(query,p.name,p.college||"");if(!s)continue;
+      // prefer the active class, then newer classes
+      out.push({kind:"college",player:p,score:s+(p.draft_class===draftClass?8:0)+Math.max(0,(p.draft_class-2019))*0.3});
+    }
+    const collegeNames=new Set((college||[]).map(p=>norm(p.name)));
+    for(const p of nfl||[]){
+      const s=matchScore(query,p.name,p.team||"");if(!s)continue;
+      out.push({kind:"nfl",player:p,score:s+(collegeNames.has(norm(p.name))?-1:2)});
+    }
+    return out.sort((a,b)=>b.score-a.score||a.player.name.localeCompare(b.player.name)).slice(0,30);
+  },[q,college,nfl,draftClass]);
+
+  useEffect(()=>setActive(0),[q]);
+  useEffect(()=>{listRef.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView({block:"nearest"})},[active]);
+
+  function choose(r:Result|undefined){
+    if(!r)return;close();
+    if(r.kind==="college")openPlayer(r.player.id);
+    else openNflPlayer({name:r.player.name,position:r.player.position,team:r.player.team,sleeperId:r.player.playerId});
+  }
+  function onInputKey(e:React.KeyboardEvent){
+    if(e.key==="ArrowDown"){e.preventDefault();setActive(i=>Math.min(i+1,Math.max(results.length-1,0)))}
+    else if(e.key==="ArrowUp"){e.preventDefault();setActive(i=>Math.max(i-1,0))}
+    else if(e.key==="Enter"){e.preventDefault();choose(results[active])}
+    else if(e.key==="Escape"){e.preventDefault();close()}
+  }
+
+  if(!open)return null;
+  const loading=college===null||nfl===null,query=norm(q);
+  return <div className="gps-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}>
+    <div className="gps-sheet" role="dialog" aria-modal="true" aria-label="Search players">
+      <div className="gps-input-row">
+        <input ref={inputRef} value={q} onChange={e=>setQ(e.target.value)} onKeyDown={onInputKey} placeholder="Search any player — name, college or NFL team" aria-label="Search players" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="go" role="combobox" aria-expanded={results.length>0} aria-controls="gps-results" aria-activedescendant={results.length?`gps-r-${active}`:undefined}/>
+        <button type="button" className="gps-close" aria-label="Close search" onClick={close}><X size={18}/></button>
+      </div>
+      <div className="gps-results" id="gps-results" role="listbox" ref={listRef}>
+        {error&&<div className="gps-empty">{error}</div>}
+        {query.length<2?<div className="gps-empty">Type at least 2 letters. Prospects from every draft class plus NFL players on your Sleeper rosters.<span className="gps-hint">Shortcut: ⌘K / Ctrl+K or /</span></div>
+        :loading&&!results.length?<div className="gps-empty">Loading players…</div>
+        :!results.length?<div className="gps-empty">No players match “{q}”.</div>
+        :results.map((r,i)=>{
+          const p=r.player as any,isCollege=r.kind==="college";
+          const meta=isCollege?[p.position,p.college,String(p.draft_class)+(p.draft_class===draftClass?" · Active":"")].filter(Boolean).join(" · "):[p.position,p.team||"FA",p.leagues?.length?(p.leagues.length===1?p.leagues[0]:p.leagues.length+" leagues"):""].filter(Boolean).join(" · ");
+          return <button type="button" key={(isCollege?"c":"n")+(isCollege?p.id:p.name)} id={`gps-r-${i}`} data-index={i} role="option" aria-selected={i===active} className={"gps-row"+(i===active?" active":"")} onMouseEnter={()=>setActive(i)} onClick={()=>choose(r)}>
+            {isCollege&&p.headshot_url?<img className="gps-photo" src={p.headshot_url} alt="" loading="lazy"/>:<span className="gps-photo gps-initials">{initials(p.name)}</span>}
+            <span className="gps-text"><strong>{p.name}</strong><small>{meta}</small></span>
+            <span className={"gps-tag "+(isCollege?"ncaa":"nfl")}>{isCollege?"NCAA":"NFL"}</span>
+          </button>})}
+      </div>
+    </div>
+    <style>{`
+      .gps-backdrop{position:fixed;inset:0;z-index:9000;background:rgba(2,8,18,.72);display:flex;justify-content:center;align-items:flex-start;padding:min(12vh,96px) 16px 16px}
+      .gps-sheet{width:min(620px,100%);max-height:min(70vh,620px);display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line-strong,#31527f);border-radius:14px;box-shadow:0 24px 60px rgba(0,0,0,.5);overflow:hidden}
+      .gps-input-row{display:flex;align-items:center;gap:8px;padding:10px;border-bottom:1px solid var(--line)}
+      .gps-input-row input{flex:1;min-width:0;font-size:16px;padding:11px 12px;border-radius:10px}
+      .gps-close{display:grid;place-items:center;width:40px;height:40px;flex:0 0 40px;padding:0;border-radius:10px;background:transparent;border:1px solid var(--line);color:var(--muted)}
+      .gps-results{overflow-y:auto;padding:6px;-webkit-overflow-scrolling:touch}
+      .gps-row{width:100%;display:flex;align-items:center;gap:11px;padding:8px 10px;border:0;border-radius:10px;background:transparent;color:var(--text);text-align:left;min-height:52px}
+      .gps-row.active{background:var(--surface-hover,#142844)}
+      .gps-photo{width:38px;height:38px;flex:0 0 38px;border-radius:9px;object-fit:cover;object-position:center top;background:var(--panel2)}
+      .gps-initials{display:grid;place-items:center;font-size:12px;font-weight:900;color:var(--muted)}
+      .gps-text{flex:1;min-width:0}.gps-text strong{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .gps-text small{display:block;margin-top:2px;color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .gps-tag{flex:0 0 auto;font-size:9px;font-weight:950;letter-spacing:.06em;padding:3px 7px;border-radius:6px;border:1px solid var(--line)}
+      .gps-tag.ncaa{color:var(--cyan)}.gps-tag.nfl{color:#ffd166}
+      .gps-empty{padding:22px 14px;color:var(--muted);font-size:13px;text-align:center;line-height:1.5}
+      .gps-hint{display:block;margin-top:6px;font-size:11px;opacity:.75}
+      @media(max-width:640px){.gps-backdrop{padding:10px 8px;align-items:stretch}.gps-sheet{max-height:none;height:min(100%,560px)}.gps-hint{display:none}}
+    `}</style>
+  </div>;
+}
