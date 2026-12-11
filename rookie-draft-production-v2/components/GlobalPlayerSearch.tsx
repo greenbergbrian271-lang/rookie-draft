@@ -61,13 +61,21 @@ export default function GlobalPlayerSearch(){
       fetch("/api/nfl-players",{cache:"no-store"}).then(r=>r.ok?r.json():Promise.reject()),
       fetch("/api/dynasty-rosters",{cache:"no-store"}).then(r=>r.ok?r.json():{rosters:[]}).catch(()=>({rosters:[]})),
     ]).then(([list,rosters]:[any,any])=>{
-      const leaguesById=new Map<string,string[]>();
+      const leaguesById=new Map<string,string[]>(),rostered=new Map<string,any>();
       for(const league of Array.isArray(rosters?.rosters)?rosters.rosters:[])for(const p of Array.isArray(league?.players)?league.players:[]){
         const id=String(p?.playerId||""),label=String(league.label||league.league||"").trim();
-        if(!id||!label)continue;
+        if(!id)continue;
+        if(!rostered.has(id))rostered.set(id,p);
+        if(!label)continue;
         const arr=leaguesById.get(id)||[];if(!arr.includes(label))arr.push(label);leaguesById.set(id,arr);
       }
-      setNfl((Array.isArray(list)?list:[]).map((p:any,order:number)=>({...p,leagues:leaguesById.get(String(p.id))||[],order})));
+      const base:any[]=Array.isArray(list)?list:[],known=new Set(base.map(p=>String(p.id)));
+      // free agents aren't in the NFL list, but anyone on one of your rosters should still be searchable
+      for(const [id,p] of rostered)if(!known.has(id)&&p?.name){
+        const photo=`https://sleepercdn.com/content/nfl/players/${id}.jpg`;
+        base.push({id,name:p.name,position:String(p.position||"").toUpperCase(),team:p.team||null,college:null,headshot:photo,headshotFallback:photo});
+      }
+      setNfl(base.map((p:any,order:number)=>({...p,leagues:leaguesById.get(String(p.id))||[],order})));
     }).catch(()=>{setNfl([]);setError("Could not load NFL players.")});
   },[open,college,nfl]);
 
@@ -119,7 +127,7 @@ export default function GlobalPlayerSearch(){
       </div>
       <div className="gps-results" id="gps-results" role="listbox" ref={listRef}>
         {error&&<div className="gps-empty">{error}</div>}
-        {query.length<2?<div className="gps-empty">Type at least 2 letters. Prospects from every draft class plus every current NFL QB, RB, WR and TE.<span className="gps-hint">Shortcut: ⌘K / Ctrl+K or /</span></div>
+        {query.length<2?<div className="gps-empty">Type at least 2 letters. Prospects from every draft class plus every NFL QB, RB, WR and TE on a team (and any free agent on your rosters).<span className="gps-hint">Shortcut: ⌘K / Ctrl+K or /</span></div>
         :loading&&!results.length?<div className="gps-empty">Loading players…</div>
         :!results.length?<div className="gps-empty">No players match “{q}”.</div>
         :results.map((r,i)=>{

@@ -2,7 +2,7 @@ import {
   availabilityFor,buildRanks,buildTeamRanks,findCollegePlayerId,loadLeagues,loadPlayerDb,loadSchedule,loadSeasonStats,
   loadState,nextGame,resolvePlayer,scoreStats,seasonTotals,teamGames,FANTASY_POSITIONS,type WeekRow,
 } from "@/lib/nfl-card";
-import {nflHeadshots} from "@/lib/nfl-headshots";
+import {resolveNflHeadshots} from "@/lib/nfl-headshots";
 
 export const dynamic="force-dynamic";
 export const maxDuration=60;
@@ -104,13 +104,14 @@ export async function GET(req:Request){
     const teamRanks=buildTeamRanks(stats,teamAbbr);
     const upcoming=nextGame(schedule,teamAbbr,seasonType==="pre"?1:currentWeek);
 
+    const photos=await resolveNflHeadshots(id,resolved.name,teamAbbr||null,p.espn_id);
     return Response.json({
       found:true,
       player:{
         id,name:resolved.name,position,team:teamAbbr,number:p.number??null,age:p.age??null,height:p.height||null,weight:p.weight||null,
         yearsExp:p.years_exp??null,college:p.college||null,status:p.status||null,
         injury:p.injury_status?{status:p.injury_status,bodyPart:p.injury_body_part||null}:null,
-        ...nflHeadshots(id,p.espn_id),
+        ...photos,
         teamLogo:teamAbbr?`https://sleepercdn.com/images/team_logos/nfl/${teamAbbr.toLowerCase()}.png`:null,
       },
       season:statsSeason,seasonLabel:statsSeason===stateSeason?String(stateSeason):`${statsSeason} (offseason)`,

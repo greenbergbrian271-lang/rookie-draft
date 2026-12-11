@@ -17,8 +17,9 @@ export async function GET(){
     for(const [id,p] of Object.entries(db)){
       const position=String(p?.position||"").toUpperCase();
       if(!POS.has(position))continue;
-      // current NFL players only: on a team, or still flagged active (free agents)
-      if(!p.team&&p.active!==true)continue;
+      // current NFL players only (on a team). Sleeper also flags long-retired players as "active" free agents,
+      // so free agents are left out here; the search adds back any free agent on one of your rosters.
+      if(!p.team)continue;
       const name=String(p.full_name||`${p.first_name||""} ${p.last_name||""}`).trim();
       if(!name)continue;
       players.push({id,name,position,team:p.team||null,college:p.college||null,...nflHeadshots(id,p.espn_id),rank:Number(p.search_rank)||999999});
