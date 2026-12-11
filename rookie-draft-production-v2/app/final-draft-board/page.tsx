@@ -30,6 +30,7 @@ type ScoredRow=GradeRow&{
   sourceGrade:number|null;
   multiplier:number;
   handcuffAdjustment:number;
+  handcuffPlayers?:string[];
   boardGrade:number|null;
   overallRank:number|null;
   positionRank:number|null;
@@ -285,7 +286,7 @@ export default function Page(){
                       <strong>{fmt(row.sourceGrade)}</strong>
                     </div>}
                   </td>}
-                  {showHandcuff&&<td className={"formula-cell "+(row.handcuffAdjustment?"boost":"")}>{row.handcuffAdjustment?("+"+fmt(row.handcuffAdjustment)):"—"}</td>}
+                  {showHandcuff&&<td className={"formula-cell "+(row.handcuffAdjustment?"boost":"")}>{row.handcuffAdjustment?<span className="handcuff-bonus">{"+"+fmt(row.handcuffAdjustment)}{row.handcuffPlayers?.length?<button type="button" className="handcuff-info" aria-label={"Handcuff: "+row.handcuffPlayers.join(", ")} data-tip={"Handcuff: "+row.handcuffPlayers.join(", ")}>i</button>:null}</span>:"—"}</td>}
                   <td>
                     {row.boardGrade==null?<span className="board-incomplete">—</span>:<div className={"board-grade "+tone}>
                       <strong>{fmt(row.boardGrade)}</strong>
@@ -346,6 +347,10 @@ export default function Page(){
       .final-board-table th{position:sticky;top:0;z-index:8;background:var(--panel2);color:var(--muted);padding:10px 12px;border-bottom:1px solid var(--line-strong);text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.075em}
       .final-board-table th.rank-col,.final-board-table td.overall-rank{text-align:center;width:62px}
       .final-board-table th.board-grade-col{min-width:175px}
+      .handcuff-bonus{display:inline-flex;align-items:center;gap:6px}
+      .handcuff-info{position:relative;display:inline-grid;place-items:center;width:17px;height:17px;padding:0;border-radius:50%;border:1px solid var(--line-strong);background:var(--panel2);color:var(--cyan);font:italic 800 11px/1 Georgia,serif;cursor:help}
+      .handcuff-info::after{content:attr(data-tip);position:absolute;right:0;bottom:calc(100% + 6px);z-index:20;width:max-content;max-width:220px;padding:6px 9px;border-radius:8px;border:1px solid var(--line-strong);background:#0b1a30;color:var(--text);font:600 12px/1.35 system-ui,sans-serif;font-style:normal;white-space:normal;text-align:left;box-shadow:0 8px 20px rgba(0,0,0,.45);opacity:0;pointer-events:none;transform:translateY(3px);transition:opacity .12s,transform .12s}
+      .handcuff-info:hover::after,.handcuff-info:focus::after,.handcuff-info:focus-visible::after{opacity:1;transform:none}
       .final-board-table td{padding:10px 12px;border-bottom:1px solid #172d4d;background:#09172a;color:#dce7f6;vertical-align:middle}
       .final-board-table tbody tr:not(.board-tier-row):nth-child(even) td{background:var(--panel)}
       .final-board-table tbody tr:not(.board-tier-row):hover td{background:#102642}

@@ -75,6 +75,7 @@ const checks=[
   ["app/tool-menus.tsx",/openPlayerSearch/,"Toolbar player search button"],
   ["lib/final-board.ts",/FINAL_BOARD_MAX_TIER_SIZE/,"Final board splits oversized tiers"],
   ["app/final-draft-board/page.tsx",/showHandcuff&&<th>Handcuff<\/th>/,"Handcuff column only on league boards"],
+  ["app/final-draft-board/page.tsx",/handcuff-info/,"Handcuff bonus info icon names the roster player"],
   ["app/api/nfl-players/route.ts",/loadPlayerDb/,"Player search covers every NFL player"],
   ["components/GlobalPlayerSearch.tsx",/nflKeys\.has/,"Player search shows NFL players once (NFL card has the college toggle)"],
   ["lib/nfl-headshots.ts",/headshots\/nfl\/players/,"NFL cards use the ESPN NFL headshot"]

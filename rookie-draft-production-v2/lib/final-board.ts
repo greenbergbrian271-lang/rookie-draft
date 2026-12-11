@@ -7,9 +7,14 @@ export type FinalBoardGradeRow={
   gradeSource:"Pre-Draft"|"Final";draftResult?:string|null;draftTeam?:string|null;
 };
 export type FinalBoardCoverageItem={slot:string;name:string;team?:string};
-export type FinalBoardRoster={startingCoverage?:FinalBoardCoverageItem[];benchCoverage?:FinalBoardCoverageItem[]};
+type FinalBoardRosterPlayer={name?:string;position?:string;team?:string;slot?:string};
+export type FinalBoardRoster={
+  startingCoverage?:FinalBoardCoverageItem[];benchCoverage?:FinalBoardCoverageItem[];
+  // used only to name the roster player(s) behind a handcuff bonus
+  starters?:FinalBoardRosterPlayer[];benchPlayers?:FinalBoardRosterPlayer[];players?:FinalBoardRosterPlayer[];
+};
 export type FinalBoardScoredRow=FinalBoardGradeRow&{
-  sourceGrade:number|null;multiplier:number;handcuffAdjustment:number;boardGrade:number|null;
+  sourceGrade:number|null;multiplier:number;handcuffAdjustment:number;handcuffPlayers:string[];boardGrade:number|null;
   overallRank:number|null;positionRank:number|null;tier:number|null;tierGapBefore:number|null;
 };
 
@@ -57,6 +62,15 @@ function teamKey(value:any){
   for(const [key,aliases] of Object.entries(NFL_TEAM_ALIASES))if(aliases.some(alias=>{const a=norm(alias);return n===a||n.endsWith(a)||n.includes(a)}))return key;
   return n;
 }
+/** Names of the roster players whose NFL team triggered a handcuff bonus (starters at the rookie's position, or bench players). */
+function handcuffNames(roster:FinalBoardRoster|undefined,kind:"starter"|"bench",position:string|undefined,team:string):string[]{
+  if(!roster||!team)return [];
+  const posByName=new Map((roster.players||[]).map(p=>[String(p.name||""),String(p.position||"").toUpperCase()]));
+  const list=kind==="starter"?roster.starters||[]:roster.benchPlayers||[];
+  const names=list.filter(p=>teamKey(p.team)===team&&(!position||(posByName.get(String(p.name||""))||String(p.slot||"").toUpperCase())===position))
+    .map(p=>String(p.name||"").trim()).filter(Boolean);
+  return [...new Set(names)];
+}
 function coverageHasTeam(items:FinalBoardCoverageItem[]|undefined,slot:string|undefined,team:string){
   if(!team)return false;
   return (items||[]).some(item=>{
@@ -79,8 +93,9 @@ export function buildFinalBoardRows(
     const positionHit=coverageHasTeam(activeRoster?.startingCoverage,row.position,rookieTeam);
     const benchHit=!positionHit&&coverageHasTeam(activeRoster?.benchCoverage,undefined,rookieTeam);
     const handcuffAdjustment=positionHit?glossaryNumber(HANDCUFF_ROW[row.position],glossary):(benchHit?glossaryNumber(20,glossary):0);
+    const handcuffPlayers=positionHit?handcuffNames(activeRoster,"starter",row.position,rookieTeam):benchHit?handcuffNames(activeRoster,"bench",undefined,rookieTeam):[];
     const boardGrade=sourceGrade==null?null:sourceGrade*multiplier+handcuffAdjustment;
-    return {...row,sourceGrade,multiplier,handcuffAdjustment,boardGrade,overallRank:null,positionRank:null,tier:null,tierGapBefore:null};
+    return {...row,sourceGrade,multiplier,handcuffAdjustment,handcuffPlayers,boardGrade,overallRank:null,positionRank:null,tier:null,tierGapBefore:null};
   });
   const positionRanks=new Map<string,number>();
   for(const pos of FINAL_BOARD_POSITIONS){

@@ -22,3 +22,22 @@ assert.deepEqual(finalBoardTierBreaks([]),[]);
 assert.deepEqual(sizes([70,69.5,69]),[3]);
 
 console.log("final-board tier tests passed");
+
+// 5) The handcuff bonus names the roster player(s) behind it.
+import {buildFinalBoardRows} from "../lib/final-board.ts";
+{
+  const roster={
+    startingCoverage:[{slot:"RB",name:"Atlanta Falcons",team:""}],
+    benchCoverage:[{slot:"Bench",name:"Detroit Lions",team:""}],
+    starters:[{slot:"RB",name:"Bijan Robinson",team:"Atlanta Falcons"},{slot:"FLEX",name:"Drake London",team:"Atlanta Falcons"}],
+    benchPlayers:[{slot:"WR",name:"Jameson Williams",team:"Detroit Lions"}],
+    players:[{name:"Bijan Robinson",position:"RB"},{name:"Drake London",position:"WR"},{name:"Jameson Williams",position:"WR"}],
+  };
+  const grade=(id,position,draftTeam)=>({id,name:"P"+id,position,college:"",draft_class:2027,scoutingGrade:80,preDraftGrade:80,finalGrade:null,authoritativeGrade:80,draftTeam});
+  const rows=buildFinalBoardRows([grade(1,"RB","Atlanta Falcons"),grade(2,"WR","Detroit Lions"),grade(3,"TE","Chicago Bears")],{tePremium:false},roster,undefined);
+  const by=Object.fromEntries(rows.map(r=>[r.id,r]));
+  assert.deepEqual(by[1].handcuffPlayers,["Bijan Robinson"],"starter at the same position only");
+  assert.deepEqual(by[2].handcuffPlayers,["Jameson Williams"],"bench coverage names bench player");
+  assert.deepEqual(by[3].handcuffPlayers,[],"no bonus, no names");
+  console.log("final-board handcuff name tests passed");
+}
