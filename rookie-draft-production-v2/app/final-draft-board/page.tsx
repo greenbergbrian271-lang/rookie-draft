@@ -157,16 +157,18 @@ export default function Page(){
     ];
   },[leagues,draftClass]);
   const activeView:BoardView=views.find(x=>x.key===viewKey)||{key:"base",label:"Base",tePremium:false};
+  // handcuff bonuses only exist on league boards (they depend on that league's roster), so Base / TE Premium hide the column
+  const showHandcuff=Boolean(activeView.rosterKey);
   const visible=useMemo(()=>{
     const q=norm(search);
     return scored.filter(row=>(position==="ALL"||row.position===position)&&(!q||norm(row.name+" "+(row.college||"")).includes(q)));
   },[scored,position,search]);
 
   function exportBoard(){
-    const header=["Overall Rank","Tier","Position Rank","Position","Player","College","Grade Source","Source Grade","Handcuff Adjustment","Board Grade"];
+    const header=["Overall Rank","Tier","Position Rank","Position","Player","College","Grade Source","Source Grade",...(showHandcuff?["Handcuff Adjustment"]:[]),"Board Grade"];
     const csv=[header,...scored.map(row=>[
       row.overallRank??"",row.tier??"",row.positionRank?row.position+" "+row.positionRank:"",row.position,row.name,row.college||"",row.gradeSource,
-      row.sourceGrade==null?"":row.sourceGrade.toFixed(2),row.handcuffAdjustment.toFixed(2),row.boardGrade==null?"":row.boardGrade.toFixed(2)
+      row.sourceGrade==null?"":row.sourceGrade.toFixed(2),...(showHandcuff?[row.handcuffAdjustment.toFixed(2)]:[]),row.boardGrade==null?"":row.boardGrade.toFixed(2)
     ])].map(cols=>cols.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\n");
     const blob=new Blob([csv],{type:"text/csv;charset=utf-8"});
     const a=document.createElement("a");
@@ -248,7 +250,7 @@ export default function Page(){
             <th>Pos Rank</th>
             <th>Prospect</th>
             {showGradeDetails&&<th>Grade Used</th>}
-            <th>Handcuff</th>
+            {showHandcuff&&<th>Handcuff</th>}
             <th className="board-grade-col">Board Grade</th>
           </tr></thead>
           <tbody>
@@ -256,7 +258,7 @@ export default function Page(){
               const tone=gradeTone(row.boardGrade),previous=visible[index-1];
               const startsTier=row.tier!=null&&(index===0||previous?.tier!==row.tier);
               return <Fragment key={row.id}>
-                {startsTier&&<tr className={"board-tier-row "+(compactTiers?"compact":"")}><td colSpan={showGradeDetails?6:5}>
+                {startsTier&&<tr className={"board-tier-row "+(compactTiers?"compact":"")}><td colSpan={4+(showGradeDetails?1:0)+(showHandcuff?1:0)}>
                   <div
                     className={"board-tier-break "+(compactTiers?"compact":"")}
                     title={row.tier===1?"Tier 1 · Top grade cluster":"Tier "+row.tier+(row.tierGapBefore!=null?" · "+fmt(row.tierGapBefore,2)+" point drop from the previous prospect":"")}
@@ -283,7 +285,7 @@ export default function Page(){
                       <strong>{fmt(row.sourceGrade)}</strong>
                     </div>}
                   </td>}
-                  <td className={"formula-cell "+(row.handcuffAdjustment?"boost":"")}>{row.handcuffAdjustment?("+"+fmt(row.handcuffAdjustment)):"—"}</td>
+                  {showHandcuff&&<td className={"formula-cell "+(row.handcuffAdjustment?"boost":"")}>{row.handcuffAdjustment?("+"+fmt(row.handcuffAdjustment)):"—"}</td>}
                   <td>
                     {row.boardGrade==null?<span className="board-incomplete">—</span>:<div className={"board-grade "+tone}>
                       <strong>{fmt(row.boardGrade)}</strong>

@@ -12,7 +12,7 @@ export const PLAYER_SEARCH_EVENT="player-search:open";
 export function openPlayerSearch(){window.dispatchEvent(new Event(PLAYER_SEARCH_EVENT))}
 
 type CollegePlayer={id:number;name:string;position:string;college?:string|null;draft_class:number;headshot_url?:string|null;scouting_status?:string|null};
-type NflPlayer={name:string;position?:string;team?:string;playerId?:string;leagues:string[]};
+type NflPlayer={id:string;name:string;position:string;team:string|null;college:string|null;headshot:string;headshotFallback:string;leagues:string[];order:number};
 type Result={kind:"college";player:CollegePlayer;score:number}|{kind:"nfl";player:NflPlayer;score:number};
 
 const norm=(v:unknown)=>String(v??"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9 ]/g,"").replace(/\s+/g," ").trim();
@@ -31,7 +31,7 @@ function matchScore(query:string,name:string,extra=""):number{
 }
 
 export default function GlobalPlayerSearch(){
-  const {openPlayer}=usePlayerProfile(),{openNflPlayer}=useNflPlayerCard(),{draftClass}=useDraftClassState();
+  const {openPlayer}=usePlayerProfile(),{openNflPlayer}=useNflPlayerCard(),{draftClass,activeDraftClass}=useDraftClassState();
   const [open,setOpen]=useState(false),[q,setQ]=useState(""),[active,setActive]=useState(0);
   const [college,setCollege]=useState<CollegePlayer[]|null>(null),[nfl,setNfl]=useState<NflPlayer[]|null>(null),[error,setError]=useState("");
   const inputRef=useRef<HTMLInputElement>(null),listRef=useRef<HTMLDivElement>(null);
@@ -56,17 +56,19 @@ export default function GlobalPlayerSearch(){
     if(!open)return;
     globalThis.setTimeout(()=>inputRef.current?.focus(),0);
     if(college===null)fetch("/api/players",{cache:"no-store"}).then(r=>r.ok?r.json():Promise.reject()).then(x=>setCollege(Array.isArray(x)?x:[])).catch(()=>{setCollege([]);setError("Could not load college players.")});
-    if(nfl===null)fetch("/api/dynasty-rosters",{cache:"no-store"}).then(r=>r.ok?r.json():{rosters:[]}).then((x:any)=>{
-      const byKey=new Map<string,NflPlayer>();
-      for(const league of Array.isArray(x?.rosters)?x.rosters:[])for(const p of Array.isArray(league?.players)?league.players:[]){
-        const key=norm(p?.name);if(!key)continue;
-        const label=String(league.label||league.league||"").trim();
-        const existing=byKey.get(key);
-        if(existing){if(label&&!existing.leagues.includes(label))existing.leagues.push(label)}
-        else byKey.set(key,{name:p.name,position:p.position,team:p.team,playerId:p.playerId,leagues:label?[label]:[]});
+    // every current NFL player at QB/RB/WR/TE, tagged with the leagues where you roster him
+    if(nfl===null)Promise.all([
+      fetch("/api/nfl-players",{cache:"no-store"}).then(r=>r.ok?r.json():Promise.reject()),
+      fetch("/api/dynasty-rosters",{cache:"no-store"}).then(r=>r.ok?r.json():{rosters:[]}).catch(()=>({rosters:[]})),
+    ]).then(([list,rosters]:[any,any])=>{
+      const leaguesById=new Map<string,string[]>();
+      for(const league of Array.isArray(rosters?.rosters)?rosters.rosters:[])for(const p of Array.isArray(league?.players)?league.players:[]){
+        const id=String(p?.playerId||""),label=String(league.label||league.league||"").trim();
+        if(!id||!label)continue;
+        const arr=leaguesById.get(id)||[];if(!arr.includes(label))arr.push(label);leaguesById.set(id,arr);
       }
-      setNfl([...byKey.values()]);
-    }).catch(()=>setNfl([]));
+      setNfl((Array.isArray(list)?list:[]).map((p:any,order:number)=>({...p,leagues:leaguesById.get(String(p.id))||[],order})));
+    }).catch(()=>{setNfl([]);setError("Could not load NFL players.")});
   },[open,college,nfl]);
 
   // lock page scroll behind the sheet
@@ -75,18 +77,22 @@ export default function GlobalPlayerSearch(){
   const results=useMemo<Result[]>(()=>{
     const query=norm(q);if(query.length<2)return [];
     const out:Result[]=[];
+    // an NFL player with a college profile shows once, as NFL (the NFL card toggles to the college card)
+    const nflKeys=new Set((nfl||[]).map(p=>norm(p.name)+"|"+p.position));
     for(const p of college||[]){
+      if(p.draft_class<activeDraftClass&&nflKeys.has(norm(p.name)+"|"+String(p.position||"").toUpperCase()))continue;
       const s=matchScore(query,p.name,p.college||"");if(!s)continue;
       // prefer the active class, then newer classes
       out.push({kind:"college",player:p,score:s+(p.draft_class===draftClass?8:0)+Math.max(0,(p.draft_class-2019))*0.3});
     }
-    const collegeNames=new Set((college||[]).map(p=>norm(p.name)));
+    const total=Math.max((nfl||[]).length,1);
     for(const p of nfl||[]){
       const s=matchScore(query,p.name,p.team||"");if(!s)continue;
-      out.push({kind:"nfl",player:p,score:s+(collegeNames.has(norm(p.name))?-1:2)});
+      // rostered players first, then Sleeper's popularity order
+      out.push({kind:"nfl",player:p,score:s+(p.leagues.length?4:0)+3*(1-p.order/total)});
     }
     return out.sort((a,b)=>b.score-a.score||a.player.name.localeCompare(b.player.name)).slice(0,30);
-  },[q,college,nfl,draftClass]);
+  },[q,college,nfl,draftClass,activeDraftClass]);
 
   useEffect(()=>setActive(0),[q]);
   useEffect(()=>{listRef.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView({block:"nearest"})},[active]);
@@ -94,7 +100,7 @@ export default function GlobalPlayerSearch(){
   function choose(r:Result|undefined){
     if(!r)return;close();
     if(r.kind==="college")openPlayer(r.player.id);
-    else openNflPlayer({name:r.player.name,position:r.player.position,team:r.player.team,sleeperId:r.player.playerId});
+    else openNflPlayer({name:r.player.name,position:r.player.position,team:r.player.team||undefined,sleeperId:r.player.id});
   }
   function onInputKey(e:React.KeyboardEvent){
     if(e.key==="ArrowDown"){e.preventDefault();setActive(i=>Math.min(i+1,Math.max(results.length-1,0)))}
@@ -108,19 +114,20 @@ export default function GlobalPlayerSearch(){
   return <div className="gps-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}>
     <div className="gps-sheet" role="dialog" aria-modal="true" aria-label="Search players">
       <div className="gps-input-row">
-        <input ref={inputRef} value={q} onChange={e=>setQ(e.target.value)} onKeyDown={onInputKey} placeholder="Search any player — name, college or NFL team" aria-label="Search players" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="go" role="combobox" aria-expanded={results.length>0} aria-controls="gps-results" aria-activedescendant={results.length?`gps-r-${active}`:undefined}/>
+        <input ref={inputRef} value={q} onChange={e=>setQ(e.target.value)} onKeyDown={onInputKey} placeholder="Search any player: name, college or NFL team" aria-label="Search players" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="go" role="combobox" aria-expanded={results.length>0} aria-controls="gps-results" aria-activedescendant={results.length?`gps-r-${active}`:undefined}/>
         <button type="button" className="gps-close" aria-label="Close search" onClick={close}><X size={18}/></button>
       </div>
       <div className="gps-results" id="gps-results" role="listbox" ref={listRef}>
         {error&&<div className="gps-empty">{error}</div>}
-        {query.length<2?<div className="gps-empty">Type at least 2 letters. Prospects from every draft class plus NFL players on your Sleeper rosters.<span className="gps-hint">Shortcut: ⌘K / Ctrl+K or /</span></div>
+        {query.length<2?<div className="gps-empty">Type at least 2 letters. Prospects from every draft class plus every current NFL QB, RB, WR and TE.<span className="gps-hint">Shortcut: ⌘K / Ctrl+K or /</span></div>
         :loading&&!results.length?<div className="gps-empty">Loading players…</div>
         :!results.length?<div className="gps-empty">No players match “{q}”.</div>
         :results.map((r,i)=>{
           const p=r.player as any,isCollege=r.kind==="college";
-          const meta=isCollege?[p.position,p.college,String(p.draft_class)+(p.draft_class===draftClass?" · Active":"")].filter(Boolean).join(" · "):[p.position,p.team||"FA",p.leagues?.length?(p.leagues.length===1?p.leagues[0]:p.leagues.length+" leagues"):""].filter(Boolean).join(" · ");
-          return <button type="button" key={(isCollege?"c":"n")+(isCollege?p.id:p.name)} id={`gps-r-${i}`} data-index={i} role="option" aria-selected={i===active} className={"gps-row"+(i===active?" active":"")} onMouseEnter={()=>setActive(i)} onClick={()=>choose(r)}>
-            {isCollege&&p.headshot_url?<img className="gps-photo" src={p.headshot_url} alt="" loading="lazy"/>:<span className="gps-photo gps-initials">{initials(p.name)}</span>}
+          const meta=isCollege?[p.position,p.college,String(p.draft_class)+(p.draft_class===draftClass?" · Active":"")].filter(Boolean).join(" · "):[p.position,p.team||"FA",p.leagues?.length?"Yours: "+(p.leagues.length===1?p.leagues[0]:p.leagues.length+" leagues"):p.college].filter(Boolean).join(" · ");
+          return <button type="button" key={(isCollege?"c":"n")+p.id} id={`gps-r-${i}`} data-index={i} role="option" aria-selected={i===active} className={"gps-row"+(i===active?" active":"")} onMouseEnter={()=>setActive(i)} onClick={()=>choose(r)}>
+            {isCollege?(p.headshot_url?<img className="gps-photo" src={p.headshot_url} alt="" loading="lazy"/>:<span className="gps-photo gps-initials">{initials(p.name)}</span>)
+              :<img className="gps-photo" src={p.headshot} alt="" loading="lazy" onError={e=>{const img=e.currentTarget;if(img.src!==p.headshotFallback)img.src=p.headshotFallback;else img.style.visibility="hidden"}}/>}
             <span className="gps-text"><strong>{p.name}</strong><small>{meta}</small></span>
             <span className={"gps-tag "+(isCollege?"ncaa":"nfl")}>{isCollege?"NCAA":"NFL"}</span>
           </button>})}

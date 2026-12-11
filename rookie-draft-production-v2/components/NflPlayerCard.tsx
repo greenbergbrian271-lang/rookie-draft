@@ -99,7 +99,7 @@ function Card({d,tab,setTab,league,setLeague,open}:{d:any;tab:Tab;setTab:(t:Tab)
   const meta=[p.position,p.team,p.number!=null?"#"+p.number:null,heightLabel(p.height),p.weight?p.weight+" lbs":null,p.age?p.age+" yrs":null,p.yearsExp!=null?(Number(p.yearsExp)===0?"Rookie":p.yearsExp+" yr exp"):null,p.college].filter(Boolean).join(" · ");
   return <>
     <div className="nfc-hero">
-      <div className="nfc-photo"><img src={p.headshot} alt={p.name} onError={e=>{e.currentTarget.style.visibility="hidden"}}/>{p.teamLogo&&<img className="nfc-teamlogo" src={p.teamLogo} alt={p.team||""} onError={e=>{e.currentTarget.style.display="none"}}/>}</div>
+      <div className="nfc-photo"><img key={p.headshot} src={p.headshot} alt={p.name} onError={e=>{const img=e.currentTarget;if(p.headshotFallback&&img.src!==p.headshotFallback){img.src=p.headshotFallback}else img.style.visibility="hidden"}}/>{p.teamLogo&&<img className="nfc-teamlogo" src={p.teamLogo} alt={p.team||""} onError={e=>{e.currentTarget.style.display="none"}}/>}</div>
       <div className="nfc-id">
         <div className="nfc-ey">{meta}</div>
         <h1>{p.name}</h1>
