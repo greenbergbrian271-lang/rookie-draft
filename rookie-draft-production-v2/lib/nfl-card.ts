@@ -314,15 +314,60 @@ export function availabilityFor(ctx:LeagueCtx,playerId:string):Availability{
 }
 
 // ---------- history (transactions + drafts across league seasons) ----------
+export type TradeItem=
+  |{kind:"player";id:string;name:string;short:string;isSubject:boolean}
+  |{kind:"pick";season:string;round:number;label:string;original:string|null;
+    selected:{id:string;name:string;position:string|null;pickNo:string}|null;status:"selected"|"pending"|"unknown"}
+  |{kind:"faab";amount:number};
+export type TradeSide={rosterId:number;name:string;gets:TradeItem[];isMe:boolean};
 export type HistoryEvent={
   leagueKey:string;season:number;ts:number;kind:"Trade"|"Waiver"|"Free Agent"|"Drop"|"Draft"|"Commissioner";
   title:string;detail:string|null;involvesMe:boolean;
+  /** Sleeper-style trade layout: `to` received the player from `from`; sides list what every team received */
+  trade?:{toRosterId:number|null;fromRosterId:number|null;sides:TradeSide[]};
+  /** Sleeper-style one-liner parts, e.g. { verb:"Drafted", by:"CSanbots", extra:"with pick 5.10" } */
+  line?:{verb:string;by:string|null;extra:string|null};
 };
 
-function pickLabel(p:Json){
-  const r=num(p.round);
-  const suffix=r===1?"1st":r===2?"2nd":r===3?"3rd":r+"th";
-  return `${p.season} ${suffix}`;
+function ordinalRound(r:number){return r===1?"1st":r===2?"2nd":r===3?"3rd":r+"th"}
+function pickLabel(p:Json){return `${p.season} ${ordinalRound(num(p.round))} Rd`}
+function shortName(full:string){
+  const parts=full.trim().split(/\s+/);
+  if(parts.length<2)return full;
+  const suffix=/^(jr\.?|sr\.?|ii|iii|iv|v)$/i.test(parts[parts.length-1])?" "+parts.pop():"";
+  return `${parts[0][0]}. ${parts.slice(1).join(" ")}${suffix}`;
+}
+function pickNoLabel(round:number,slot:number){return `${round}.${String(slot).padStart(2,"0")}`}
+
+/** For each season in the league chain: the rookie draft's picks, keyed by "round:originalRosterId". */
+type DraftIndex=Map<string,{status:string;bySlotOwner:Map<string,Json>}>;
+async function buildDraftIndex(chain:Json[]):Promise<DraftIndex>{
+  const idx:DraftIndex=new Map();
+  await Promise.all(chain.map(async lg=>{
+    const drafts=await getJson(`${SLEEPER}/league/${lg.league_id}/drafts`,{revalidate:3600});
+    if(!Array.isArray(drafts)||!drafts.length)return;
+    // prefer the latest draft of that season (the rookie draft, not a startup draft held earlier)
+    const sorted=[...drafts].filter(d=>String(d.season||lg.season)===String(lg.season)).sort((a,b)=>num(b.start_time||b.created)-num(a.start_time||a.created));
+    const d=sorted[0]||drafts[0];
+    const picks=String(d.status)==="pre_draft"?[]:await getJson(`${SLEEPER}/draft/${d.draft_id}/picks`,{revalidate:d.status==="complete"?86400:300});
+    const slotToRoster:Record<string,number>={};
+    for(const [slot,rid] of Object.entries(d.slot_to_roster_id||{}))slotToRoster[slot]=num(rid);
+    // fallback: draft_order maps user_id -> slot; resolve user -> roster via that season's rosters
+    if(!Object.keys(slotToRoster).length&&d.draft_order){
+      const rosters=await getJson(`${SLEEPER}/league/${lg.league_id}/rosters`,{revalidate:3600});
+      for(const [uid,slot] of Object.entries(d.draft_order)){
+        const r=Array.isArray(rosters)?rosters.find((x:Json)=>String(x.owner_id)===uid):null;
+        if(r)slotToRoster[String(slot)]=num(r.roster_id);
+      }
+    }
+    const bySlotOwner=new Map<string,Json>();
+    if(Array.isArray(picks))for(const p of picks){
+      const owner=slotToRoster[String(p.draft_slot)];
+      if(owner)bySlotOwner.set(`${num(p.round)}:${owner}`,p);
+    }
+    idx.set(String(lg.season),{status:String(d.status||""),bySlotOwner});
+  }));
+  return idx;
 }
 
 async function leagueChain(leagueId:string,depth=9){
@@ -354,7 +399,9 @@ async function seasonTransactions(lg:Json){
 export async function buildHistory(ctx:LeagueCtx,playerId:string,db:Record<string,Json>,debug?:any[]):Promise<HistoryEvent[]>{
   const key=ctx.integration.key;
   const chain=await cached("chain:"+ctx.integration.leagueId,15*60*1000,()=>leagueChain(ctx.integration.leagueId));
+  const draftIdx=await cached("drafts:"+ctx.integration.leagueId,10*60*1000,()=>buildDraftIndex(chain));
   const events:HistoryEvent[]=[];
+  const posOf=(pid:string)=>{const p=db[pid];return p?.position?String(p.position):null};
   const nameOf=(pid:string)=>{const p=db[pid];return p?String(p.full_name||((p.first_name||"")+" "+(p.last_name||"")).trim()||pid):pid};
 
   await Promise.all(chain.map(async lg=>{
@@ -391,10 +438,28 @@ export async function buildHistory(ctx:LeagueCtx,playerId:string,db:Record<strin
           ...(t.draft_picks||[]).filter((p:Json)=>num(p.owner_id)===rid).map(pickLabel),
         ];
         const lines=roster_ids.map(rid=>`${nm(rid)} received ${receives(rid).join(", ")||"nothing"}`);
+        const pickItem=(p:Json):TradeItem=>{
+          const orig=num(p.roster_id),giver=num(p.previous_owner_id);
+          const d=draftIdx.get(String(p.season));
+          const hit=d?.bySlotOwner.get(`${num(p.round)}:${orig}`);
+          const pid=hit?.player_id?String(hit.player_id):"";
+          const meta=hit?.metadata||{};
+          const pname=pid?(db[pid]?nameOf(pid):String(`${meta.first_name||""} ${meta.last_name||""}`).trim()||pid):"";
+          return {kind:"pick",season:String(p.season),round:num(p.round),label:pickLabel(p),
+            original:orig&&orig!==giver?nm(orig):null,
+            selected:pid?{id:pid,name:pname,position:posOf(pid)||meta.position||null,pickNo:pickNoLabel(num(hit.round),num(hit.draft_slot))}:null,
+            status:pid?"selected":(!d||d.status!=="complete")?"pending":"unknown"};
+        };
+        const sides:TradeSide[]=roster_ids.map(rid=>({rosterId:rid,name:nm(rid),isMe:rid===myId,gets:[
+          ...Object.entries(adds).filter(([,v])=>num(v)===rid).map(([pid])=>({kind:"player" as const,id:pid,name:nameOf(pid),short:shortName(nameOf(pid)),isSubject:pid===playerId})),
+          ...(t.draft_picks||[]).filter((p:Json)=>num(p.owner_id)===rid).sort((a:Json,b:Json)=>num(a.season)-num(b.season)||num(a.round)-num(b.round)).map(pickItem),
+          ...(Array.isArray(t.waiver_budget)?t.waiver_budget:[]).filter((w:Json)=>num(w.receiver)===rid&&num(w.amount)>0).map((w:Json)=>({kind:"faab" as const,amount:num(w.amount)})),
+        ]}));
         events.push({
           leagueKey:key,season,ts,kind:"Trade",
           title:`Traded${from!=null?" from "+nm(from):""}${to!=null?" to "+nm(to):""}`,
           detail:lines.join(" · "),involvesMe:roster_ids.includes(myId??-1),
+          trade:{toRosterId:to,fromRosterId:from,sides},
         });
         continue;
       }
@@ -408,10 +473,13 @@ export async function buildHistory(ctx:LeagueCtx,playerId:string,db:Record<strin
           title:t.type==="waiver"?`Claimed off waivers by ${nm(rid)}`:t.type==="commissioner"?`Added by commissioner to ${nm(rid)}`:`Signed as a free agent by ${nm(rid)}`,
           detail:[bid!=null&&t.type==="waiver"?`FAAB bid $${bid}`:null,droppedForIt.length?`Dropped ${droppedForIt.join(", ")}`:null].filter(Boolean).join(" · ")||null,
           involvesMe:rid===myId,
+          line:{verb:t.type==="waiver"?"Claimed":t.type==="commissioner"?"Added":"Added",by:nm(rid),
+            extra:[bid!=null&&t.type==="waiver"?`for $${bid} FAAB`:t.type==="waiver"?"off waivers":t.type==="commissioner"?"by commissioner":"as a free agent",droppedForIt.length?`dropped ${droppedForIt.map(shortName).join(", ")}`:null].filter(Boolean).join(" · ")},
         });
       }else if(dropped){
         const rid=num(drops[playerId]);
-        events.push({leagueKey:key,season,ts,kind:t.type==="commissioner"?"Commissioner":"Drop",title:`Dropped by ${nm(rid)}`,detail:null,involvesMe:rid===myId});
+        events.push({leagueKey:key,season,ts,kind:t.type==="commissioner"?"Commissioner":"Drop",title:`Dropped by ${nm(rid)}`,detail:null,involvesMe:rid===myId,
+          line:{verb:"Dropped",by:nm(rid),extra:t.type==="commissioner"?"by commissioner":null}});
       }
     }
 
@@ -429,6 +497,7 @@ export async function buildHistory(ctx:LeagueCtx,playerId:string,db:Record<strin
         title:`Drafted by ${nm(rid)}`,
         detail:`Round ${pick.round}, pick ${pick.draft_slot||pick.pick_no}${d.type?" · "+String(d.type)+" draft":""}`,
         involvesMe:rid===myId,
+        line:{verb:"Drafted",by:nm(rid),extra:`with pick ${pickNoLabel(num(pick.round),num(pick.draft_slot||pick.pick_no))}`},
       });
     }));
   }));

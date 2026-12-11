@@ -111,7 +111,7 @@ function Card({d,tab,setTab,league,setLeague,open}:{d:any;tab:Tab;setTab:(t:Tab)
     </div>
     <div className="nfc-tabs">{TABS.map(t=><button key={t} className={tab===t?"active":""} onClick={()=>setTab(t)}>{t}</button>)}</div>
     {tab==="Summary"&&<Summary d={d} league={league} setLeague={setLeague}/>}
-    {tab==="History"&&<History d={d} league={league} setLeague={setLeague}/>}
+    {tab==="History"&&<History d={d} league={league} setLeague={setLeague} open={open}/>}
     {tab==="Stats"&&<Stats d={d} league={league} setLeague={setLeague}/>}
     {tab==="Team"&&<Team d={d} league={league} setLeague={setLeague} open={open}/>}
     {tab==="Game Log"&&<GameLog d={d} league={league}/>}
@@ -154,8 +154,43 @@ function Summary({d,league,setLeague}:{d:any;league:string;setLeague:(k:string)=
 }
 
 const KIND_CLASS:Record<string,string>={Trade:"trade",Waiver:"add",["Free Agent"]:"add",Drop:"drop",Draft:"draft",Commissioner:"comm"};
+const KIND_LABEL:Record<string,string>={Trade:"Traded",Waiver:"Claimed",["Free Agent"]:"Added",Drop:"Dropped",Draft:"Drafted",Commissioner:"Commish"};
+const KIND_ICON:Record<string,string>={Trade:"⇄",Waiver:"+",["Free Agent"]:"+",Drop:"−",Draft:"◆",Commissioner:"⚙"};
+const histDate=(e:any)=>e.ts?new Date(e.ts).toLocaleDateString("en-US",{month:"short",day:"2-digit",year:"numeric"}).replace(",",""):String(e.season);
 
-function History({d,league,setLeague}:{d:any;league:string;setLeague:(k:string)=>void}){
+function TradeItemRow({it,sign,open}:{it:any;sign:"+"|"−";open:(r:NflPlayerRef)=>void}){
+  if(it.kind==="faab")return <div className="nfh-it"><em className={sign==="+"?"plus":"minus"}>{sign}</em><span>${it.amount} FAAB</span></div>;
+  if(it.kind==="player")return <div className="nfh-it"><em className={sign==="+"?"plus":"minus"}>{sign}</em>
+    {it.isSubject?<span className="subj">{it.short}</span>:<button className="nfh-name" title={it.name} onClick={()=>open({name:it.name,sleeperId:it.id})}>{it.short}</button>}</div>;
+  return <div className="nfh-it"><em className={sign==="+"?"plus":"minus"}>{sign}</em>
+    <span>{it.label}{it.original?<> ({it.original})</>:null}
+      <small className="nfh-sel">{it.selected
+        ?<>↳ <button className="nfh-name" onClick={()=>open({name:it.selected.name,position:it.selected.position||undefined,sleeperId:it.selected.id})}>{it.selected.name}</button>{it.selected.position?` ${it.selected.position}`:""} · {it.selected.pickNo}</>
+        :it.status==="pending"?"↳ Not drafted yet":"↳ Selection not found"}</small>
+    </span></div>;
+}
+
+function TradeBody({e,open}:{e:any;open:(r:NflPlayerRef)=>void}){
+  const sides:any[]=e.trade?.sides||[];
+  const to=sides.find(x=>x.rosterId===e.trade?.toRosterId);
+  if(sides.length===2&&to){
+    const other=sides.find(x=>x!==to);
+    return <>
+      <div className="nfh-head"><span>to <b className={to.isMe?"me":""}>{to.name}</b> from <b className={other.isMe?"me":""}>{other.name}</b></span><time>{histDate(e)}</time></div>
+      <div className="nfh-cols">
+        <div>{to.gets.map((it:any,i:number)=><TradeItemRow key={i} it={it} sign="+" open={open}/>)}</div>
+        <div>{other.gets.map((it:any,i:number)=><TradeItemRow key={i} it={it} sign="−" open={open}/>)}</div>
+      </div>
+    </>;
+  }
+  return <>
+    <div className="nfh-head"><span>{sides.length}-team trade</span><time>{histDate(e)}</time></div>
+    {sides.map(sd=><div className="nfh-side" key={sd.rosterId}><div className="nfh-sidename">to <b className={sd.isMe?"me":""}>{sd.name}</b></div>
+      {sd.gets.length?sd.gets.map((it:any,i:number)=><TradeItemRow key={i} it={it} sign="+" open={open}/>):<div className="nfh-it"><span className="nfc-muted">Nothing</span></div>}</div>)}
+  </>;
+}
+
+function History({d,league,open}:{d:any;league:string;setLeague:(k:string)=>void;open:(r:NflPlayerRef)=>void}){
   const [h,setH]=useState<any>(null);
   const [error,setError]=useState("");
   const id=d.player.id;
@@ -168,16 +203,19 @@ function History({d,league,setLeague}:{d:any;league:string;setLeague:(k:string)=
   },[id]);
   const events:any[]=h?.history?.[league]||[];
   return <div className="nfc-pane">
-    <div className="nfc-paneh"><h2>History</h2></div>
+    <div className="nfc-paneh"><h2>Transaction History</h2></div>
     {error&&<div className="nfc-empty nfc-err">{error}</div>}
     {!h&&!error&&<div className="nfc-empty">Loading transactions…</div>}
-    {h&&(events.length?<div className="nfc-timeline">{events.map((e,i)=>
-      <div className={"nfc-tl "+(KIND_CLASS[e.kind]||"")+(e.involvesMe?" mine":"")} key={i}>
-        <i/>
-        <div><span className="nfc-when">{e.ts?new Date(e.ts).toLocaleDateString([],{year:"numeric",month:"short",day:"numeric"}):`${e.season}`} · {e.kind}{e.involvesMe?" · involves you":""}</span>
-          <b>{e.title}</b>{e.detail&&<p>{e.detail}</p>}</div>
+    {h&&(events.length?<div className="nfh-list">{events.map((e,i)=>
+      <div className={"nfh-row "+(KIND_CLASS[e.kind]||"")+(e.involvesMe?" mine":"")} key={i}>
+        <div className="nfh-kind"><i>{KIND_ICON[e.kind]||"•"}</i>{KIND_LABEL[e.kind]||e.kind}</div>
+        <div className="nfh-body">
+          {e.kind==="Trade"&&e.trade?<TradeBody e={e} open={open}/>
+            :e.line?<div className="nfh-head"><span>by <b>{e.line.by}</b>{e.line.extra?" "+e.line.extra:""}</span><time>{histDate(e)}</time></div>
+            :<><div className="nfh-head"><span><b>{e.title}</b></span><time>{histDate(e)}</time></div>{e.detail&&<p className="nfh-detail">{e.detail}</p>}</>}
+        </div>
       </div>)}</div>
-      :<div className="nfc-empty">No transactions found for this player in this league. History covers this league and up to two prior seasons.</div>)}
+      :<div className="nfc-empty">No transactions found for this player in this league.</div>)}
   </div>;
 }
 
@@ -354,6 +392,22 @@ function NflCardStyles(){
     .nfc-teamranks{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
     .nfc-rankcard{background:#0a1c33;border:1px solid #20395f;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:3px}
     .nfc-rankcard span{color:#8aa3c4;font-size:10px;font-weight:800;letter-spacing:.05em;text-transform:uppercase}.nfc-rankcard strong{font-size:22px}.nfc-rankcard small{color:#6f88aa;font-size:11px}
+    .nfh-list{display:flex;flex-direction:column;border-top:1px solid #132b4a}
+    .nfh-row{display:grid;grid-template-columns:120px 1fr;gap:14px;padding:14px 12px;border-bottom:1px solid #132b4a}.nfh-row:nth-child(odd){background:#0b1d35}
+    .nfh-kind{display:flex;align-items:flex-start;gap:8px;color:#9bb2d1;font-size:12px;font-weight:900;letter-spacing:.07em;text-transform:uppercase;padding-top:2px}
+    .nfh-kind i{font-style:normal;color:#4aa3ff;font-size:14px;line-height:1;width:14px;text-align:center}
+    .nfh-row.trade .nfh-kind i{color:#4aa3ff}.nfh-row.add .nfh-kind i{color:#37c58d}.nfh-row.drop .nfh-kind i{color:#ff7a8a}.nfh-row.draft .nfh-kind i{color:#a98bff}
+    .nfh-head{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-size:14px;color:#cfe0f6}
+    .nfh-head b{color:#fff;font-weight:800}.nfh-head b.me{color:#20e2dd}.nfh-head time{color:#8aa3c4;font-size:12px;white-space:nowrap}
+    .nfh-cols{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;margin-top:6px}
+    .nfh-it{display:flex;gap:8px;align-items:flex-start;font-size:13px;color:#cfe0f6;padding:2px 0}
+    .nfh-it em{font-style:normal;font-weight:900;width:10px;flex:none}.nfh-it em.plus{color:#37c58d}.nfh-it em.minus{color:#ff5f7a}
+    .nfh-it .subj{color:#fff;font-weight:800}
+    .nfh-name{background:transparent;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;text-align:left}.nfh-name:hover{color:#7fd7ff;text-decoration:underline}
+    .nfh-sel{display:block;color:#7fd7ff;font-size:12px;margin-top:1px}.nfh-sel .nfh-name{color:#7fd7ff;font-weight:700}
+    .nfh-side{margin-top:6px}.nfh-sidename{font-size:12px;color:#8aa3c4;margin-bottom:2px}.nfh-sidename b{color:#fff}.nfh-sidename b.me{color:#20e2dd}
+    .nfh-detail{margin:4px 0 0;color:#9bb2d1;font-size:12px}
+    @media(max-width:560px){.nfh-row{grid-template-columns:1fr;gap:6px;padding:12px 10px}.nfh-cols{gap:2px 10px}.nfh-it{font-size:12.5px}}
     .nfc-timeline{display:flex;flex-direction:column;gap:2px}
     .nfc-tl{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid #132b4a}.nfc-tl i{width:10px;height:10px;border-radius:50%;background:#4a6a97;margin-top:5px;flex:none}
     .nfc-tl.trade i{background:#f5c26b}.nfc-tl.add i{background:#37c58d}.nfc-tl.drop i{background:#ff7a8a}.nfc-tl.draft i{background:#7fd7ff}.nfc-tl.mine b{color:#20e2dd}
