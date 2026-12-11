@@ -45,3 +45,18 @@ export async function resolveNflHeadshots(sleeperId:string,name:string,teamAbbr:
   }catch{}
   return base;
 }
+
+/** name-key → ESPN headshot for every player on the given ESPN team rosters (one cached fetch per team). */
+export async function espnRosterHeadshotIndex(teams:string[]):Promise<Map<string,string>>{
+  const idx=new Map<string,string>();
+  await Promise.all([...new Set(teams.filter(Boolean).map(t=>t.toUpperCase()))].map(async t=>{
+    try{
+      for(const a of await espnTeamRoster(t)){
+        const url=a.headshot||espnHeadshotUrl(a.id);
+        idx.set(t+"|"+nameKey(a.name),url);
+      }
+    }catch{}
+  }));
+  return idx;
+}
+export const headshotNameKey=nameKey;

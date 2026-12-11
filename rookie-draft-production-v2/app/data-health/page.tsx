@@ -27,6 +27,21 @@ export default function Page(){
     const r=await fetch("/api/audit",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"undo",id})}),j=await r.json();
     if(!r.ok){setMsg(j?.error||"Could not undo change");return}setMsg("Change undone.");window.dispatchEvent(new Event("rookie-draft:players-changed"));await load(false);
   }
+  const [sweep,setSweep]=useState<{running:boolean;checked:number;filled:number;unresolved:any[];done:boolean}|null>(null);
+  async function backfillPhotos(){
+    let cursor=0,checked=0,filled=0;const unresolved:any[]=[];
+    setSweep({running:true,checked,filled,unresolved,done:false});
+    try{
+      for(let guard=0;guard<400;guard++){
+        const r=await fetch("/api/player-media/backfill?cursor="+cursor,{method:"POST"}),j=await r.json();
+        if(!r.ok)throw new Error(j?.detail||j?.error||"Backfill failed");
+        checked+=j.checked;filled+=j.filled;unresolved.push(...(j.unresolved||[]));cursor=j.cursor;
+        setSweep({running:!j.done,checked,filled,unresolved:[...unresolved],done:j.done});
+        if(j.done)break;
+      }
+      window.dispatchEvent(new Event("rookie-draft:players-changed"));
+    }catch(e:any){setSweep(s=>s?{...s,running:false}:s);setMsg(e?.message||"Photo backfill failed")}
+  }
   const issues=health?.issues||[],counts=health?.counts||{};
   return <div style={{display:"grid",gap:14}}>
     <div className="card" style={{background:"linear-gradient(135deg,#0d1d34,#081528)",borderColor:"#29476e"}}>
@@ -35,7 +50,9 @@ export default function Page(){
       <div className="grid" style={{gridTemplateColumns:"repeat(5,minmax(0,1fr))",marginTop:16}}>
         {[["Status",health?.status?.toUpperCase()||"—"],["Errors",counts.errors??"—"],["Warnings",counts.warnings??"—"],["Identity",health?health.identityCoverage+"%":"—"],["Watched",health?.watchedCount??"—"]].map(([k,v])=><div key={k} style={{padding:12,border:"1px solid #29476e",borderRadius:10,background:"#09182c"}}><span className="muted" style={{fontSize:9,textTransform:"uppercase"}}>{k}</span><strong style={{display:"block",fontSize:24,marginTop:5}}>{v}</strong></div>)}
       </div>
-      <div className="row-actions" style={{marginTop:14}}><button onClick={()=>void load(false)} disabled={loading}>{loading?"Scanning…":"Run Scan"}</button><button className="ghost" onClick={()=>void load(true)} disabled={loading}>Deep Scan · includes headshots</button></div>
+      <div className="row-actions" style={{marginTop:14}}><button onClick={()=>void load(false)} disabled={loading}>{loading?"Scanning…":"Run Scan"}</button><button className="ghost" onClick={()=>void load(true)} disabled={loading}>Deep Scan · includes headshots</button><button className="ghost" onClick={()=>void backfillPhotos()} disabled={Boolean(sweep?.running)}>{sweep?.running?"Backfilling photos…":"Backfill missing photos · all classes"}</button></div>
+      {sweep&&<div className="notice" style={{marginTop:12}}><b>{sweep.running?"Backfilling photos…":"Photo backfill complete"}</b> · {sweep.checked} players without a photo checked · {sweep.filled} filled from ESPN · {sweep.unresolved.length} not found
+        {!sweep.running&&sweep.unresolved.length>0&&<details style={{marginTop:6}}><summary>Players ESPN couldn't match ({sweep.unresolved.length}) — add a photo manually from their card</summary><div className="muted" style={{fontSize:11,marginTop:6,lineHeight:1.6}}>{sweep.unresolved.map((u:any)=>`${u.name} (${u.college||"?"}, ${u.draftClass})`).join(" · ")}</div></details>}</div>}
     </div>
 
     <div className="grid" style={{gridTemplateColumns:"minmax(0,1.15fr) minmax(300px,.85fr)"}}>

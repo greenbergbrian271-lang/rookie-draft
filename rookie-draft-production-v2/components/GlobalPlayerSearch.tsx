@@ -30,11 +30,24 @@ function matchScore(query:string,name:string,extra=""):number{
   return 0;
 }
 
+/** Player photo: tries each URL in order, then falls back to initials (never an empty box). */
+function Photo({urls,name}:{urls:(string|null|undefined)[];name:string}){
+  const list=urls.filter((u,i,a):u is string=>Boolean(u)&&a.indexOf(u)===i);
+  const [i,setI]=useState(0);
+  const key=list.join("|");
+  useEffect(()=>setI(0),[key]);
+  if(i>=list.length)return <span className="gps-photo gps-initials">{initials(name)}</span>;
+  return <img className="gps-photo" src={list[i]} alt="" loading="lazy" onError={()=>setI(n=>n+1)}/>;
+}
+
 export default function GlobalPlayerSearch(){
   const {openPlayer}=usePlayerProfile(),{openNflPlayer}=useNflPlayerCard(),{draftClass,activeDraftClass}=useDraftClassState();
   const [open,setOpen]=useState(false),[q,setQ]=useState(""),[active,setActive]=useState(0);
   const [college,setCollege]=useState<CollegePlayer[]|null>(null),[nfl,setNfl]=useState<NflPlayer[]|null>(null),[error,setError]=useState("");
   const inputRef=useRef<HTMLInputElement>(null),listRef=useRef<HTMLDivElement>(null);
+  // college photos found on the fly (the lookup also saves them, so each player is only resolved once)
+  const [filled,setFilled]=useState<Record<number,string>>({});
+  const tried=useRef<Set<number>>(new Set());
 
   const show=useCallback(()=>{setOpen(true);setActive(0)},[]);
   const close=useCallback(()=>{setOpen(false);setQ("")},[]);
@@ -102,6 +115,20 @@ export default function GlobalPlayerSearch(){
     return out.sort((a,b)=>b.score-a.score||a.player.name.localeCompare(b.player.name)).slice(0,30);
   },[q,college,nfl,draftClass,activeDraftClass]);
 
+  // backfill missing college headshots for the players currently shown
+  useEffect(()=>{
+    const need=results.filter(r=>r.kind==="college"&&!(r.player as CollegePlayer).headshot_url&&!tried.current.has(r.player.id as number)).slice(0,8);
+    for(const r of need){
+      const id=r.player.id as number;tried.current.add(id);
+      fetch("/api/player-headshot?id="+id,{cache:"no-store"}).then(x=>x.ok?x.json():null).then(j=>{
+        const url=j?.url?String(j.url):"";
+        if(!url)return;
+        setFilled(f=>({...f,[id]:url}));
+        setCollege(list=>list?list.map(p=>p.id===id?{...p,headshot_url:url}:p):list);
+      }).catch(()=>{});
+    }
+  },[results]);
+
   useEffect(()=>setActive(0),[q]);
   useEffect(()=>{listRef.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView({block:"nearest"})},[active]);
 
@@ -127,15 +154,14 @@ export default function GlobalPlayerSearch(){
       </div>
       <div className="gps-results" id="gps-results" role="listbox" ref={listRef}>
         {error&&<div className="gps-empty">{error}</div>}
-        {query.length<2?<div className="gps-empty">Type at least 2 letters. Prospects from every draft class plus every NFL QB, RB, WR and TE on a team (and any free agent on your rosters).<span className="gps-hint">Shortcut: ⌘K / Ctrl+K or /</span></div>
+        {query.length<2?<div className="gps-empty">Type at least 2 letters. Prospects from every draft class plus every NFL QB, RB, WR and TE on a team or with stats this season (and any free agent on your rosters).<span className="gps-hint">Shortcut: ⌘K / Ctrl+K or /</span></div>
         :loading&&!results.length?<div className="gps-empty">Loading players…</div>
         :!results.length?<div className="gps-empty">No players match “{q}”.</div>
         :results.map((r,i)=>{
           const p=r.player as any,isCollege=r.kind==="college";
           const meta=isCollege?[p.position,p.college,String(p.draft_class)+(p.draft_class===draftClass?" · Active":"")].filter(Boolean).join(" · "):[p.position,p.team||"FA",p.leagues?.length?"Yours: "+(p.leagues.length===1?p.leagues[0]:p.leagues.length+" leagues"):p.college].filter(Boolean).join(" · ");
           return <button type="button" key={(isCollege?"c":"n")+p.id} id={`gps-r-${i}`} data-index={i} role="option" aria-selected={i===active} className={"gps-row"+(i===active?" active":"")} onMouseEnter={()=>setActive(i)} onClick={()=>choose(r)}>
-            {isCollege?(p.headshot_url?<img className="gps-photo" src={p.headshot_url} alt="" loading="lazy"/>:<span className="gps-photo gps-initials">{initials(p.name)}</span>)
-              :<img className="gps-photo" src={p.headshot} alt="" loading="lazy" onError={e=>{const img=e.currentTarget;if(img.src!==p.headshotFallback)img.src=p.headshotFallback;else img.style.visibility="hidden"}}/>}
+            {isCollege?<Photo urls={[p.headshot_url,filled[p.id]]} name={p.name}/>:<Photo urls={[p.headshot,p.headshotFallback]} name={p.name}/>}
             <span className="gps-text"><strong>{p.name}</strong><small>{meta}</small></span>
             <span className={"gps-tag "+(isCollege?"ncaa":"nfl")}>{isCollege?"NCAA":"NFL"}</span>
           </button>})}

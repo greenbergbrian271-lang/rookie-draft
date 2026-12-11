@@ -423,6 +423,27 @@ function NflCardStyles(){
     .nfc-idea-cols{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:start}.nfc-idea-cols .arrow{color:#4a6a97;font-size:20px;align-self:center}
     .nfc-idea-cols span{display:block;color:#7890b1;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px}.nfc-idea-cols p{margin:2px 0;font-size:13px}.nfc-idea-cols small{color:#6f88aa}
     .nfc-idea-foot{margin-top:8px;color:#6f88aa;font-size:11px}
-    @media(max-width:760px){.nfc-tiles,.nfc-tiles.four,.nfc-two,.nfc-teamranks{grid-template-columns:1fr 1fr}.nfc-two{grid-template-columns:1fr}.nfc-hero{flex-direction:column;align-items:flex-start}.nfc-league{margin:0}}
+    .nfc-modal{overflow-x:hidden;overscroll-behavior:contain;max-width:100%}
+    .nfc-modal *{min-width:0}
+    .nfc-tabs{overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}.nfc-tabs::-webkit-scrollbar{display:none}
+    .nfc-tabs button{white-space:nowrap;flex:none}
+    .nfc-card{overflow-x:auto}
+    @media(max-width:760px){
+      .nfc-backdrop{padding:8px;grid-template-columns:minmax(0,1fr);place-items:stretch}
+      .nfc-modal{width:100%;height:calc(100vh - 16px);height:calc(100dvh - 16px);border-radius:14px}
+      .nfc-tiles,.nfc-tiles.four,.nfc-teamranks{grid-template-columns:1fr 1fr}.nfc-two{grid-template-columns:1fr}
+      .nfc-hero{flex-direction:column;align-items:flex-start;padding:12px 14px 10px;gap:10px}
+      .nfc-photo{width:84px;height:84px}.nfc-teamlogo{width:32px;height:32px}
+      .nfc-id{width:100%}.nfc-id h1{font-size:25px;overflow-wrap:anywhere}.nfc-ey{font-size:11px;overflow-wrap:anywhere}.nfc-sub{flex-wrap:wrap}
+      .nfc-league{margin:0;width:100%}.nfc-league select{min-width:0;width:100%;max-width:none}
+      .nfc-tabs{padding:0 8px;gap:0}.nfc-tabs button{padding:10px 11px;font-size:13px}
+      .nfc-pane{padding:14px 12px 22px}
+      .nfc-tile{padding:11px 12px}.nfc-tile strong{font-size:24px}
+      .nfc-card{padding:12px}
+      .nfc-table{font-size:12px}.nfc-table th,.nfc-table td{padding:6px 5px}
+      .nfc-idea-cols{grid-template-columns:1fr}.nfc-idea-cols .arrow{display:none}
+      .nfc-close{right:10px;top:10px;width:34px;height:34px;font-size:22px}
+      .nfc-modal .mode-toggle{margin:10px 0 0 12px}
+    }
   `}</style>;
 }
