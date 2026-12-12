@@ -15,8 +15,8 @@ const allHrefs=groups.flatMap(g=>g.links.map(l=>l[0] as string));
 // Longest matching href wins, so "Overview" is not highlighted while on a deeper In-Season page.
 const currentHref=(path:string)=>allHrefs.filter(h=>path===h||path.startsWith(h+"/")).sort((a,b)=>b.length-a.length)[0]||"";
 export default function Nav(){
-  const path=usePathname();
-  return <nav className="nav nav-desktop" aria-label="Primary">{groups.map(group=><div className="nav-group" key={group.label}><div className="nav-group-label">{group.label}</div>{group.links.map(([href,label])=><Link className={path===href||path.startsWith(href+"/")?"active":""} key={href} href={href}>{label}</Link>)}</div>)}</nav>;
+  const path=usePathname(),here=currentHref(path);
+  return <nav className="nav nav-desktop" aria-label="Primary">{groups.map(group=><div className="nav-group" key={group.label}><div className="nav-group-label">{group.label}</div>{group.links.map(([href,label])=><Link className={href===here?"active":""} key={href} href={href}>{label}</Link>)}</div>)}</nav>;
 }
 /** Mobile-only section dropdowns. Rendered inside the tool menubar, between Refresh and the GM/Scouting/Sheet menus. */
 export function MobileSections(){
