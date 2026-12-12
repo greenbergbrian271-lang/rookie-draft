@@ -32,9 +32,9 @@ export async function POST(req:Request){
         }
       }
       const existing=rows(await q.execute({sql:"select player_id from all_star_invites where game_key=?",args:[g.key]})),existingSet=new Set(existing.map((x:any)=>Number(x.player_id)));
-      const now=new Date().toISOString();let added=0,updated=0;
+      const now=new Date().toISOString();let added=0,updated=0;const addedPlayers:any[]=[];
       for(const hit of found.values()){
-        if(existingSet.has(Number(hit.player.id)))updated++;else added++;
+        if(existingSet.has(Number(hit.player.id)))updated++;else{added++;addedPlayers.push({id:Number(hit.player.id),name:String(hit.player.name),position:String(hit.player.position||""),college:String(hit.player.college||""),rosterKey:hit.rosterKey,rosterName:hit.rosterKey==="A"?config.rosterAName:hit.rosterKey==="B"?config.rosterBName:null});}
         await q.execute({sql:"insert into all_star_invites(game_key,player_id,roster_key,source_kind,source_url,source_excerpt,discovered_at,updated_at) values(?,?,?,?,?,?,?,?) on conflict(game_key,player_id) do update set roster_key=coalesce(excluded.roster_key,all_star_invites.roster_key),source_kind=excluded.source_kind,source_url=excluded.source_url,source_excerpt=excluded.source_excerpt,updated_at=excluded.updated_at",args:[g.key,hit.player.id,hit.rosterKey,hit.kind,hit.url,hit.excerpt||null,now,now]});
         await q.execute({sql:"insert into workflow_tags(player_id,tag,detail,updated_at) values(?,?,?,?) on conflict(player_id,tag) do update set detail=excluded.detail,updated_at=excluded.updated_at",args:[hit.player.id,"ALL_STAR",g.legacyName,now]});
         await syncBowlSafe(q,Number(hit.player.id));
@@ -42,7 +42,7 @@ export async function POST(req:Request){
       const sourceSummary=fetched.map(f=>({kind:f.source.kind,url:f.url,ok:!f.error,error:f.error}));
       const scan={checkedAt:now,matched:found.size,added,updated,sourceSummary};
       await q.execute({sql:"insert into settings(key,value,updated_at) values(?,?,?) on conflict(key) do update set value=excluded.value,updated_at=excluded.updated_at",args:["all_star_scan_"+g.key,JSON.stringify(scan),now]});
-      results.push({gameKey:g.key,name:g.name,...scan});
+      results.push({gameKey:g.key,name:g.name,...scan,addedPlayers});
     }
     return Response.json({checkedAt:new Date().toISOString(),results,totalAdded:results.reduce((n,x)=>n+x.added,0),totalMatched:results.reduce((n,x)=>n+x.matched,0)});
   }catch(e:unknown){return Response.json({error:e instanceof Error?e.message:"All-star invite scan failed."},{status:500})}

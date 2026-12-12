@@ -54,7 +54,8 @@ export default function AllStarGamesPage(){
       const r=await fetch("/api/all-star-games/check",{method:"POST",headers:{"content-type":"application/json"},body:"{}"}),j=await r.json();
       if(!r.ok)throw new Error(j.error||"Invite scan failed.");
       const sourceFailures=(j.results||[]).flatMap((x:any)=>(x.sourceSummary||[]).filter((s:any)=>!s.ok));
-      setMessage({type:sourceFailures.length?"warn":"success",text:j.totalAdded?j.totalAdded+" new invite"+(j.totalAdded===1?"":"s")+" found across "+j.results.length+" games.":j.totalMatched?"No new invites. "+j.totalMatched+" known invite"+(j.totalMatched===1?" was":"s were")+" confirmed.":"No new invitations were found in the configured sources.",detail:sourceFailures.length?sourceFailures.length+" source"+(sourceFailures.length===1?"":"s")+" could not be read; the remaining sources were still checked.":""});
+      const addedByGame=(j.results||[]).filter((x:any)=>x.addedPlayers?.length).map((x:any)=>({game:x.name,players:x.addedPlayers}));
+      setMessage({type:sourceFailures.length?"warn":"success",addedByGame,text:j.totalAdded?j.totalAdded+" new invite"+(j.totalAdded===1?"":"s")+" added:":j.totalMatched?"No new invites. "+j.totalMatched+" known invite"+(j.totalMatched===1?" was":"s were")+" confirmed.":"No new invitations were found in the configured sources.",detail:sourceFailures.length?sourceFailures.length+" source"+(sourceFailures.length===1?"":"s")+" could not be read; the remaining sources were still checked.":""});
       await load();
     }catch(e:any){setMessage({type:"error",text:e?.message||"Invite scan failed."})}
     finally{setScanning(false)}
@@ -83,7 +84,7 @@ export default function AllStarGamesPage(){
       <div className={styles.heroActions}><div className={styles.total}><Users size={17}/><strong>{totalInvites}</strong><span>{historical?"historical participants":"tracked invites"}</span></div>{!historical&&<button className={styles.scanButton} onClick={checkInvites} disabled={scanning}>{scanning?<><RefreshCw size={17} className={styles.spin}/>Checking sources…</>:<><RefreshCw size={17}/>Check for Invites</>}</button>}</div>
     </div>
 
-    {message&&<div className={message.type==="error"?styles.error:message.type==="warn"?styles.warning:styles.successNotice}>{message.type==="error"?<AlertTriangle size={18}/>:<CheckCircle2 size={18}/>}<div><strong>{message.text}</strong>{message.detail&&<span>{message.detail}</span>}</div></div>}
+    {message&&<div className={message.type==="error"?styles.error:message.type==="warn"?styles.warning:styles.successNotice}>{message.type==="error"?<AlertTriangle size={18}/>:<CheckCircle2 size={18}/>}<div><strong>{message.text}</strong>{message.addedByGame?.length>0&&<ul className={styles.addedList}>{message.addedByGame.map((g:any)=><li key={g.game}><b>{g.game}</b><span>{g.players.map((p:any)=>p.position+" "+p.name+(p.college?" ("+p.college+")":"")+(p.rosterName?" — "+p.rosterName:"")).join(", ")}</span></li>)}</ul>}{message.detail&&<span>{message.detail}</span>}</div></div>}
     {loading&&<div className="card muted">Loading all-star game tracker…</div>}
 
     <div className={styles.gameGrid}>{data?.games?.map((game:any)=>{
