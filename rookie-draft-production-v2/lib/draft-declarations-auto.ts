@@ -1,0 +1,146 @@
+import {ensureTursoSchema,rows} from "@/lib/turso";
+import {trackerMatches,searchDecisions,ScanConfigError} from "@/lib/draft-declarations-scan";
+
+// Overnight Draft Declarations check (Dec 1 – Jan 31).
+// Same rules as the "Scan for draft decisions" button: the master underclassmen tracker first, then a trusted-source
+// web search only for players the tracker did not cover. Nothing is ever applied automatically: every finding waits
+// in draft_declaration_pending until Brian reviews it in the Draft Declarations popup.
+
+export const LAST_RUN_KEY="draft_declarations_auto_last_run";
+const BATCH=3;                 // players per web search (same as the popup)
+const GAP_MS=6000;             // spacing between web searches, to stay under the search service's per-minute limit
+const NEW_BATCH_CUTOFF_MS=26000; // inside one 60s function run, don't start a new web search after this point
+const WEB_RECHECK_HOURS=44;    // each undecided player gets a web check about every other night (the tracker is read every night)
+const MAX_WEB_CALLS_PER_NIGHT=30;
+export const MAX_HOPS=14;      // a night's run is split into short back-to-back runs; this caps how many
+
+export type AutoRunState={
+  night:string;draftClass:number;startedAt:string;finishedAt?:string;hops:number;trigger:"schedule"|"manual";
+  tracker:{ok:boolean;url:string;count:number;matched:number;error?:string}|null;
+  undecided:number;newFindings:number;webSearched:number;webCalls:number;remaining:number;stopped?:string;errors:string[];
+};
+
+const ET="America/New_York";
+export function nightKey(d=new Date()){return new Intl.DateTimeFormat("en-CA",{timeZone:ET,year:"numeric",month:"2-digit",day:"2-digit"}).format(d)}
+export function inDeclarationWindow(d=new Date()){const m=Number(new Intl.DateTimeFormat("en-US",{timeZone:ET,month:"numeric"}).format(d));return m===12||m===1}
+
+let tablesReady=false;
+export async function ensureAutoTables(c:any){
+  if(tablesReady)return;
+  await c.execute("create table if not exists draft_declaration_pending(player_id integer not null,draft_class integer not null,decision text not null,confidence text,summary text,evidence text,via text,found_at text not null,status text not null default 'pending',reviewed_at text,primary key(player_id,draft_class))");
+  await c.execute("create table if not exists draft_declaration_checks(player_id integer not null,draft_class integer not null,last_tracker_at text,last_web_at text,last_result text,primary key(player_id,draft_class))");
+  tablesReady=true;
+}
+
+export async function activeDraftClass(c:any):Promise<number>{
+  try{const r=rows(await c.execute({sql:"select value from settings where key='active_draft_class'",args:[]}))[0] as any;const v=Number(r?.value);if(v>2000)return v}catch{}
+  // Fallback: December belongs to next spring's draft, January to this spring's.
+  const now=new Date(),y=Number(new Intl.DateTimeFormat("en-US",{timeZone:ET,year:"numeric"}).format(now));
+  return Number(new Intl.DateTimeFormat("en-US",{timeZone:ET,month:"numeric"}).format(now))>=8?y+1:y;
+}
+
+export async function loadLastRun(c:any):Promise<AutoRunState|null>{
+  try{const r=rows(await c.execute({sql:"select value from settings where key=?",args:[LAST_RUN_KEY]}))[0] as any;return r?JSON.parse(String(r.value)):null}catch{return null}
+}
+async function saveRun(c:any,s:AutoRunState){
+  await c.execute({sql:"insert into settings(key,value,updated_at) values(?,?,?) on conflict(key) do update set value=excluded.value,updated_at=excluded.updated_at",args:[LAST_RUN_KEY,JSON.stringify(s),new Date().toISOString()]});
+}
+
+// Store a finding for review. Returns true when it is new to Brian (not already waiting, and not a decision he already reviewed).
+async function recordFinding(c:any,draftClass:number,r:any,via:string):Promise<boolean>{
+  if(!r||r.decision==="UNDECIDED"||!Array.isArray(r.evidence)||!r.evidence.length)return false;
+  const id=Number(r.playerId),now=new Date().toISOString();
+  const cur=rows(await c.execute({sql:"select decision,status,found_at from draft_declaration_pending where player_id=? and draft_class=?",args:[id,draftClass]}))[0] as any;
+  if(cur&&cur.status==="reviewed"&&cur.decision===r.decision)return false; // already looked at this exact call; don't nag
+  const fresh=!cur||cur.status!=="pending"||cur.decision!==r.decision;
+  await c.execute({sql:"insert into draft_declaration_pending(player_id,draft_class,decision,confidence,summary,evidence,via,found_at,status,reviewed_at) values(?,?,?,?,?,?,?,?,'pending',null) on conflict(player_id,draft_class) do update set decision=excluded.decision,confidence=excluded.confidence,summary=excluded.summary,evidence=excluded.evidence,via=excluded.via,found_at=?,status='pending',reviewed_at=null",
+    args:[id,draftClass,r.decision,String(r.confidence||""),String(r.summary||"").slice(0,400),JSON.stringify(r.evidence).slice(0,20000),via,now,fresh?now:String(cur?.found_at||now)]});
+  return fresh;
+}
+
+async function markChecked(c:any,draftClass:number,ids:number[],col:"last_tracker_at"|"last_web_at",result:Map<number,string>|null){
+  if(!ids.length)return;
+  const now=new Date().toISOString();
+  await c.batch(ids.map(id=>({sql:`insert into draft_declaration_checks(player_id,draft_class,${col},last_result) values(?,?,?,?) on conflict(player_id,draft_class) do update set ${col}=excluded.${col},last_result=coalesce(excluded.last_result,draft_declaration_checks.last_result)`,args:[id,draftClass,now,result?.get(id)||null]})),"write");
+}
+
+export async function runAutoCheck(opts:{hop:number;trigger:"schedule"|"manual"}):Promise<{state:AutoRunState;chain:boolean}>{
+  const t0=Date.now(),c=await ensureTursoSchema();
+  await ensureAutoTables(c);
+  const draftClass=await activeDraftClass(c),night=nightKey();
+  const prev=await loadLastRun(c);
+  const continuing=opts.hop>0&&prev&&prev.night===night&&prev.draftClass===draftClass;
+  const state:AutoRunState=continuing?{...prev!,errors:[...(prev!.errors||[])]}:{night,draftClass,startedAt:new Date().toISOString(),hops:0,trigger:opts.trigger,tracker:null,undecided:0,newFindings:0,webSearched:0,webCalls:0,remaining:0,errors:[]};
+  const note=(m:string)=>{if(!state.errors.includes(m))state.errors.push(m)};
+
+  // Undecided = in the active class with no Declared / All-Star tag (same definition the popup uses).
+  const undecided=rows(await c.execute({sql:"select p.id,p.scouting_status,p.watch_order from players p where p.draft_class=? and p.id not in (select player_id from workflow_tags where tag in ('DECLARES','ALL_STAR'))",args:[draftClass]})) as any[];
+  state.undecided=undecided.length;
+  const ids=undecided.map(p=>Number(p.id));
+
+  // Step 1 (first run of the night only): the master underclassmen tracker for every undecided player.
+  if(!continuing){
+    try{
+      const tm=await trackerMatches(draftClass,ids);
+      state.tracker={ok:tm.tracker.ok,url:tm.tracker.url,count:tm.tracker.count,matched:tm.tracker.matched||0,error:tm.tracker.error};
+      for(const r of tm.results)if(await recordFinding(c,draftClass,r,"tracker"))state.newFindings++;
+      await markChecked(c,draftClass,ids,"last_tracker_at",new Map(tm.results.map((r:any)=>[Number(r.playerId),"DECLARED (tracker)"])));
+      if(!tm.tracker.ok)note("Tracker: "+(tm.tracker.error||"could not be read"));
+    }catch(e:any){state.tracker={ok:false,url:"",count:0,matched:0,error:e?.message||"failed"};note("Tracker: "+(e?.message||"failed"))}
+  }
+
+  // Step 2: web search only for players the tracker didn't cover, who aren't already waiting for review,
+  // and who haven't had a web check in the last ~2 days. Archived players are skipped. Oldest check first, then board order.
+  const waiting=new Set((rows(await c.execute({sql:"select player_id from draft_declaration_pending where draft_class=? and status='pending'",args:[draftClass]})) as any[]).map(r=>Number(r.player_id)));
+  const checks=new Map((rows(await c.execute({sql:"select player_id,last_web_at from draft_declaration_checks where draft_class=?",args:[draftClass]})) as any[]).map(r=>[Number(r.player_id),r.last_web_at?Date.parse(String(r.last_web_at)):0]));
+  const cutoff=Date.now()-WEB_RECHECK_HOURS*3600_000;
+  const queue=undecided
+    .filter(p=>!waiting.has(Number(p.id))&&String(p.scouting_status||"")!=="ARCHIVED"&&(checks.get(Number(p.id))||0)<cutoff)
+    .sort((a,b)=>(checks.get(Number(a.id))||0)-(checks.get(Number(b.id))||0)||(Number(a.watch_order)||1e9)-(Number(b.watch_order)||1e9))
+    .map(p=>Number(p.id));
+
+  let stop="";
+  if(!process.env.GEMINI_API_KEY)stop="Web search is not configured (GEMINI_API_KEY), so only the tracker was checked.";
+  let i=0;
+  while(!stop&&i<queue.length&&state.webCalls<MAX_WEB_CALLS_PER_NIGHT&&Date.now()-t0<NEW_BATCH_CUTOFF_MS){
+    const batch=queue.slice(i,i+BATCH),began=Date.now();
+    try{
+      const {results}=await searchDecisions(batch);
+      const res=new Map<number,string>();
+      for(const r of results){res.set(Number(r.playerId),r.decision+(r.confidence&&r.confidence!=="None"?" ("+r.confidence+")":""));if(await recordFinding(c,draftClass,r,"web"))state.newFindings++}
+      await markChecked(c,draftClass,batch,"last_web_at",res);
+      state.webSearched+=batch.length;i+=batch.length;
+    }catch(e:any){
+      const msg=String(e?.message||"failed");
+      if(e instanceof ScanConfigError)stop=msg;
+      else if(/RESOURCE_EXHAUSTED|\b429\b|rate/i.test(msg))stop="The search service hit its rate limit; the rest will be picked up tomorrow night.";
+      else{note("Web search: "+msg.slice(0,160));i+=batch.length} // skip this batch, try it again next night
+    }
+    state.webCalls++;
+    const wait=GAP_MS-(Date.now()-began);
+    if(wait>0&&i<queue.length&&Date.now()-t0+wait<NEW_BATCH_CUTOFF_MS)await new Promise(r=>setTimeout(r,wait));
+  }
+  if(stop)state.stopped=stop;
+  state.remaining=Math.max(0,queue.length-i);
+  state.hops=opts.hop+1;
+  state.finishedAt=new Date().toISOString();
+  if(!stop&&state.remaining>0&&state.webCalls>=MAX_WEB_CALLS_PER_NIGHT)state.stopped="Reached tonight's web-search cap; the rest roll to tomorrow night.";
+  await saveRun(c,state);
+  return {state,chain:!stop&&state.remaining>0&&state.webCalls<MAX_WEB_CALLS_PER_NIGHT&&state.hops<MAX_HOPS};
+}
+
+// Hand off to the next short run without waiting for it (each Vercel function run is capped at 60s).
+export async function chainNext(origin:string,hop:number,trigger:"schedule"|"manual"){
+  const secret=process.env.CRON_SECRET;if(!secret)return;
+  const headers:Record<string,string>={authorization:`Bearer ${secret}`};
+  if(process.env.VERCEL_AUTOMATION_BYPASS_SECRET)headers["x-vercel-protection-bypass"]=process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+  try{await fetch(`${origin}/api/cron/draft-declarations?hop=${hop}&trigger=${trigger}`,{headers,cache:"no-store",signal:AbortSignal.timeout(4000)})}catch{} // the next run keeps going after we stop listening
+}
+
+export type PendingRow={playerId:number;name:string;position:string;college:string;decision:"DECLARED"|"RETURNING";confidence:string;summary:string;evidence:any[];via:string;foundAt:string};
+export async function loadPending(c:any,draftClass:number):Promise<PendingRow[]>{
+  await ensureAutoTables(c);
+  // Only players still in this class and still undecided; anything you've since decided drops off on its own.
+  const r=rows(await c.execute({sql:"select d.player_id,d.decision,d.confidence,d.summary,d.evidence,d.via,d.found_at,p.name,p.position,p.college from draft_declaration_pending d join players p on p.id=d.player_id and p.draft_class=d.draft_class where d.draft_class=? and d.status='pending' and d.player_id not in (select player_id from workflow_tags where tag in ('DECLARES','ALL_STAR')) order by d.found_at desc,p.position,p.name",args:[draftClass]})) as any[];
+  return r.map(x=>{let ev:any[]=[];try{ev=JSON.parse(String(x.evidence||"[]"))}catch{}return {playerId:Number(x.player_id),name:String(x.name),position:String(x.position),college:String(x.college||""),decision:x.decision,confidence:String(x.confidence||""),summary:String(x.summary||""),evidence:Array.isArray(ev)?ev:[],via:String(x.via||""),foundAt:String(x.found_at)}});
+}

@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useMemo,useRef,useState} from "react";
-import {Search,ClipboardList,Users,ArrowLeft,ExternalLink,CheckCircle2,AlertTriangle,Plus,X,Settings,UserCheck,Undo2} from "lucide-react";
+import {Search,ClipboardList,Users,ArrowLeft,ExternalLink,CheckCircle2,AlertTriangle,Plus,X,Settings,UserCheck,Undo2,Moon,RefreshCw} from "lucide-react";
 import {useDraftClass} from "@/lib/use-draft-class";
 import {schoolStyle} from "@/lib/school-colors";
 
@@ -35,6 +35,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
  const [mode,setMode]=useState<Mode>("home"),[players,setPlayers]=useState<Player[]>([]),[declared,setDeclared]=useState<Set<string>>(new Set()),[search,setSearch]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const [scope,setScope]=useState("ALL"),[phase,setPhase]=useState<"intro"|"running"|"review">("intro"),[progress,setProgress]=useState({done:0,total:0}),[scanNotes,setScanNotes]=useState<string[]>([]),[stage,setStage]=useState<"tracker"|"search">("tracker");
  const [rows,setRows]=useState<Row[]>([]),[showUndecided,setShowUndecided]=useState(false),[applying,setApplying]=useState(false),[reviewKind,setReviewKind]=useState<"scan"|"manual">("scan");
+ const [overnight,setOvernight]=useState<{pending:any[];lastRun:any;inWindow:boolean}|null>(null),[fromOvernight,setFromOvernight]=useState(false),[runningNow,setRunningNow]=useState(false),[overnightMsg,setOvernightMsg]=useState("");
  const [entries,setEntries]=useState<{playerId:string;decision:"DECLARED"|"RETURNING";source:string}[]>([{playerId:"",decision:"DECLARED",source:""}]);
  const cancel=useRef(false),[startedAt,setStartedAt]=useState(0);
  const [decided,setDecided]=useState<{declared:Decided[];returning:Decided[]}>({declared:[],returning:[]}),[decidedTab,setDecidedTab]=useState<"DECLARED"|"RETURNING">("DECLARED"),[decidedSearch,setDecidedSearch]=useState(""),[decidedBusy,setDecidedBusy]=useState(false),[otOpen,setOtOpen]=useState(false),[otSel,setOtSel]=useState<number[]>([]),[otSearch,setOtSearch]=useState(""),[otSource,setOtSource]=useState(""),[otBusy,setOtBusy]=useState(false),[otResults,setOtResults]=useState<Record<number,{ok:boolean;text:string}>>({}),[decidedMsg,setDecidedMsg]=useState<{type:"ok"|"err";text:string}|null>(null),[rateWait,setRateWait]=useState(false);
@@ -71,8 +72,35 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
   finally{setTrackerSaving(false)}
  }
 
+ // Overnight check (Dec 1 – Jan 31): findings wait here until reviewed; nothing is applied automatically.
+ async function loadOvernight(){
+  try{const j=await fetch(`/api/draft-declarations/overnight?draftClass=${draftClass}`,{cache:"no-store"}).then(r=>r.json());if(Array.isArray(j?.pending))setOvernight({pending:j.pending,lastRun:j.lastRun||null,inWindow:!!j.inWindow})}catch{}
+ }
+ async function runOvernightNow(){
+  setRunningNow(true);setOvernightMsg("");
+  try{const r=await fetch("/api/draft-declarations/overnight",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"run"})}),j=await r.json().catch(()=>({}));
+   if(!r.ok)throw new Error(j.error||j.detail||"Check failed");
+   const st=j.state||{};setOvernightMsg("Check finished: "+(st.newFindings||0)+" new finding"+(st.newFindings===1?"":"s")+(j.chained?". More players are being searched in the background; reopen in a few minutes.":"."));
+   await loadOvernight();
+  }catch(e:any){setOvernightMsg(e?.message||"Check failed")}
+  finally{setRunningNow(false)}
+ }
+ function reviewOvernight(){
+  const list=overnight?.pending||[];if(!list.length)return;
+  cancel.current=true;
+  setRows(list.map((p:any)=>({playerId:Number(p.playerId),name:p.name,position:p.position,college:p.college||"",assessment:p.decision,confidence:p.confidence||"None",summary:p.summary||"",evidence:Array.isArray(p.evidence)?p.evidence:[],call:(p.confidence==="High"||p.confidence==="Medium")?p.decision:"SKIP"})));
+  setScanNotes(["Found by the overnight check"+(overnight?.lastRun?.finishedAt?" (last run "+new Date(overnight.lastRun.finishedAt).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})+")":"")+". Apply the ones you agree with; when you're done, everything here is cleared from the overnight list, and the same call won't come back."]);
+  setShowUndecided(false);setReviewKind("scan");setFromOvernight(true);setMode("scan");setPhase("review");setError("");
+ }
+ async function markOvernightReviewed(ids:number[]){
+  if(!ids.length)return;
+  await fetch("/api/draft-declarations/overnight",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"reviewed",draftClass,playerIds:ids})}).catch(()=>{});
+  window.dispatchEvent(new Event("rookie-draft:declarations-reviewed"));
+  await loadOvernight();
+ }
+
  async function load(){setBusy(true);setError("");try{const [p,t,a]=await Promise.all([fetch("/api/players",{cache:"no-store"}).then(r=>r.json()),fetch("/api/workflow-tags?tag=DECLARES",{cache:"no-store"}).then(r=>r.json()),fetch("/api/workflow-tags?tag=ALL_STAR",{cache:"no-store"}).then(r=>r.json()).catch(()=>[])]);setPlayers(Array.isArray(p)?p:[]);/* an accepted all-star invite counts as declared */setDeclared(new Set([...(Array.isArray(t)?t:[]),...(Array.isArray(a)?a:[])].map((x:any)=>String(x.playerId))))}catch{setError("Could not load players from the cloud database.")}finally{setBusy(false)}}
- useEffect(()=>{if(open){cancel.current=true;setMode("home");setSearch("");setScope("ALL");setPhase("intro");setRows([]);setScanNotes([]);setShowUndecided(false);setEntries([{playerId:"",decision:"DECLARED",source:""}]);setError("");setTrackerEdit(false);setTrackerErr("");setDecidedSearch("");setDecidedTab("DECLARED");setOtOpen(false);setDecidedMsg(null);void load();void loadTracker()}else cancel.current=true},[open,draftClass]);
+ useEffect(()=>{if(open){cancel.current=true;setMode("home");setSearch("");setScope("ALL");setPhase("intro");setRows([]);setScanNotes([]);setShowUndecided(false);setEntries([{playerId:"",decision:"DECLARED",source:""}]);setError("");setTrackerEdit(false);setTrackerErr("");setDecidedSearch("");setDecidedTab("DECLARED");setOtOpen(false);setDecidedMsg(null);setFromOvernight(false);setOvernightMsg("");void load();void loadTracker();void loadOvernight()}else cancel.current=true},[open,draftClass]);
 
  const current=useMemo(()=>players.filter(p=>p.draft_class===draftClass),[players,draftClass]);
  const undecidedAll=useMemo(()=>current.filter(p=>!declared.has(String(p.id))).sort((a,b)=>a.position.localeCompare(b.position)||a.name.localeCompare(b.name)),[current,declared]);
@@ -153,7 +181,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
  }
 
  async function applyAll(){
-  setApplying(true);setError("");let any=false;
+  setApplying(true);setError("");let any=false;const failedIds=new Set<number>();
   for(const r of rows){
    if(r.call==="SKIP"||r.state==="ok")continue;
    try{
@@ -170,16 +198,17 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
      setRows(rs=>rs.map(x=>x.playerId===r.playerId?{...x,state:"ok",message:`Moved to ${j.toDraftClass} · ${j.preservedScoutingNotes||0} scouting note(s) kept`}:x));
     }
     any=true;
-   }catch(e:any){setRows(rs=>rs.map(x=>x.playerId===r.playerId?{...x,state:"error",message:e?.message||"Failed"}:x))}
+   }catch(e:any){failedIds.add(r.playerId);setRows(rs=>rs.map(x=>x.playerId===r.playerId?{...x,state:"error",message:e?.message||"Failed"}:x))}
   }
   // Teach the scanner: remember hosts of sources you supplied manually.
   const urls=rows.filter(r=>r.state!=="error"&&r.call!=="SKIP").flatMap(r=>r.evidence.filter(e=>e.kind==="manual"&&e.url).map(e=>e.url));
   if(urls.length)fetch("/api/draft-declarations/sources",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({urls})}).catch(()=>{});
   if(any){window.dispatchEvent(new Event("rookie-draft:players-changed"));onDone?.();await load()}
+  if(fromOvernight)await markOvernightReviewed(rows.map(r=>r.playerId).filter(id=>!failedIds.has(id)));
   setApplying(false);
  }
 
- function home(){setMode("home");setPhase("intro");setRows([]);setError("");cancel.current=true}
+ function home(){setFromOvernight(false);setMode("home");setPhase("intro");setRows([]);setError("");cancel.current=true}
  if(!open)return null;
  const visibleRows=rows.filter(r=>showUndecided||r.assessment!=="UNDECIDED"||r.state||r.call!=="SKIP");
  const hiddenCount=rows.length-visibleRows.length;
@@ -199,6 +228,18 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
     {trackerErr&&<div className="notice" role="alert">{trackerErr}</div>}
     <div style={{display:"flex",gap:8}}><button className="small" disabled={trackerSaving} onClick={saveTracker}>{trackerSaving?"Saving…":"Save link"}</button><button className="small ghost" disabled={trackerSaving} onClick={()=>setTrackerEdit(false)}>Cancel</button></div>
    </div>}
+   <div className="card" style={{padding:12,marginBottom:12,display:"grid",gap:8,borderColor:overnight?.pending?.length?"#34d399":undefined}}>
+    <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap",justifyContent:"space-between"}}>
+     <strong style={{display:"inline-flex",gap:6,alignItems:"center"}}><Moon size={15}/>{overnight?.pending?.length?`Overnight check found ${overnight.pending.length} decision${overnight.pending.length===1?"":"s"} to review`:"Overnight check"}</strong>
+     <div style={{display:"flex",gap:8}}>
+      {!!overnight?.pending?.length&&<button className="small success" onClick={reviewOvernight}>Review</button>}
+      <button className="small ghost" disabled={runningNow} onClick={runOvernightNow} title="Run tonight's check now"><RefreshCw size={14}/> {runningNow?"Checking…":"Run now"}</button>
+     </div>
+    </div>
+    <span className="muted" style={{fontSize:12}}>Runs every night Dec 1 – Jan 31 around 3 AM ET: reads the underclassmen tracker for every undecided player, then web-checks the rest (each about every other night). Findings wait here for your approval.{overnight?.lastRun?.finishedAt?` Last run ${new Date(overnight.lastRun.finishedAt).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}: tracker ${overnight.lastRun.tracker?.ok?`matched ${overnight.lastRun.tracker.matched} of ${overnight.lastRun.tracker.count}`:"unreadable"} · ${overnight.lastRun.webSearched||0} web-checked · ${overnight.lastRun.newFindings||0} new.`:" No run yet."}{overnight?.lastRun?.stopped?" "+overnight.lastRun.stopped:""}</span>
+    {!!overnight?.lastRun?.errors?.length&&<span className="muted" style={{fontSize:12}}><AlertTriangle size={12}/> {overnight.lastRun.errors.slice(0,3).join(" · ")}</span>}
+    {overnightMsg&&<span className="muted" style={{fontSize:12}} role="status">{overnightMsg}</span>}
+   </div>
    <p className="muted">Nothing here changes a player until you approve it. Declared saves the status only; Returning runs the returning-player flow and moves the player and his scouting report to {draftClass+1}.</p>
    <div className="grid" style={{gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:12}}>
     <button className="card" style={{textAlign:"left",padding:18,display:"block",width:"100%",cursor:"pointer"}} onClick={()=>setMode("scan")}><Search size={22}/><h3>Scan for draft decisions</h3><p className="muted">Searches trusted sources for each undecided player, then shows what it found for your review.</p></button>
@@ -276,7 +317,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
    <div style={{display:"flex",gap:10,flexWrap:"wrap"}}><button className="ghost small" onClick={()=>setEntries(es=>[...es,{playerId:"",decision:"DECLARED",source:""}])}><Plus size={14}/> Add another player</button><button onClick={buildManualReview}>Review before applying</button></div></div>}
 
   {phase==="review"&&mode!=="home"&&mode!=="undecided"&&<div>
-   <h3>Review {reviewKind==="scan"?"scan results":"your entries"} <span className="muted">· {rows.filter(r=>r.assessment!=="UNDECIDED").length} with a decision{reviewKind==="scan"?` of ${rows.length} scanned`:""}</span></h3>
+   <h3>Review {fromOvernight?"overnight findings":reviewKind==="scan"?"scan results":"your entries"} <span className="muted">· {rows.filter(r=>r.assessment!=="UNDECIDED").length} with a decision{reviewKind==="scan"&&!fromOvernight?` of ${rows.length} scanned`:""}</span></h3>
    <p className="muted">Check each player and source, change the final call if you disagree, then apply. Rows set to Skip are left untouched.</p>
    {scanNotes.map((n,i)=><div key={i} className="notice" style={{marginBottom:8}}><AlertTriangle size={14}/> {n}</div>)}
    <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}>
@@ -290,7 +331,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
    {hiddenCount>0&&<button className="small ghost" style={{marginTop:10}} onClick={()=>setShowUndecided(true)}>Show {hiddenCount} player{hiddenCount===1?"":"s"} with no decision found</button>}
    {showUndecided&&rows.some(r=>r.assessment==="UNDECIDED")&&<button className="small ghost" style={{marginTop:10}} onClick={()=>setShowUndecided(false)}>Hide players with no decision</button>}
    {nRet>0&&<div className="notice" style={{marginTop:14}}><AlertTriangle size={14}/> {nRet} player{nRet===1?"":"s"} will move to the {draftClass+1} class with scouting report and notes. Prior film grades are archived behind the prior-year toggle.</div>}
-   <div style={{display:"flex",justifyContent:"space-between",gap:10,marginTop:16,flexWrap:"wrap",alignItems:"center"}}><span className="muted">{nDecl} to mark Declared · {nRet} to move to {draftClass+1}</span><button className="success" disabled={applying||!pending.length} onClick={applyAll}>{applying?"Applying…":pending.length?`Apply ${pending.length} decision${pending.length===1?"":"s"}`:"Nothing to apply"}</button></div>
+   <div style={{display:"flex",justifyContent:"space-between",gap:10,marginTop:16,flexWrap:"wrap",alignItems:"center"}}><span className="muted">{nDecl} to mark Declared · {nRet} to move to {draftClass+1}</span><span style={{display:"flex",gap:8,flexWrap:"wrap"}}>{fromOvernight&&<button className="ghost" disabled={applying} onClick={async()=>{await markOvernightReviewed(rows.filter(r=>r.state!=="error").map(r=>r.playerId));home()}} title="Clear these from the overnight list without applying anything">Mark reviewed, apply nothing</button>}<button className="success" disabled={applying||!pending.length} onClick={applyAll}>{applying?"Applying…":pending.length?`Apply ${pending.length} decision${pending.length===1?"":"s"}`:"Nothing to apply"}</button></span></div>
   </div>}
 
   {busy&&mode!=="scan"&&<p className="muted">Loading…</p>}
