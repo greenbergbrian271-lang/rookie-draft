@@ -1,6 +1,6 @@
 import {after} from "next/server";
 import {ensureTursoSchema,rows} from "@/lib/turso";
-import {ensureAutoTables,loadPending,loadLastRun,runAutoCheck,chainNext,inDeclarationWindow} from "@/lib/draft-declarations-auto";
+import {ensureAutoTables,loadPending,loadLastRun,runAutoCheck,chainNext,inDeclarationWindow,feedStatus,markFeedSeen} from "@/lib/draft-declarations-auto";
 
 export const dynamic="force-dynamic";
 export const maxDuration=60;
@@ -11,8 +11,8 @@ export async function GET(req:Request){
     const draftClass=Number(new URL(req.url).searchParams.get("draftClass")||0);
     if(!draftClass)return Response.json({error:"draftClass required"},{status:400});
     const c=await ensureTursoSchema();
-    const [pending,lastRun]=await Promise.all([loadPending(c,draftClass),loadLastRun(c)]);
-    return Response.json({draftClass,pending,lastRun:lastRun&&lastRun.draftClass===draftClass?lastRun:null,inWindow:inDeclarationWindow()});
+    const [pending,lastRun,feed]=await Promise.all([loadPending(c,draftClass),loadLastRun(c),feedStatus(c,draftClass)]);
+    return Response.json({draftClass,pending,lastRun:lastRun&&lastRun.draftClass===draftClass?lastRun:null,inWindow:inDeclarationWindow(),feed});
   }catch(e:any){return Response.json({error:e?.message||"Could not load overnight results."},{status:500})}
 }
 
@@ -25,6 +25,10 @@ export async function POST(req:Request){
       const {state,chain}=await runAutoCheck({hop:0,trigger:"manual"});
       if(chain)after(()=>chainNext(new URL(req.url).origin,1,"manual"));
       return Response.json({ok:true,chained:chain,state});
+    }
+    if(x?.action==="seen"){
+      const draftClass=Number(x?.draftClass);if(!draftClass)return Response.json({error:"draftClass required"},{status:400});
+      const c=await ensureTursoSchema();return Response.json({ok:true,seenAt:await markFeedSeen(c,draftClass)});
     }
     if(x?.action==="reviewed"){
       const draftClass=Number(x?.draftClass),ids=(Array.isArray(x?.playerIds)?x.playerIds:[]).map(Number).filter(Boolean);

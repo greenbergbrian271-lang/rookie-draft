@@ -1,11 +1,11 @@
 "use client";
 import {useEffect,useMemo,useRef,useState} from "react";
-import {Search,ClipboardList,Users,ArrowLeft,ExternalLink,CheckCircle2,AlertTriangle,Plus,X,Settings,UserCheck,Undo2,Moon,RefreshCw} from "lucide-react";
+import {Search,ClipboardList,Users,ArrowLeft,ExternalLink,CheckCircle2,AlertTriangle,Plus,X,Settings,UserCheck,Undo2,Moon,RefreshCw,CalendarClock} from "lucide-react";
 import {useDraftClass} from "@/lib/use-draft-class";
 import {schoolStyle} from "@/lib/school-colors";
 
 type Player={id:string|number;name:string;position:string;college?:string;draft_class:number;scouting_status:string};
-type Mode="home"|"scan"|"manual"|"undecided"|"decided";
+type Mode="home"|"scan"|"manual"|"undecided"|"decided"|"timeline";
 type DecidedSource={outlet:string;url:string;headline?:string};
 type Decided={playerId:number;name:string;position:string;college:string;headshotUrl?:string;jersey?:string;note?:string;toDraftClass?:number;sources?:DecidedSource[]};
 type Call="DECLARED"|"RETURNING"|"SKIP";
@@ -35,7 +35,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
  const [mode,setMode]=useState<Mode>("home"),[players,setPlayers]=useState<Player[]>([]),[declared,setDeclared]=useState<Set<string>>(new Set()),[search,setSearch]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const [scope,setScope]=useState("ALL"),[phase,setPhase]=useState<"intro"|"running"|"review">("intro"),[progress,setProgress]=useState({done:0,total:0}),[scanNotes,setScanNotes]=useState<string[]>([]),[stage,setStage]=useState<"tracker"|"search">("tracker");
  const [rows,setRows]=useState<Row[]>([]),[showUndecided,setShowUndecided]=useState(false),[applying,setApplying]=useState(false),[reviewKind,setReviewKind]=useState<"scan"|"manual">("scan");
- const [overnight,setOvernight]=useState<{pending:any[];lastRun:any;inWindow:boolean}|null>(null),[fromOvernight,setFromOvernight]=useState(false),[runningNow,setRunningNow]=useState(false),[overnightMsg,setOvernightMsg]=useState("");
+ const [overnight,setOvernight]=useState<{pending:any[];lastRun:any;inWindow:boolean;feed?:{seenAt:string|null;newSince:number}}|null>(null),[timelineSeen,setTimelineSeen]=useState<string|null>(null),[timelineFilter,setTimelineFilter]=useState<"ALL"|"DECLARED"|"RETURNING"|"AUTO">("ALL"),[fromOvernight,setFromOvernight]=useState(false),[runningNow,setRunningNow]=useState(false),[overnightMsg,setOvernightMsg]=useState("");
  const [entries,setEntries]=useState<{playerId:string;decision:"DECLARED"|"RETURNING";source:string}[]>([{playerId:"",decision:"DECLARED",source:""}]);
  const cancel=useRef(false),[startedAt,setStartedAt]=useState(0);
  const [decided,setDecided]=useState<{declared:Decided[];returning:Decided[]}>({declared:[],returning:[]}),[decidedTab,setDecidedTab]=useState<"DECLARED"|"RETURNING">("DECLARED"),[decidedSearch,setDecidedSearch]=useState(""),[decidedBusy,setDecidedBusy]=useState(false),[otOpen,setOtOpen]=useState(false),[otSel,setOtSel]=useState<number[]>([]),[otSearch,setOtSearch]=useState(""),[otSource,setOtSource]=useState(""),[otBusy,setOtBusy]=useState(false),[otResults,setOtResults]=useState<Record<number,{ok:boolean;text:string}>>({}),[decidedMsg,setDecidedMsg]=useState<{type:"ok"|"err";text:string}|null>(null),[rateWait,setRateWait]=useState(false);
@@ -74,7 +74,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
 
  // Overnight check (Dec 1 – Jan 31): findings wait here until reviewed; nothing is applied automatically.
  async function loadOvernight(){
-  try{const j=await fetch(`/api/draft-declarations/overnight?draftClass=${draftClass}`,{cache:"no-store"}).then(r=>r.json());if(Array.isArray(j?.pending))setOvernight({pending:j.pending,lastRun:j.lastRun||null,inWindow:!!j.inWindow})}catch{}
+  try{const j=await fetch(`/api/draft-declarations/overnight?draftClass=${draftClass}`,{cache:"no-store"}).then(r=>r.json());if(Array.isArray(j?.pending))setOvernight({pending:j.pending,lastRun:j.lastRun||null,inWindow:!!j.inWindow,feed:j.feed||undefined})}catch{}
  }
  async function runOvernightNow(){
   setRunningNow(true);setOvernightMsg("");
@@ -84,6 +84,14 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
    await loadOvernight();
   }catch(e:any){setOvernightMsg(e?.message||"Check failed")}
   finally{setRunningNow(false)}
+ }
+ // Decision Timeline: every decision by date, newest first, with everything since the last visit marked New.
+ async function openTimeline(){
+  setTimelineSeen(overnight?.feed?.seenAt||null);setTimelineFilter("ALL");setMode("timeline");setDecidedMsg(null);
+  await loadDecided();
+  await fetch("/api/draft-declarations/overnight",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"seen",draftClass})}).catch(()=>{});
+  window.dispatchEvent(new Event("rookie-draft:declarations-reviewed"));
+  void loadOvernight();
  }
  function reviewOvernight(){
   const list=overnight?.pending||[];if(!list.length)return;
@@ -230,13 +238,13 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
    </div>}
    <div className="card" style={{padding:12,marginBottom:12,display:"grid",gap:8,borderColor:overnight?.pending?.length?"#34d399":undefined}}>
     <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap",justifyContent:"space-between"}}>
-     <strong style={{display:"inline-flex",gap:6,alignItems:"center"}}><Moon size={15}/>{overnight?.pending?.length?`Overnight check found ${overnight.pending.length} decision${overnight.pending.length===1?"":"s"} to review`:"Overnight check"}</strong>
+     <strong style={{display:"inline-flex",gap:6,alignItems:"center"}}><Moon size={15}/>{overnight?.pending?.length?`Overnight check: ${overnight.pending.length} finding${overnight.pending.length===1?"":"s"} need${overnight.pending.length===1?"s":""} your review`:"Overnight check"}</strong>
      <div style={{display:"flex",gap:8}}>
       {!!overnight?.pending?.length&&<button className="small success" onClick={reviewOvernight}>Review</button>}
       <button className="small ghost" disabled={runningNow} onClick={runOvernightNow} title="Run tonight's check now"><RefreshCw size={14}/> {runningNow?"Checking…":"Run now"}</button>
      </div>
     </div>
-    <span className="muted" style={{fontSize:12}}>Runs every night Dec 1 – Jan 31 around 3 AM ET: reads the underclassmen tracker for every undecided player, then web-checks the rest (each about every other night). Findings wait here for your approval.{overnight?.lastRun?.finishedAt?` Last run ${new Date(overnight.lastRun.finishedAt).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}: tracker ${overnight.lastRun.tracker?.ok?`matched ${overnight.lastRun.tracker.matched} of ${overnight.lastRun.tracker.count}`:"unreadable"} · ${overnight.lastRun.webSearched||0} web-checked · ${overnight.lastRun.newFindings||0} new.`:" No run yet."}{overnight?.lastRun?.stopped?" "+overnight.lastRun.stopped:""}</span>
+    <span className="muted" style={{fontSize:12}}>Runs every night Dec 1 – Jan 31 around 3 AM ET: reads the underclassmen tracker for every undecided player, then web-checks the rest (each about every other night). Declared players are saved automatically and show up in the Decision Timeline; Returning or uncertain findings wait here for your review.{overnight?.lastRun?.finishedAt?` Last run ${new Date(overnight.lastRun.finishedAt).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}: tracker ${overnight.lastRun.tracker?.ok?`matched ${overnight.lastRun.tracker.matched} of ${overnight.lastRun.tracker.count}`:"unreadable"} · ${overnight.lastRun.webSearched||0} web-checked · ${overnight.lastRun.autoDeclared||0} auto-declared · ${overnight.lastRun.newFindings||0} for review.`:" No run yet."}{overnight?.lastRun?.stopped?" "+overnight.lastRun.stopped:""}</span>
     {!!overnight?.lastRun?.errors?.length&&<span className="muted" style={{fontSize:12}}><AlertTriangle size={12}/> {overnight.lastRun.errors.slice(0,3).join(" · ")}</span>}
     {overnightMsg&&<span className="muted" style={{fontSize:12}} role="status">{overnightMsg}</span>}
    </div>
@@ -246,7 +254,44 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
     <button className="card" style={{textAlign:"left",padding:18,display:"block",width:"100%",cursor:"pointer"}} onClick={()=>setMode("manual")}><ClipboardList size={22}/><h3>Manual Draft Declaration</h3><p className="muted">Tell it the players and their status. A source is optional and teaches future scans where to look.</p></button>
     <button className="card" style={{textAlign:"left",padding:18,display:"block",width:"100%",cursor:"pointer"}} onClick={()=>{setSearch("");setMode("undecided")}}><Users size={22}/><h3>View Undecided Players</h3><p className="muted">{busy?"Loading…":`${undecidedAll.length} undecided · ${declared.size?current.length-undecidedAll.length:0} declared`}</p></button>
     <button className="card" style={{textAlign:"left",padding:18,display:"block",width:"100%",cursor:"pointer"}} onClick={()=>{setDecidedSearch("");setDecidedTab("DECLARED");setOtOpen(false);setDecidedMsg(null);setMode("decided");void loadDecided()}}><UserCheck size={22}/><h3>View Decided Players</h3><p className="muted">See who has declared or is returning to school, and overturn a decision if it changes.</p></button>
+    <button className="card" style={{textAlign:"left",padding:18,display:"block",width:"100%",cursor:"pointer",borderColor:overnight?.feed?.newSince?"#34d399":undefined}} onClick={()=>{void openTimeline()}}><CalendarClock size={22}/><h3>Decision Timeline</h3><p className="muted">{overnight?.feed?.newSince?`${overnight.feed.newSince} new since your last check. `:""}Every declaration and return by date, newest first, so you can scroll back to your last check.</p></button>
    </div></>}
+
+  {mode==="timeline"&&(()=>{
+   const items=[...decided.declared.map((d:any)=>({...d,decision:"DECLARED",at:String(d.updatedAt||""),allStar:Array.isArray(d.notes)&&d.notes.length>0&&d.notes.every((n:string)=>/^All-Star invite/.test(n)),auto:/Overnight check/.test(d.note||"")})),...decided.returning.map((r:any)=>({...r,decision:"RETURNING",at:String(r.movedAt||""),allStar:false,auto:false}))]
+    .filter(x=>x.at).map(x=>({...x,ts:Date.parse(x.at.includes("T")?x.at:x.at.replace(" ","T")+"Z")}))
+    .filter(x=>timelineFilter==="ALL"||(timelineFilter==="AUTO"?x.auto||x.allStar:x.decision===timelineFilter))
+    .sort((a,b)=>b.ts-a.ts);
+   const seenTs=timelineSeen?Date.parse(timelineSeen):0,newCount=items.filter(x=>x.ts>seenTs).length;
+   const days:{label:string;list:any[]}[]=[];
+   for(const x of items){const label=new Date(x.ts).toLocaleDateString([],{weekday:"short",month:"short",day:"numeric"});const last=days[days.length-1];if(last&&last.label===label)last.list.push(x);else days.push({label,list:[x]})}
+   let dividerShown=false;
+   return <>
+    <h3>Decision Timeline <span className="muted">· {draftClass} class{timelineSeen?` · ${newCount} new since ${new Date(timelineSeen).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}`:""}</span></h3>
+    <div style={{display:"flex",gap:6,flexWrap:"wrap",margin:"6px 0 12px"}}>{([["ALL","All"],["DECLARED","Declared"],["RETURNING","Returning"],["AUTO","Found automatically"]] as const).map(([k,l])=><button key={k} className={"small"+(timelineFilter===k?"":" ghost")} onClick={()=>setTimelineFilter(k)}>{l}</button>)}</div>
+    {decidedBusy&&<p className="muted">Loading…</p>}
+    {!decidedBusy&&!items.length&&<p className="muted">No decisions recorded yet.</p>}
+    <div style={{maxHeight:"58vh",overflowY:"auto"}}>{days.map(d=><div key={d.label} style={{marginBottom:14}}>
+     <div className="ey" style={{position:"sticky",top:0,background:"#071426",padding:"4px 0",zIndex:1}}>{d.label}</div>
+     {d.list.map((x:any)=>{const isNew=x.ts>seenTs;const divider=!isNew&&!dividerShown&&timelineSeen&&newCount>0;if(divider)dividerShown=true;return <div key={x.decision+x.playerId}>
+      {divider&&<div className="muted" style={{fontSize:12,borderTop:"1px dashed #31527f",margin:"8px 0",paddingTop:6}}>Your last check · everything above is new</div>}
+      <div className="card" style={{padding:10,marginBottom:6,display:"flex",gap:10,alignItems:"flex-start",borderColor:isNew&&timelineSeen?"#34d399":undefined}}>
+       {x.headshotUrl?<img src={x.headshotUrl} alt="" width={36} height={36} style={{borderRadius:18,objectFit:"cover",background:"#0d223d",flex:"0 0 auto"}} onError={e=>{(e.currentTarget as HTMLImageElement).style.visibility="hidden"}}/>:<div style={{width:36,height:36,flex:"0 0 auto"}}/>}
+       <div style={{flex:1,minWidth:0}}>
+        <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"}}>
+         <strong>{x.name}</strong><span className="muted">{x.position} · {x.college}</span>
+         <span style={{fontSize:11,fontWeight:800,padding:"1px 7px",borderRadius:9,background:x.decision==="DECLARED"?"#34d39922":"#fbbf2422",color:COLOR[x.decision]}}>{x.allStar?"All-Star invite":LABEL[x.decision]}</span>
+         {x.auto&&<span style={{fontSize:11,padding:"1px 7px",borderRadius:9,border:"1px solid #31527f"}} title="Saved by the overnight check"><Moon size={10}/> Overnight</span>}
+         {isNew&&timelineSeen&&<span style={{fontSize:11,fontWeight:800,color:"#34d399"}}>NEW</span>}
+         <span className="muted" style={{fontSize:12,marginLeft:"auto"}}>{new Date(x.ts).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}</span>
+        </div>
+        {x.note&&<div className="muted" style={{fontSize:12,marginTop:2}}>{x.note}</div>}
+        {!!x.sources?.length&&<div style={{display:"flex",gap:10,flexWrap:"wrap",marginTop:4,fontSize:12}}>{x.sources.slice(0,4).map((src:any,i:number)=><a key={i} href={src.url} target="_blank" rel="noreferrer" style={{display:"inline-flex",gap:4,alignItems:"center"}}><ExternalLink size={11}/>{src.outlet||"Source"}</a>)}</div>}
+       </div>
+      </div></div>})}
+    </div>)}</div>
+    <p className="muted" style={{fontSize:12}}>Wrong call? Use View Decided Players to overturn it.</p>
+   </>})()}
 
   {mode==="undecided"&&<><h3>Undecided players <span className="muted">· {undecided.length}</span></h3><p className="muted">{draftClass} players with no recorded decision.</p>
    <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search player, position, or college…"/>
