@@ -1,6 +1,6 @@
 import {ensureTursoSchema,rows} from "@/lib/turso";
 import {trackerMatches,searchDecisions,ScanConfigError} from "@/lib/draft-declarations-scan";
-import {saveDecisionSources} from "@/lib/draft-declarations";
+import {saveDecisionSources,decisionDates} from "@/lib/draft-declarations";
 import {recordAudit} from "@/lib/audit";
 
 // Overnight Draft Declarations check (Dec 1 – Jan 31).
@@ -180,7 +180,8 @@ export const feedSeenKey=(draftClass:number)=>`draft_declarations_feed_seen_${dr
 export async function feedStatus(c:any,draftClass:number):Promise<{seenAt:string|null;newSince:number}>{
   const r=rows(await c.execute({sql:"select value from settings where key=?",args:[feedSeenKey(draftClass)]}))[0] as any;
   const seenAt=r?String(r.value):null,since=seenAt||"1970-01-01";
-  const a=rows(await c.execute({sql:"select count(distinct w.player_id) as n from workflow_tags w join players p on p.id=w.player_id where w.tag in ('DECLARES','ALL_STAR') and p.draft_class=? and replace(w.updated_at,' ','T')>?",args:[draftClass,since]}))[0] as any;
+  const sinceTs=Date.parse(since.includes("T")?since:since+"T00:00:00Z");
+  const a={n:[...(await decisionDates(c,draftClass)).values()].filter(d=>Date.parse(d)>sinceTs).length};
   let b:any={n:0};try{b=rows(await c.execute({sql:"select count(*) as n from returning_player_reports where from_draft_class=? and replace(moved_at,' ','T')>?",args:[draftClass,since]}))[0]}catch{}
   return {seenAt,newSince:Number(a?.n||0)+Number(b?.n||0)};
 }
