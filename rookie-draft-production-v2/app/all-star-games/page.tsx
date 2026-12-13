@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useMemo,useState} from "react";
 import type {CSSProperties} from "react";
-import {AlertTriangle,Ban,CheckCircle2,Clock3,ExternalLink,Globe2,Link2,Play,RefreshCw,RotateCcw,Settings,Users,X} from "lucide-react";
+import {AlertTriangle,Ban,CheckCircle2,Clock3,ExternalLink,Globe2,Link2,Moon,Play,RefreshCw,RotateCcw,Settings,Users,X} from "lucide-react";
 import {schoolStyle} from "@/lib/school-colors";
 import styles from "./all-star-games.module.css";
 import {useDraftClass} from "@/lib/use-draft-class";
@@ -13,6 +13,8 @@ const sourceLabel=(kind:string)=>kind==="twitter"?"X":kind==="roster_a"?"Roster 
 export default function AllStarGamesPage(){
   const draftClass=useDraftClass(),historical=draftClass<2027;
   const [data,setData]=useState<any>(null),[loading,setLoading]=useState(true),[scanning,setScanning]=useState(false),[message,setMessage]=useState<any>(null),[editing,setEditing]=useState<any>(null),[form,setForm]=useState<any>(null),[saving,setSaving]=useState(false),[rosterView,setRosterView]=useState<any>(null),[participationBusy,setParticipationBusy]=useState<number|null>(null);
+  const [seenOvernight,setSeenOvernight]=useState("");
+  useEffect(()=>{try{setSeenOvernight(localStorage.getItem("all_star_overnight_seen")||"")}catch{}},[]);
 
   async function load(){
     setLoading(true);
@@ -84,6 +86,13 @@ export default function AllStarGamesPage(){
       <div className={styles.heroActions}><div className={styles.total}><Users size={17}/><strong>{totalInvites}</strong><span>{historical?"historical participants":"tracked invites"}</span></div>{!historical&&<button className={styles.scanButton} onClick={checkInvites} disabled={scanning}>{scanning?<><RefreshCw size={17} className={styles.spin}/>Checking sources…</>:<><RefreshCw size={17}/>Check for Invites</>}</button>}</div>
     </div>
 
+    {!historical&&data?.autoRun?.checkedAt&&(()=>{
+      const run=data.autoRun,when=new Date(run.checkedAt).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+      const show=run.totalAdded>0&&seenOvernight!==run.checkedAt;
+      if(!show)return <p className="muted" style={{fontSize:12,margin:"0 0 12px"}}>Checked automatically every night Dec 1 – Feb 5 (about 2:30 AM ET). Last overnight check {when}: {run.totalAdded>0?run.totalAdded+" new invite"+(run.totalAdded===1?"":"s"):"no new invites"}{run.failures?.length?" · couldn't read "+run.failures.join(", "):""}.</p>;
+      const byGame:Record<string,any[]>={};for(const p of run.added||[])(byGame[p.game]||=[]).push(p);
+      return <div className={styles.successNotice}><Moon size={18}/><div><strong>Overnight check ({when}) added {run.totalAdded} invite{run.totalAdded===1?"":"s"}</strong><ul className={styles.addedList}>{Object.entries(byGame).map(([g,ps])=><li key={g}><b>{g}</b><span>{ps.map((p:any)=>p.position+" "+p.name+(p.college?" ("+p.college+")":"")+(p.rosterName?" — "+p.rosterName:"")).join(", ")}</span></li>)}</ul><span>If one is wrong, mark it opted out on its game card.</span> <button className="small ghost" onClick={()=>{try{localStorage.setItem("all_star_overnight_seen",run.checkedAt)}catch{}setSeenOvernight(run.checkedAt)}}>Got it</button></div></div>;
+    })()}
     {message&&<div className={message.type==="error"?styles.error:message.type==="warn"?styles.warning:styles.successNotice}>{message.type==="error"?<AlertTriangle size={18}/>:<CheckCircle2 size={18}/>}<div><strong>{message.text}</strong>{message.addedByGame?.length>0&&<ul className={styles.addedList}>{message.addedByGame.map((g:any)=><li key={g.game}><b>{g.game}</b><span>{g.players.map((p:any)=>p.position+" "+p.name+(p.college?" ("+p.college+")":"")+(p.rosterName?" — "+p.rosterName:"")).join(", ")}</span></li>)}</ul>}{message.detail&&<span>{message.detail}</span>}</div></div>}
     {loading&&<div className="card muted">Loading all-star game tracker…</div>}
 
