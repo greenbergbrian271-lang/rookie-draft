@@ -190,6 +190,7 @@ async function buildIndex(key: string): Promise<Index> {
   const waivers: Index["waivers"] = [];
   const draftByPick = new Map<string, DraftResult>();
   const draftedSeasons = new Set<number>();
+  let unmappedDrafts = 0;
   const firstSeason = Math.min(...seasonData.map((s) => s.season));
 
   for (const s of seasonData) {
@@ -201,7 +202,15 @@ async function buildIndex(key: string): Promise<Index> {
       const ts = num(draft.last_picked || draft.start_time || draft.created);
       const slotToRoster: Record<string, number> = {};
       for (const [slot, rid] of Object.entries(draft.slot_to_roster_id || {})) slotToRoster[slot] = num(rid);
+      // Many drafts have no slot_to_roster_id; draft_order (user -> slot) plus that season's rosters gives the original owner.
+      if (!Object.keys(slotToRoster).length && draft.draft_order) {
+        for (const [uid, slot] of Object.entries(draft.draft_order as Record<string, number>)) {
+          const r = s.rosters.find((x: Json) => String(x.owner_id) === uid || (x.co_owners || []).map(String).includes(uid));
+          if (r) slotToRoster[String(slot)] = num(r.roster_id);
+        }
+      }
       const teams = num(draft.settings?.teams) || Object.keys(slotToRoster).length || 10;
+      if (!startup && !Object.keys(slotToRoster).length) unmappedDrafts++;
       if (String(draft.status) === "complete" && !startup) draftedSeasons.add(num(draft.season || s.season));
       for (const p of picks) {
         const by = num(p.roster_id), round = num(p.round);
@@ -210,8 +219,8 @@ async function buildIndex(key: string): Promise<Index> {
         const pid = String(p.player_id || "");
         if (!pid) continue;
         pushMove(pid, { ts, season: s.season, type: "draft", to: by, from: null, label: startup ? `startup pick ${p.pick_no}` : `rookie pick ${label}` });
-        const orig = slotToRoster[String(p.draft_slot)] || by;
-        if (!startup) draftByPick.set(pickKey(num(draft.season || s.season), round, orig), { playerId: pid, by, label, ts, season: s.season, startup });
+        const orig = slotToRoster[String(p.draft_slot)];
+        if (!startup && orig) draftByPick.set(pickKey(num(draft.season || s.season), round, orig), { playerId: pid, by, label, ts, season: s.season, startup });
       }
     });
 
@@ -245,6 +254,7 @@ async function buildIndex(key: string): Promise<Index> {
       }
     }
   }
+  if (unmappedDrafts) warnings.push(`${unmappedDrafts} rookie draft${unmappedDrafts === 1 ? "" : "s"} had no draft order in Sleeper, so traded picks from ${unmappedDrafts === 1 ? "it" : "them"} can't be matched to the player drafted.`);
   for (const list of playerMoves.values()) list.sort((a, b) => a.ts - b.ts);
   for (const list of pickMoves.values()) list.sort((a, b) => a.ts - b.ts);
   trades.sort((a, b) => b.ts - a.ts);
