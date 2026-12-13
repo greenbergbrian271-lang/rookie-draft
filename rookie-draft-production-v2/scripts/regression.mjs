@@ -79,6 +79,10 @@ const checks=[
   ["app/api/auth/login/route.ts",/MAX_FAILS_PER_IP/,"Sign-in limits failed attempts"],
   ["proxy.ts",/previewPublicRead\(path\)/,"Preview reads are private unless allowlisted"],
   ["app/nav.tsx",/href===here/,"Desktop nav highlights only the most specific page"],
+  ["app/data-health/page.tsx",/DataSourcesPanel/,"Data Health shows the data sources panel"],
+  ["app/api/cron/critical-backup/route.ts",/withSourceRun\("backup"/,"Backup job records each run"],
+  ["app/api/cron/dynasty-market-daily/route.ts",/withSourceRun\("ktc"/,"KTC job records each run"],
+  ["app/api/cron/college-football-weekly/route.ts",/withSourceRun\("college-football"/,"College schedule job records each run"],
   ["app/api/nfl-players/route.ts",/loadPlayerDb/,"Player search covers every NFL player"],
   ["components/GlobalPlayerSearch.tsx",/nflKeys\.has/,"Player search shows NFL players once (NFL card has the college toggle)"],
   ["lib/nfl-headshots.ts",/headshots\/nfl\/players/,"NFL cards use the ESPN NFL headshot"]

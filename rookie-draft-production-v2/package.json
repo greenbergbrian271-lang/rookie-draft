@@ -8,20 +8,22 @@
     "typecheck": "tsc --noEmit",
     "test:regression": "node scripts/regression.mjs",
     "check": "npm run typecheck && npm run test:regression && npm run test:unit && npm run build",
-    "test:unit": "node --import ./scripts/register-ts.mjs scripts/in-season.test.mjs && node --import ./scripts/register-ts.mjs scripts/final-board.test.mjs"
+    "test:unit": "node --import ./scripts/register-ts.mjs scripts/in-season.test.mjs && node --import ./scripts/register-ts.mjs scripts/final-board.test.mjs",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@libsql/client": "^0.18.0",
     "@neondatabase/serverless": "^1.0.2",
+    "@upstash/blob": "^0.0.6",
+    "@upstash/redis": "^1.38.4",
+    "lucide-react": "^0.468.0",
     "next": "^16.0.0",
     "papaparse": "^5.5.3",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0",
-    "lucide-react": "^0.468.0",
-    "@libsql/client": "^0.18.0",
-    "@upstash/redis": "^1.38.4",
-    "@upstash/blob": "^0.0.6"
+    "react-dom": "^19.2.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@types/node": "^24.0.0",
     "@types/papaparse": "^5.3.16",
     "@types/react": "^19.0.0",

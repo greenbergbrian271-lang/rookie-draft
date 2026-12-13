@@ -1,3 +1,4 @@
+import {ADMIN_COOKIE,verifyAdminToken} from "@/lib/admin-auth";
 import {ensureTursoSchema,rows} from "@/lib/turso";
 import {findCollegeTeam,teamScheduleWithPlayerStats,resolvePlayerMedia} from "@/lib/college-team";
 import {draftAdjustedFinalGrade,preDraftGrade,workbookScoutingGrade} from "@/lib/scouting-formulas";
@@ -99,6 +100,12 @@ export async function GET(req:Request){
     const chunks:string[]=[],legacy=String(historical?snapshot?.commentary:g.values?.["__COMMENTARY__"]??"").trim();if(legacy)chunks.push("Legacy scouting commentary:\n"+legacy);for(const s of sessions){const raw=String(s.raw_notes||"").trim(),writeup=String(s.overall_writeup||"").trim();if(!raw&&!writeup)continue;const heading=[s.game_date,s.opponent?("vs "+s.opponent):""].filter(Boolean).join(" ")||"Scouting session";chunks.push(heading+":\n"+[raw,writeup&&writeup!==raw?writeup:""].filter(Boolean).join("\n"))}
     const notes=chunks.join("\n\n"),summary=await scoutingSummary(q,p,notes,readOnly,false,chunks.length),notesSummary=summary.text,gradeFactors=buildGradeFactors(p,es,sourceRows),scheduleSeason=Math.max(2000,Number(p.draft_class)-1),team=p.college?await findCollegeTeam(p.college).catch(()=>null):null,schedule=team?await teamScheduleWithPlayerStats(team.id,String(p.espn_athlete_id||""),String(p.position),scheduleSeason):[],player={...p,positionRank:rankMap[String(p.id)]||p.position},timeline=await buildTimeline(q,p,sessions,transferHistory,es);
     const [espnStatsData,espnBioData]=await Promise.all([espnStats(p.espn_athlete_id||""),espnBio(p.espn_athlete_id||"")]),espnData={stats:espnStatsData,bio:espnBioData};
+    // Preview deployments without the owner sign-in: leave scouting note text out of the card
+    const cookieToken=(req.headers.get("cookie")||"").split(/;\s*/).find(c=>c.startsWith(ADMIN_COOKIE+"="))?.slice(ADMIN_COOKIE.length+1);
+    if(process.env.VERCEL_ENV==="preview"&&!verifyAdminToken(cookieToken?decodeURIComponent(cookieToken):null)){
+      const hidden="Sign in to see scouting notes on preview links.";
+      return Response.json({player,grades:g,gradeFactors,evaluations:es,notesSummary:hidden,notesSummaryMeta:{...summary,text:hidden},timeline:timeline.map((t:any)=>t?.type==="GAME"?{...t,detail:""}:t),teamPlayers,schedule,scheduleSeason,teamLogo:team?.logo||"",transferHistory,historicalSnapshot:snapshot,stats:espnData.stats,bio:espnData.bio});
+    }
     return Response.json({player,grades:g,gradeFactors,evaluations:es,notesSummary,notesSummaryMeta:summary,timeline,teamPlayers,schedule,scheduleSeason,teamLogo:team?.logo||"",transferHistory,historicalSnapshot:snapshot,stats:espnData.stats,bio:espnData.bio});
   }catch(e:any){return Response.json({error:"Could not load player profile",detail:e?.message},{status:500})}
 }

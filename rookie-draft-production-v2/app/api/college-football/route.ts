@@ -1,3 +1,4 @@
+import {recordSourceRun} from "@/lib/source-runs";
 import {cacheGet} from "@/lib/cache";
 import {currentFootballWeek,syncRange,syncDates,saveRankings,ymd,diffEvents,diffRankings,pollLabel} from "@/lib/college-football-sync";
 
@@ -26,8 +27,10 @@ export async function GET(req:Request){
       if(!rankings.length)rankings=await saveRankings();
       if(fresh&&changes)changes.rankChanges=diffRankings(previousRankings,rankings);
     }
+    if(fresh&&!dateParam)await recordSourceRun("college-football",{ok:true,detail:`Manual refresh · ${(events||[]).length} games, ${(rankings||[]).length} ranked teams`});
     return Response.json({source:dateParam?"historical-ESPN":fresh?"live-ESPN":"cached-ESPN",fresh,start,end,events:events||[],rankings:rankings||[],poll:pollLabel(rankings),changes,refreshedAt:new Date().toISOString(),rosterByTeam:{}});
   }catch(e:any){
+    if(new URL(req.url).searchParams.get("fresh")==="1")await recordSourceRun("college-football",{ok:false,error:e?.message});
     return Response.json({error:"Could not load college football schedule",detail:e?.message},{status:502});
   }
 }

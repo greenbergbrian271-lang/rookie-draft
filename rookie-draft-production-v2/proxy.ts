@@ -8,7 +8,7 @@ function sameOrigin(req:NextRequest){const origin=req.headers.get("origin");if(!
 // management, cron, migrations and rebuilds.
 const PREVIEW_PUBLIC_READ=[
   "all-star-games","architecture","beast-match","college-football","college-logos","college-stats","combine-status",
-  "compare-summary","comps-database","data-health","draft-class","draft-day","draft-declarations","dynasty-intelligence",
+  "compare-summary","comps-database","data-health","data-sources","draft-class","draft-day","draft-declarations","dynasty-intelligence",
   "dynasty-rosters","evaluations","final-board","format-audit","grades","historical","historical-colleges","historical-scouting",
   "in-season","mock-draft","nfl-card","nfl-draft","nfl-draft-results","nfl-fantasy-points","nfl-football","nfl-player-grades",
   "nfl-players","platform-status","player-comps","player-data","player-headshot","player-media","player-profile","player-x-search",

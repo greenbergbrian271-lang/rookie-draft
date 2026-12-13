@@ -2,6 +2,7 @@
 import {useEffect,useState} from "react";
 import Link from "next/link";
 import {useDraftClass} from "@/lib/use-draft-class";
+import DataSourcesPanel from "@/components/DataSourcesPanel";
 
 const tone=(s:string)=>s==="error"?"#ff8291":s==="warning"?"#ffd166":"#70dfc9";
 const fmt=(v:any)=>v==null?"—":String(v);
@@ -54,6 +55,8 @@ export default function Page(){
       {sweep&&<div className="notice" style={{marginTop:12}}><b>{sweep.running?"Backfilling photos…":"Photo backfill complete"}</b> · {sweep.checked} players without a photo checked · {sweep.filled} filled from ESPN · {sweep.unresolved.length} not found
         {!sweep.running&&sweep.unresolved.length>0&&<details style={{marginTop:6}}><summary>Players ESPN couldn't match ({sweep.unresolved.length}) — add a photo manually from their card</summary><div className="muted" style={{fontSize:11,marginTop:6,lineHeight:1.6}}>{sweep.unresolved.map((u:any)=>`${u.name} (${u.college||"?"}, ${u.draftClass})`).join(" · ")}</div></details>}</div>}
     </div>
+
+    <DataSourcesPanel draftClass={draftClass}/>
 
     <div className="grid" style={{gridTemplateColumns:"minmax(0,1.15fr) minmax(300px,.85fr)"}}>
       <div className="card"><div className="page-head"><div><h2>Issues</h2><p className="muted">{issues.length?issues.length+" item"+(issues.length===1?"":"s")+" need attention":"No integrity issues found."}</p></div></div>

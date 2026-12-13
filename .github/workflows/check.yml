@@ -18,6 +18,33 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      # No lockfile is committed, so install from package.json
-      - run: npm install --no-audit --no-fund
+          cache: npm
+          cache-dependency-path: rookie-draft-production-v2/package-lock.json
+      - run: npm ci --no-audit --no-fund
       - run: npm run check
+
+  browser-tests:
+    # Clicks through the real site in a browser with made-up data (never the real database).
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rookie-draft-production-v2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: rookie-draft-production-v2/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            rookie-draft-production-v2/playwright-report
+            rookie-draft-production-v2/test-results
+          retention-days: 14
