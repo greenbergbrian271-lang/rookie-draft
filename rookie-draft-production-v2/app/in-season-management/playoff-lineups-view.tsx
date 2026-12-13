@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CalendarClock, RefreshCw, Trophy } from "lucide-react";
 import NflPlayerName from "@/components/NflPlayerName";
 import { findMine, isGuillotine, sortLeagues, teamLabel, type LeagueData } from "@/lib/in-season";
+import { formatOdds } from "@/lib/season-sim";
+import type { SeasonOdds } from "@/lib/season-odds";
 import { buildPlayoffPlan, playoffWeeks, qualification, type GroupGap, type PlayoffProjectionPayload, type PlayoffTeamPlan, type PlayoffWeekPlan, type ValueBasis } from "@/lib/in-season-playoffs";
 import css from "./playoff-lineups.module.css";
 
@@ -79,7 +81,15 @@ function GroupDetail({ group }: { group: GroupGap }) {
   );
 }
 
-function TeamPanel({ league, plan }: { league: LeagueData; plan: PlayoffTeamPlan }) {
+/** My team's odds in a league, when the season simulation has them. */
+function myOdds(odds: SeasonOdds | undefined, league: LeagueData) {
+  if (!odds || odds.state !== "live") return null;
+  const mine = findMine(league);
+  return odds.teams.find((t) => t.isMine) || odds.teams.find((t) => t.rosterId === mine?.rosterId) || null;
+}
+
+function TeamPanel({ league, plan, odds }: { league: LeagueData; plan: PlayoffTeamPlan; odds?: SeasonOdds }) {
+  const mo = myOdds(odds, league);
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const q = plan.qualification;
   const mine = findMine(league);
@@ -90,6 +100,7 @@ function TeamPanel({ league, plan }: { league: LeagueData; plan: PlayoffTeamPlan
         <span className={`${css.pill} ${css[`status_${q.status}`]}`}>{STATUS_TEXT[q.status]} · seed {q.seed} of {q.cutoff}</span>
         <span className={css.pill}>{record} · {q.row.pf.toFixed(1)} PF</span>
         {q.hasBye && <span className={css.pill}>First-round bye seed</span>}
+        {mo && <span className={css.pill}>Playoffs {formatOdds(mo.playoffs)} · {odds!.byeLabel} {formatOdds(mo.bye)} · Title {formatOdds(mo.title)}</span>}
         {plan.tradeDeadlineWeek && <span className={`${css.pill} ${css.deadline}`}>Trade deadline: Week {plan.tradeDeadlineWeek}</span>}
         {mine && <span className={css.pill}>{teamLabel(mine)}</span>}
       </div>
@@ -139,14 +150,22 @@ function TeamPanel({ league, plan }: { league: LeagueData; plan: PlayoffTeamPlan
   );
 }
 
-export default function PlayoffLineupsView({ leagues }: { leagues: LeagueData[] }) {
+/** A team shows here when the simulation gives it at least this playoff chance (or, without odds, when it is in or near the field). */
+const MIN_PLAYOFF_ODDS = 0.05;
+
+export default function PlayoffLineupsView({ leagues, odds = {} }: { leagues: LeagueData[]; odds?: Record<string, SeasonOdds> }) {
   const [payload, setPayload] = useState<(PlayoffProjectionPayload & { missingWeeks?: number[] }) | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<string>("");
 
   const eligibleLeagues = useMemo(() => sortLeagues(leagues).filter((l) => l.ok && !l.eliminated && !isGuillotine(l)), [leagues]);
-  const projected = useMemo(() => eligibleLeagues.filter((l) => { const q = qualification(l); return q && q.status !== "out" && playoffWeeks(l); }), [eligibleLeagues]);
+  const projected = useMemo(() => eligibleLeagues.filter((l) => {
+    const q = qualification(l);
+    if (!q || !playoffWeeks(l)) return false;
+    const mo = myOdds(odds[l.id], l);
+    return mo ? mo.playoffs >= MIN_PLAYOFF_ODDS : q.status !== "out";
+  }), [eligibleLeagues, odds]);
   const notShown = useMemo(() => eligibleLeagues.filter((l) => !projected.includes(l)), [eligibleLeagues, projected]);
   const weeksKey = useMemo(() => [...new Set(projected.flatMap((l) => playoffWeeks(l) || []))].sort((a, b) => a - b).join(","), [projected]);
 
@@ -178,7 +197,7 @@ export default function PlayoffLineupsView({ leagues }: { leagues: LeagueData[] 
       </div>
 
       {leagues.length === 0 && <div className={css.empty}><RefreshCw size={18} /><strong>Loading Sleeper league data</strong></div>}
-      {leagues.length > 0 && projected.length === 0 && <div className={css.empty}><strong>No team is projected to make a playoff field right now.</strong><span>Teams appear here when they are inside the cutoff or within a win of it.</span></div>}
+      {leagues.length > 0 && projected.length === 0 && <div className={css.empty}><strong>No team is projected to make a playoff field right now.</strong><span>Teams appear here when the season simulation gives them at least a {formatOdds(MIN_PLAYOFF_ODDS)} playoff chance (or, before odds load, when they are inside the cutoff or within a win of it).</span></div>}
 
       {projected.length > 0 && (
         <>
@@ -189,7 +208,7 @@ export default function PlayoffLineupsView({ leagues }: { leagues: LeagueData[] 
                 <button key={league.id} type="button" role="tab" aria-selected={active?.id === league.id} className={`${css.tab} ${active?.id === league.id ? css.tabOn : ""}`} onClick={() => setSelected(league.id)}>
                   <span>{league.type}</span>
                   <strong>{league.name}</strong>
-                  <small>{STATUS_TEXT[q.status]} · seed {q.seed}</small>
+                  <small>{(() => { const mo = myOdds(odds[league.id], league); return mo ? `Playoffs ${formatOdds(mo.playoffs)} · seed ${q.seed}` : `${STATUS_TEXT[q.status]} · seed ${q.seed}`; })()}</small>
                 </button>
               );
             })}
@@ -198,14 +217,14 @@ export default function PlayoffLineupsView({ leagues }: { leagues: LeagueData[] 
           {loading && !payload && <div className={css.empty}><RefreshCw size={18} className={css.spin} /><strong>Loading playoff-week projections…</strong></div>}
           {error && <div className={css.errorBanner} role="alert"><AlertTriangle size={16} /> {error}. No lineup numbers are shown without projections.</div>}
           {payload?.missingWeeks?.length ? <p className={css.note}><AlertTriangle size={13} /> Sleeper has no projections yet for week{payload.missingWeeks.length === 1 ? "" : "s"} {payload.missingWeeks.join(", ")}.</p> : null}
-          {active && activePlan && (payload || !loading) && <TeamPanel key={active.id} league={active} plan={activePlan} />}
+          {active && activePlan && (payload || !loading) && <TeamPanel key={active.id} league={active} plan={activePlan} odds={odds[active.id]} />}
         </>
       )}
 
       {notShown.length > 0 && (
         <p className={css.footnote}>Not shown (outside the playoff picture or no playoff weeks defined): {notShown.map((l) => l.name).join(", ")}. Guillotine leagues have no playoffs.</p>
       )}
-      <p className={css.footnote}>Seeds use today&rsquo;s standings, not a rest-of-season simulation. Advice only. Lineups are set in Sleeper.</p>
+      <p className={css.footnote}>Seeds use today&rsquo;s standings. Playoff, bye and title odds come from simulating the rest of the season 100,000 times; teams under {formatOdds(MIN_PLAYOFF_ODDS)} are left out. Advice only. Lineups are set in Sleeper.</p>
     </section>
   );
 }

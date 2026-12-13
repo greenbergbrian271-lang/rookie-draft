@@ -2,6 +2,7 @@ import {ensureTursoSchema,rows} from "@/lib/turso";
 import {historicalLeagueDraft,historicalLeagueDrafts} from "@/lib/historical-draft-day";
 import {getNflDraftPicks,normalizeDraftName} from "@/lib/nfl-draft-results";
 import {getIntegrations} from "@/lib/integrations";
+import {loadSeasonOdds} from "@/lib/season-odds";
 
 const LEAGUE_VIEWS=[
   {slug:"one-league",boardKey:"one-league",name:"One League to Rule them All",fallbackRounds:5,fallbackTeams:10,superflex:true},
@@ -181,7 +182,26 @@ async function leaguePicks(l:any){
         via:owner!==original?(people.byRoster[original]||`Roster ${original}`):null,
         record:o?`${o.wins}-${o.losses}${o.ties?"-"+o.ties:""}`:null};
     });
-    projection={season:nextSeason,basis:"Reverse regular-season standings (win %, then points for), with traded "+nextSeason+" picks applied",picks:pSlots};
+    // Slot odds from the season simulation (same reverse-standings rule). Optional: the projection still works without them.
+    let oddsTable:any[]|null=null,oddsNote="";
+    try{
+      const odds=await loadSeasonOdds(String(l.leagueId),{entry:{id:l.leagueId,teamIdentity:l.teamIdentity,type:"Dynasty",name:l.name}});
+      if(odds.state==="live"&&odds.teams.some(t=>t.draftSlotDist)){
+        const distOf=new Map(odds.teams.map(t=>[Number(t.rosterId),t.draftSlotDist||[]]));
+        const label=(round:number,s:number)=>{const within=String(draft.type||"").toLowerCase()==="snake"&&round%2===0?nTeams-s+1:s;return round+"."+String(within).padStart(2,"0")};
+        for(const p of pSlots as any[]){
+          const original=standing[p.slot-1]?.rosterId||p.slot,dist=distOf.get(original)||[];
+          p.slotOdds=dist.map((pr:number,i:number)=>({label:label(p.round,i+1),p:pr})).filter((x:any)=>x.p>0).sort((a:any,b:any)=>b.p-a.p).slice(0,3);
+        }
+        oddsTable=standing.map((x:any)=>{
+          const firstOwner=currentOwner(x.rosterId,1,traded,nextSeason);
+          return{rosterId:x.rosterId,team:people.byRoster[x.rosterId]||`Roster ${x.rosterId}`,record:`${x.wins}-${x.losses}${x.ties?"-"+x.ties:""}`,
+            firstOwner:firstOwner!==x.rosterId?(people.byRoster[firstOwner]||`Roster ${firstOwner}`):null,isMine:people.mine.has(x.rosterId),firstIsMine:people.mine.has(firstOwner),dist:distOf.get(x.rosterId)||[]};
+        });
+        oddsNote=odds.regularSeasonOver?" Regular season is final, so the order is locked.":` Slot odds come from ${odds.runs.toLocaleString("en-US")} simulations of the rest of the regular season.`;
+      }
+    }catch{}
+    projection={season:nextSeason,basis:"Reverse regular-season standings (win %, then points for), with traded "+nextSeason+" picks applied."+oddsNote,picks:pSlots,oddsTable};
   }
   return{league:l.name,slug:l.slug,boardKey:l.boardKey,draftId:draft.draft_id,total,status:draft.status,teams,rounds,picks,slots,projection};
 }

@@ -1,4 +1,5 @@
 "use client";
+import {formatOdds} from "@/lib/season-sim";
 import PlayerImage from "@/components/PlayerImage";
 
 import {useEffect,useMemo,useState} from "react";
@@ -22,9 +23,11 @@ type Pick={
   projected?:boolean;
   via?:string|null;
   record?:string|null;
+  slotOdds?:{label:string;p:number}[];
 };
+type OddsRow={rosterId:number;team:string;record:string;firstOwner:string|null;isMine:boolean;firstIsMine:boolean;dist:number[]};
 type LeagueResult={
-  projection?:{season:number;basis:string;picks:Pick[]}|null;
+  projection?:{season:number;basis:string;picks:Pick[];oddsTable?:OddsRow[]|null}|null;
   league:string;
   slug:string;
   boardKey?:string;
@@ -393,6 +396,7 @@ export default function DraftDayPage(){
               <div className="dd-feed-player">
                 <strong>{p.player||(p.projected?p.team:"Open pick")}</strong>
                 <span>{p.projected?(p.via?"via "+p.via+" · ":"")+(p.record?"Proj. "+p.record:"Projected"):p.team+(boardPlayer?" · Board #"+boardPlayer.overallRank:"")}</span>
+                {p.projected&&p.slotOdds&&p.slotOdds.length>0&&<em className="dd-slot-odds" title="Chance this pick lands in each slot">{p.slotOdds.map(o=>o.label+" "+formatOdds(o.p)).join(" · ")}</em>}
               </div>
               <div className={"dd-pos-pill "+posTone(p.position)}>{p.position||"—"}</div>
               <div className="dd-feed-logo">{logo?<Image src={logo} alt={p.proTeam+" logo"} width={28} height={28}/>:<span>—</span>}</div>
@@ -402,6 +406,17 @@ export default function DraftDayPage(){
             </div>;
           }):<div className="dd-empty">{active?.picks?.length?"No picks match this search.":historical?(active?.status||"No archived draft results are available for this league."):"No Sleeper draft slots are available yet."}</div>}
         </div>
+        {showProjection&&active!.projection!.oddsTable&&active!.projection!.oddsTable.length>0&&<details className="dd-odds">
+          <summary>Round 1 slot odds by team</summary>
+          <div className="dd-odds-wrap"><table>
+            <thead><tr><th>Team</th>{active!.projection!.oddsTable[0].dist.map((_,i)=><th key={i}>1.{String(i+1).padStart(2,"0")}</th>)}</tr></thead>
+            <tbody>{active!.projection!.oddsTable.map(r=><tr key={r.rosterId} className={r.firstIsMine?"mine":""}>
+              <td><b>{r.team}</b><small>{r.record}{r.firstOwner?" · 1st owned by "+r.firstOwner:""}</small></td>
+              {r.dist.map((p,i)=><td key={i} style={{background:p>0?`rgba(32,226,221,${Math.min(.55,.08+p*.6)})`:undefined}}>{p>0?formatOdds(p):"—"}</td>)}
+            </tr>)}</tbody>
+          </table></div>
+          <small>Each row is a team's own first-round pick; the highlighted row is a pick you own.</small>
+        </details>}
       </article>
 
       <article className="dd-panel dd-intel-panel">
@@ -522,7 +537,7 @@ export default function DraftDayPage(){
       @media(max-width:500px){.dd-best-grid{grid-template-columns:1fr}.dd-controls{grid-template-columns:1fr}.dd-controls button{width:100%}.dd-board-head span:nth-child(5),.dd-board-row>div:nth-child(5){display:none}.dd-board-grid{grid-template-columns:24px 34px minmax(0,1fr) 42px 30px 34px;gap:6px;padding-left:7px;padding-right:7px}.dd-adp-grid{grid-template-columns:24px 34px minmax(0,1fr) 42px 38px;gap:6px;padding-left:7px;padding-right:7px}.dd-command-grid{grid-template-columns:minmax(0,1fr)}.dd-intel-actions{flex-wrap:wrap}.dd-intel-head{padding:10px!important}}
       .dd-board-head>span,.dd-adp-head>span{text-align:center}.dd-board-head>span:nth-child(3),.dd-adp-head>span:nth-child(3){text-align:left}.dd-board-row>div:nth-child(n+4),.dd-adp-row>div:nth-child(n+4){text-align:center;justify-self:center}.dd-board-row>.dd-player,.dd-adp-row>.dd-player{text-align:left}
       .dd-best-id{display:flex;align-items:center;gap:10px;margin-top:8px}.dd-best-text{min-width:0;flex:1}.dd-best-text .dd-best-rank{margin-top:0}.dd-best-photo{flex:0 0 46px;width:46px;height:46px}
-      .dd-feed-toggle{display:flex;gap:6px;margin-top:8px}.dd-feed-toggle button{border:1px solid #1f3b60;background:#0d2038;color:#9fb6d3;border-radius:999px;padding:5px 10px;font-size:12px;font-weight:700;cursor:pointer}.dd-feed-toggle button.active{background:#16406b;color:#fff;border-color:#2f6db5}.dd-proj-note{display:block;margin-top:6px;color:#7f97b6;font-size:11px;line-height:1.35}
+      .dd-feed-toggle{display:flex;gap:6px;margin-top:8px}.dd-feed-toggle button{border:1px solid #1f3b60;background:#0d2038;color:#9fb6d3;border-radius:999px;padding:5px 10px;font-size:12px;font-weight:700;cursor:pointer}.dd-feed-toggle button.active{background:#16406b;color:#fff;border-color:#2f6db5}.dd-proj-note{display:block;margin-top:6px;color:#7f97b6;font-size:11px;line-height:1.35}.dd-slot-odds{display:block;margin-top:2px;font-style:normal;color:#75ebe7;font-size:9px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dd-odds{border-top:1px solid var(--line);padding:8px 10px}.dd-odds summary{cursor:pointer;font-size:12px;font-weight:800;color:#cfe0f5}.dd-odds-wrap{overflow-x:auto;margin-top:8px}.dd-odds table{border-collapse:collapse;font-size:10px;font-variant-numeric:tabular-nums;min-width:100%}.dd-odds th,.dd-odds td{padding:4px 5px;border-bottom:1px solid #1a3353;text-align:center;white-space:nowrap}.dd-odds th:first-child,.dd-odds td:first-child{text-align:left;position:sticky;left:0;background:var(--panel)}.dd-odds td:first-child small{display:block;color:#7f97b6;font-size:9px}.dd-odds tr.mine td:first-child{box-shadow:inset 3px 0 0 var(--green)}.dd-odds>small{display:block;margin-top:6px;color:#7f97b6;font-size:10px}
       .dd-photo{width:100%;aspect-ratio:1;border-radius:50%;overflow:hidden;background:#132a49;display:grid;place-items:center}.dd-photo-img{width:100%;height:100%;object-fit:cover;object-position:top center;display:block}.dd-photo-fallback{display:grid;place-items:center;width:100%;height:100%;font-size:11px;font-weight:950;color:#9fb5d3}
       @media(max-width:500px){.dd-hero h1{font-size:25px;line-height:1.1;overflow-wrap:anywhere}.dd-hero p{font-size:13px}.dd-team-grid>details,.dd-team-grid summary{min-width:0}.dd-team-grid summary span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dd-feed-row{grid-template-columns:40px 34px minmax(0,1fr) 40px 28px auto;gap:6px;padding:5px 6px}.dd-feed-player{min-width:0}.dd-feed-player *{overflow-wrap:anywhere}.dd-leagues{width:100%}}
     `}</style>

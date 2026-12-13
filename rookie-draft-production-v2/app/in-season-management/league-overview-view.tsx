@@ -19,6 +19,8 @@ import {
   type LeagueData,
   type StandingRow,
 } from "@/lib/in-season";
+import { formatOdds, mostLikely } from "@/lib/season-sim";
+import type { SeasonOdds } from "@/lib/season-odds";
 import { LeagueHeader, LeagueNav, ManagerLink } from "./league-nav";
 import { useCollapsible } from "./use-collapsible";
 import PlayoffPicture from "./playoff-picture";
@@ -33,13 +35,17 @@ function WindowTag({ value }: { value?: string }) {
   return <span className={`${styles.windowTag} ${key}`}>{value === "Stuck in the Middle" ? "Middle" : value}</span>;
 }
 
-function StandingsTable({ league, rows, weekRank, onOpenManager }: { league: LeagueData; rows: StandingRow[]; weekRank: Map<string, number>; onOpenManager?: (id: string) => void }) {
+function StandingsTable({ league, rows, weekRank, onOpenManager, odds }: { league: LeagueData; rows: StandingRow[]; weekRank: Map<string, number>; onOpenManager?: (id: string) => void; odds?: SeasonOdds }) {
   const guillotine = isGuillotine(league);
   const dynasty = isDynasty(league);
   const format = playoffFormat(league);
   const custom = format.custom;
   const showPa = rows.some((row) => row.pa > 0);
   const showMax = rows.some((row) => row.max > 0);
+  const live = !guillotine && odds?.state === "live" ? odds : undefined;
+  const oddsOf = new Map((live?.teams || []).map((t) => [t.rosterId, t]));
+  const showDraft = Boolean(live && dynasty && live.teams.some((t) => t.draftSlotDist));
+  const mineOdds = live?.teams.find((t) => t.isMine) || (live ? oddsOf.get(rows.find((r) => r.isMine)?.team.rosterId || "") : undefined);
   return (
     <section className={styles.lineupPanel}>
       <div className={styles.lineupPanelTitle}>
@@ -60,6 +66,10 @@ function StandingsTable({ league, rows, weekRank, onOpenManager }: { league: Lea
               {showPa && <th className={styles.num}>PA</th>}
               {showMax && <th className={styles.num}>Max PF</th>}
               {showMax && <th className={styles.num}>Eff.</th>}
+              {live && <th className={styles.num}>Playoffs</th>}
+              {live && <th className={styles.num}>{live.byeLabel}</th>}
+              {live && <th className={styles.num}>Title</th>}
+              {showDraft && <th className={styles.num}>Likely pick</th>}
             </tr>
           </thead>
           <tbody>
@@ -76,17 +86,24 @@ function StandingsTable({ league, rows, weekRank, onOpenManager }: { league: Lea
                 {showPa && <td className={styles.num}>{pts(row.pa)}</td>}
                 {showMax && <td className={styles.num}>{row.max ? pts(row.max) : "—"}</td>}
                 {showMax && <td className={styles.num}>{row.efficiency != null ? `${(row.efficiency * 100).toFixed(1)}%` : "—"}</td>}
+                {live && <td className={styles.num}>{formatOdds(oddsOf.get(row.team.rosterId)?.playoffs)}</td>}
+                {live && <td className={styles.num}>{formatOdds(oddsOf.get(row.team.rosterId)?.bye)}</td>}
+                {live && <td className={styles.num}>{formatOdds(oddsOf.get(row.team.rosterId)?.title)}</td>}
+                {showDraft && <td className={styles.num}>{(() => { const m = mostLikely(oddsOf.get(row.team.rosterId)?.draftSlotDist); return m ? `#${m.n} · ${formatOdds(m.p)}` : "—"; })()}</td>}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      {live && mineOdds?.ifWin && mineOdds.ifLose && <p className={pcss.legend}><b>Your next game:</b> win and your playoff odds are {formatOdds(mineOdds.ifWin.playoffs)} ({live.byeLabel.toLowerCase()} {formatOdds(mineOdds.ifWin.bye)}); lose and they are {formatOdds(mineOdds.ifLose.playoffs)} ({live.byeLabel.toLowerCase()} {formatOdds(mineOdds.ifLose.bye)}).</p>}
+      {live && <p className={pcss.legend}>Odds: {live.basis}{showDraft ? " Likely pick = your own pick's most likely slot next year." : ""}{live.warnings.length ? " " + live.warnings.join(" ") : ""}</p>}
+      {!guillotine && odds && odds.state === "error" && <p className={pcss.legend}>Odds unavailable: {odds.message}</p>}
       {custom && <p className={pcss.legend}>Green line: the top {format.topTier} seeds get the double-elimination bracket. Red dashed line: the playoff cut at {format.teams}.</p>}
     </section>
   );
 }
 
-function LeagueBlock({ league, intents, onIntent, onOpenManager, folded, onToggle }: { league: LeagueData; intents: Intents; onIntent: (leagueId: string, intent: Intent | null) => void; onOpenManager?: (id: string) => void; folded: boolean; onToggle: () => void }) {
+function LeagueBlock({ league, odds, intents, onIntent, onOpenManager, folded, onToggle }: { league: LeagueData; odds?: SeasonOdds; intents: Intents; onIntent: (leagueId: string, intent: Intent | null) => void; onOpenManager?: (id: string) => void; folded: boolean; onToggle: () => void }) {
   const guillotine = isGuillotine(league);
   const mine = findMine(league);
   const standings = buildStandings(league, mine?.rosterId, intents);
@@ -144,7 +161,7 @@ function LeagueBlock({ league, intents, onIntent, onOpenManager, folded, onToggl
 
       {picture && <PlayoffPicture picture={picture} week={league.week} onOpenManager={onOpenManager} />}
 
-      <StandingsTable league={league} rows={standings} weekRank={weekRank} onOpenManager={onOpenManager} />
+      <StandingsTable league={league} rows={standings} weekRank={weekRank} onOpenManager={onOpenManager} odds={odds} />
 
       <h4 className={styles.subsectionTitle}>This week&rsquo;s {guillotine ? "projections" : "matchups"}</h4>
       {guillotine ? (
@@ -186,7 +203,7 @@ function LeagueBlock({ league, intents, onIntent, onOpenManager, folded, onToggl
   );
 }
 
-export default function LeagueOverviewView({ leagues, intents, onIntent, saveError, onOpenManager }: { leagues: LeagueData[]; intents: Intents; onIntent: (leagueId: string, intent: Intent | null) => void; saveError?: string; onOpenManager?: (id: string) => void }) {
+export default function LeagueOverviewView({ leagues, odds = {}, intents, onIntent, saveError, onOpenManager }: { leagues: LeagueData[]; odds?: Record<string, SeasonOdds>; intents: Intents; onIntent: (leagueId: string, intent: Intent | null) => void; saveError?: string; onOpenManager?: (id: string) => void }) {
   const ordered = sortLeagues(leagues).filter((league) => league.ok && !league.eliminated);
   const { collapsed, toggle, jump, collapseAll, expandAll } = useCollapsible(ordered.map((league) => league.id), "ism-league-overview-collapsed");
   return (
@@ -195,14 +212,14 @@ export default function LeagueOverviewView({ leagues, intents, onIntent, saveErr
         <div>
           <div className={styles.sectionKicker}>League-wide</div>
           <h2>League Overview &amp; Rooting Guide</h2>
-          <p>Standings with points for, points against and max points, plus who to root for this week. Dynasty guides follow your team window from League Intelligence. Guidance reflects current records, not a clinch guarantee.</p>
+          <p>Standings with points for, points against and max points, plus who to root for this week. Dynasty guides follow your team window from League Intelligence. Playoff, bye and title odds come from simulating the rest of the season 100,000 times.</p>
         </div>
       </div>
       {saveError && <p className={styles.leagueWarning}>{saveError}</p>}
       <LeagueNav leagues={ordered} onJump={jump} onCollapseAll={collapseAll} onExpandAll={expandAll} />
       {leagues.length === 0 ? (
         <div className={styles.emptyState}><RefreshCw size={20} className={styles.spinning} /><strong>Loading league standings…</strong><span>Fetching standings from Sleeper.</span></div>
-      ) : ordered.map((league) => <LeagueBlock key={league.id} league={league} intents={intents} onIntent={onIntent} onOpenManager={onOpenManager} folded={Boolean(collapsed[league.id])} onToggle={() => toggle(league.id)} />)}
+      ) : ordered.map((league) => <LeagueBlock key={league.id} league={league} odds={odds[league.id]} intents={intents} onIntent={onIntent} onOpenManager={onOpenManager} folded={Boolean(collapsed[league.id])} onToggle={() => toggle(league.id)} />)}
     </section>
   );
 }
