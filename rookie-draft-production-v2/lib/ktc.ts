@@ -109,6 +109,9 @@ async function writeCache(dataset:KtcDataset){
   });
 }
 
+/** Why the most recent live KTC fetch failed (null after a success). The loader falls back to saved values on failure. */
+export let lastKtcFetchError:string|null=null;
+
 export async function loadKtcDataset(force=false):Promise<KtcDataset>{
   const cached=await readCache();
   if(!force&&cached&&Date.now()-Date.parse(cached.fetchedAt)<SIX_HOURS){
@@ -129,8 +132,10 @@ export async function loadKtcDataset(force=false):Promise<KtcDataset>{
     const dataset:KtcDataset={players,fetchedAt:new Date().toISOString(),source:"KeepTradeCut"};
     await writeCache(dataset);
     await recordKtcSnapshot(dataset.players).catch(()=>{});
+    lastKtcFetchError=null;
     return dataset;
   }catch(e){
+    lastKtcFetchError=e instanceof Error?e.message:String(e);
     if(cached)return cached;
     throw e;
   }
