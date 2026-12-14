@@ -12,11 +12,12 @@ const ix={key:"k",leagueId:"L",name:"League",seasons:[2024,2025],trades,tradeByI
     ["P1",[{ts:100,season:2024,type:"trade",to:1,from:2,tradeId:"A"},{ts:300,season:2024,type:"trade",to:3,from:1,tradeId:"B"}]],
     ["P3",[{ts:300,season:2024,type:"trade",to:1,from:3,tradeId:"B"}]],
     ["R1",[{ts:500,season:2025,type:"draft",to:1,from:null,label:"rookie pick 1.04"},{ts:700,season:2025,type:"free_agent",to:null,from:1}]],
+    ["P4",[{ts:900,season:2025,type:"waiver",to:1,from:null,bid:5}]],
     ["P2",[{ts:100,season:2024,type:"trade",to:2,from:1,tradeId:"A"}]],
   ]),
   pickMoves:new Map([["2025:1:2",[{ts:100,tradeId:"A",from:2,to:1}]]]),
   draftByPick:new Map([["2025:1:2",{playerId:"R1",by:1,label:"1.04",ts:500,season:2025,startup:false}]]),
-  draftedSeasons:new Set([2025]),currentRoster:new Map([[1,new Set(["P3"])],[2,new Set()],[3,new Set(["P1"])]]),
+  draftedSeasons:new Set([2025]),currentRoster:new Map([[1,new Set(["P0","P4","P3"])],[2,new Set()],[3,new Set(["P1"])]]),
   nameAt:new Map([[2024,new Map([[1,"Old1"],[2,"Two"],[3,"Three"]])],[2025,new Map([[1,"New1"],[2,"Two"],[3,"Three"]])]]),
   currentName:new Map([[1,"New1"],[2,"Two"],[3,"Three"]]),mine:new Set([1]),
   players:{P1:{full_name:"Player One",position:"WR"},P2:{full_name:"Player Two",position:"RB"},P3:{full_name:"Player Three",position:"QB"},R1:{full_name:"Rookie One",position:"TE"}},
@@ -32,5 +33,6 @@ assert.equal(sum.trades[0].id,"B");assert.equal(sum.trades[1].sides[0].name,"Old
 assert.equal(sum.picks[0].result.player,"Rookie One");assert.equal(sum.picks[0].result.now,"gone");
 const m1=sum.managers.find(m=>m.rosterId===1);
 assert.deepEqual(m1.eras,[{name:"Old1",from:2024,to:2024},{name:"New1",from:2025,to:2025}]);
+assert.deepEqual(m1.roster.map(p=>p.name),["Player Three","Player P4","Player P0"]); // arrival order, unknown last
 assert.equal(m1.trades,2);assert.equal(m1.origins.traded,1);assert.equal(m1.faabSpent,40);assert.equal(m1.futurePicks[0].via,"Two");
 console.log("league-history tests passed");

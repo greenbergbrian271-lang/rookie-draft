@@ -1,6 +1,7 @@
 "use client";
 
-import { RefreshCw } from "lucide-react";
+import { useState } from "react";
+import { ArrowDown, ArrowUp, RefreshCw } from "lucide-react";
 import {
   buildRootingGuide,
   buildStandings,
@@ -35,6 +36,24 @@ function WindowTag({ value }: { value?: string }) {
   return <span className={`${styles.windowTag} ${key}`}>{value === "Stuck in the Middle" ? "Middle" : value}</span>;
 }
 
+type SortKey = "rank" | "team" | "wkrank" | "tier" | "window" | "record" | "status" | "pf" | "avg" | "pa" | "max" | "eff" | "playoffs" | "bye" | "title" | "pick";
+type Sort = { key: SortKey; dir: "asc" | "desc" };
+/** Direction a column sorts in on its first click: best-first for stats and odds, A–Z / 1–N for names and ranks. */
+const FIRST_DIR: Record<SortKey, "asc" | "desc"> = { rank: "asc", team: "asc", wkrank: "asc", tier: "asc", window: "asc", record: "desc", status: "asc", pf: "desc", avg: "desc", pa: "desc", max: "desc", eff: "desc", playoffs: "desc", bye: "desc", title: "desc", pick: "asc" };
+const WINDOW_ORDER: Record<string, number> = { Contender: 0, "Stuck in the Middle": 1, Middle: 1, Rebuilder: 2 };
+
+function SortHeader({ label, k, sort, onSort, className }: { label: string; k: SortKey; sort: Sort; onSort: (k: SortKey) => void; className?: string }) {
+  const active = sort.key === k;
+  return (
+    <th className={className} aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
+      <button type="button" className={`${styles.sortBtn} ${active ? styles.sortActive : ""}`} onClick={() => onSort(k)} title={`Sort by ${label}`}>
+        {label}
+        {active ? (sort.dir === "asc" ? <ArrowUp size={10} aria-hidden /> : <ArrowDown size={10} aria-hidden />) : <span className={styles.sortSpacer} aria-hidden />}
+      </button>
+    </th>
+  );
+}
+
 function StandingsTable({ league, rows, weekRank, onOpenManager, odds }: { league: LeagueData; rows: StandingRow[]; weekRank: Map<string, number>; onOpenManager?: (id: string) => void; odds?: SeasonOdds }) {
   const guillotine = isGuillotine(league);
   const dynasty = isDynasty(league);
@@ -46,35 +65,70 @@ function StandingsTable({ league, rows, weekRank, onOpenManager, odds }: { leagu
   const oddsOf = new Map((live?.teams || []).map((t) => [t.rosterId, t]));
   const showDraft = Boolean(live && dynasty && live.teams.some((t) => t.draftSlotDist));
   const mineOdds = live?.teams.find((t) => t.isMine) || (live ? oddsOf.get(rows.find((r) => r.isMine)?.team.rosterId || "") : undefined);
+
+  // Sorting: click a header to sort by it, click again to flip; "#" puts the table back in standings order.
+  const [sort, setSort] = useState<Sort>({ key: "rank", dir: "asc" });
+  const onSort = (key: SortKey) => setSort((cur) => (cur.key === key ? { key, dir: cur.dir === "asc" ? "desc" : "asc" } : { key, dir: FIRST_DIR[key] }));
+  const value = (row: StandingRow, key: SortKey): number | string | null => {
+    const o = oddsOf.get(row.team.rosterId);
+    switch (key) {
+      case "rank": case "tier": return row.rank;
+      case "team": return teamLabel(row.team).toLowerCase();
+      case "wkrank": return row.eliminated ? null : weekRank.get(row.team.rosterId) ?? null;
+      case "window": return row.window?.classification ? WINDOW_ORDER[row.window.classification] ?? 1 : null;
+      case "record": { const g = row.wins + row.losses + row.ties; return g ? (row.wins + row.ties / 2) / g + row.pf / 1e9 : null; }
+      case "status": return row.eliminated ? 1 : 0;
+      case "pf": return row.pf;
+      case "avg": return row.avg;
+      case "pa": return showPa ? row.pa : null;
+      case "max": return row.max || null;
+      case "eff": return row.efficiency;
+      case "playoffs": return o?.playoffs ?? null;
+      case "bye": return o?.bye ?? null;
+      case "title": return o?.title ?? null;
+      case "pick": { const m = mostLikely(o?.draftSlotDist); return m ? m.n - m.p / 10 : null; }
+    }
+  };
+  const sorted = sort.key === "rank" && sort.dir === "asc" ? rows : [...rows].sort((a, b) => {
+    const va = value(a, sort.key), vb = value(b, sort.key);
+    if (va == null && vb == null) return a.rank - b.rank;
+    if (va == null) return 1; // blanks always last
+    if (vb == null) return -1;
+    const cmp = typeof va === "string" ? va.localeCompare(String(vb)) : (va as number) - (vb as number);
+    return (sort.dir === "asc" ? cmp : -cmp) || a.rank - b.rank;
+  });
+  // The tier / cut lines only make sense in standings order.
+  const standingsOrder = sort.key === "rank" || sort.key === "tier" || (sort.key === "record" && sort.dir === "desc");
+  const H = (label: string, k: SortKey, className?: string) => <SortHeader label={label} k={k} sort={sort} onSort={onSort} className={className} />;
   return (
     <section className={styles.lineupPanel}>
       <div className={styles.lineupPanelTitle}>
         <b>Standings</b>
-        <span>PF = points for · Avg/Wk = PF per scored week · PA = points against · Max PF = best possible lineup</span>
+        <span>Click a column to sort; # resets · PF = points for · Avg/Wk = PF per scored week · PA = points against · Max PF = best possible lineup</span>
       </div>
       <div className={styles.tableWrap}>
         <table className={styles.standingsTable}>
           <thead>
             <tr>
-              <th>#</th><th>Team</th>
-              {guillotine && <th className={styles.center}>Wk rank</th>}
-              {custom && <th>Playoffs</th>}
-              {dynasty && <th>Window</th>}
-              {guillotine ? <th>Status</th> : <th className={styles.center}>Record</th>}
-              <th className={styles.num}>PF</th>
-              <th className={styles.num}>Avg/Wk</th>
-              {showPa && <th className={styles.num}>PA</th>}
-              {showMax && <th className={styles.num}>Max PF</th>}
-              {showMax && <th className={styles.num}>Eff.</th>}
-              {live && <th className={styles.num}>Playoffs</th>}
-              {live && <th className={styles.num}>{live.byeLabel}</th>}
-              {live && <th className={styles.num}>Title</th>}
-              {showDraft && <th className={styles.num}>Likely pick</th>}
+              {H("#", "rank")}{H("Team", "team")}
+              {guillotine && H("Wk rank", "wkrank", styles.center)}
+              {custom && H("Playoffs", "tier")}
+              {dynasty && H("Window", "window")}
+              {guillotine ? H("Status", "status") : H("Record", "record", styles.center)}
+              {H("PF", "pf", styles.num)}
+              {H("Avg/Wk", "avg", styles.num)}
+              {showPa && H("PA", "pa", styles.num)}
+              {showMax && H("Max PF", "max", styles.num)}
+              {showMax && H("Eff.", "eff", styles.num)}
+              {live && H("Playoffs", "playoffs", styles.num)}
+              {live && H(live.byeLabel, "bye", styles.num)}
+              {live && H("Title", "title", styles.num)}
+              {showDraft && H("Likely pick", "pick", styles.num)}
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
-              <tr key={row.team.rosterId} className={`${row.isMine ? styles.mineRow : ""} ${row.eliminated ? styles.outRow : ""} ${custom && row.rank === format.topTier ? pcss.divTier : ""} ${custom && row.rank === format.teams ? pcss.divCut : ""}`}>
+            {sorted.map((row) => (
+              <tr key={row.team.rosterId} className={`${row.isMine ? styles.mineRow : ""} ${row.eliminated ? styles.outRow : ""} ${custom && standingsOrder && row.rank === format.topTier ? pcss.divTier : ""} ${custom && standingsOrder && row.rank === format.teams ? pcss.divCut : ""}`}>
                 <td>{row.rank}</td>
                 <td><strong>{row.isMine ? teamLabel(row.team) : <ManagerLink ownerId={row.team.ownerId} onOpen={onOpenManager}>{teamLabel(row.team)}</ManagerLink>}</strong>{row.isMine && <span className={styles.youTag}>You</span>}</td>
                 {guillotine && <td className={styles.center}>{row.eliminated ? "—" : weekRank.get(row.team.rosterId) ?? "—"}</td>}

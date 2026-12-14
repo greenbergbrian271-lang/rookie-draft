@@ -91,7 +91,7 @@ export type ManagerHistory = {
   faabBySeason: Record<string, number>;
   biggestBid: { player: string; amount: number; season: number } | null;
   origins: { drafted: number; startup: number; traded: number; waivers: number; freeAgent: number; other: number };
-  roster: { name: string; position: string | null; how: string; howKind: keyof ManagerHistory["origins"]; season: number | null }[];
+  roster: { name: string; position: string | null; how: string; howKind: keyof ManagerHistory["origins"]; season: number | null; arrived: number | null }[];
   futurePicks: { season: number; round: number; label: string; via: string | null }[];
 };
 
@@ -417,8 +417,10 @@ function summarize(ix: Index): Omit<LeagueHistory, "warnings" | "builtAt"> {
         else { how = `Commissioner move (${arrival.season})`; }
       }
       origins[howKind]++;
-      return { name: playerName(pid, ix.players), position: ix.players[pid]?.position || null, how, howKind, season: arrival?.season ?? null };
-    }).sort((a, b) => a.howKind.localeCompare(b.howKind) || a.name.localeCompare(b.name));
+      return { name: playerName(pid, ix.players), position: ix.players[pid]?.position || null, how, howKind, season: arrival?.season ?? null, arrived: arrival?.ts ?? null };
+    })
+      // In the order they joined this roster (longest-tenured first); players with no record go last.
+      .sort((a, b) => (a.arrived ?? Infinity) - (b.arrived ?? Infinity) || a.name.localeCompare(b.name));
     return {
       rosterId: r, name: curName(ix, r), isMine: ix.mine.has(r), eras,
       trades: mineTrades.length, tradesBySeason,

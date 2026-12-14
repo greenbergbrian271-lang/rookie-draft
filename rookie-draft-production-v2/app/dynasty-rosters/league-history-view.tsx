@@ -111,8 +111,8 @@ function Managers({data}:{data:LeagueHistory}){
       <p className="lh-line"><b>Future 1sts:</b> {firsts.length?firsts.map(p=>p.season+(p.via?` (${p.via}'s)`:"")).join(", "):"none"} <span className="lh-muted">· {m.futurePicks.length} picks total</span></p>
       <button type="button" className="lh-tree-btn" onClick={()=>setOpen(open===m.rosterId?null:m.rosterId)}>{open===m.rosterId?"Hide details":"Roster origins, picks and yearly activity"}</button>
       {open===m.rosterId&&<div className="lh-detail">
-        <h5>Current roster: how each player got here</h5>
-        <ul>{m.roster.map((p,i)=><li key={i}>{p.position&&<i className={"lh-pos "+p.position}>{p.position}</i>}{p.name} <span className="lh-muted">{p.how}</span></li>)}</ul>
+        <h5>Current roster: how each player got here, in the order they arrived</h5>
+        <ul>{m.roster.map((p,i)=><li key={i}><span className="lh-arrived">{p.arrived?date(p.arrived):"—"}</span>{p.position&&<i className={"lh-pos "+p.position}>{p.position}</i>}{p.name} <span className="lh-muted">{p.how}</span></li>)}</ul>
         <h5>All future picks</h5>
         <p>{m.futurePicks.map(p=>p.label+(p.via?` (${p.via}'s)`:"")).join(" · ")||"none"}</p>
         <h5>By season</h5>
@@ -173,7 +173,7 @@ export default function LeagueHistoryView({leagueKey}:{leagueKey:string}){
       .lh-origins{display:flex;height:16px;border-radius:5px;overflow:hidden;gap:2px;margin-top:8px}.lh-origins div{display:grid;place-items:center;font-size:9px;font-weight:800;color:#081426;min-width:14px}
       .o-drafted{background:#20d4a6}.o-startup{background:#56a9ff}.o-traded{background:#ffd88a}.o-waivers{background:#ff9db3}.o-freeAgent{background:#b28dff}.o-other{background:#5d7393}
       .lh-legend{display:flex;flex-wrap:wrap;gap:8px;font-size:10px;color:#8ea5c4;margin:4px 0}.lh-legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:3px}
-      .lh-detail h5{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#8ea5c4;margin:10px 0 4px}.lh-detail ul{list-style:none;padding:0;margin:0;font-size:11px}.lh-detail li{margin:3px 0}.lh-detail p{font-size:11px;margin:0}.lh-detail table{font-size:11px;border-collapse:collapse}.lh-detail td,.lh-detail th{padding:2px 10px 2px 0;text-align:left}
+      .lh-detail h5{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#8ea5c4;margin:10px 0 4px}.lh-detail ul{list-style:none;padding:0;margin:0;font-size:11px}.lh-detail li{margin:3px 0}.lh-arrived{display:inline-block;min-width:86px;color:#6c84a6;font-size:10px;font-variant-numeric:tabular-nums}.lh-detail p{font-size:11px;margin:0}.lh-detail table{font-size:11px;border-collapse:collapse}.lh-detail td,.lh-detail th{padding:2px 10px 2px 0;text-align:left}
       .lh-foot{font-size:10px;color:#6c84a6;margin-top:10px}
       @media(max-width:650px){.lh-stats{grid-template-columns:repeat(2,1fr)}.lh-managers,.lh-picks{grid-template-columns:1fr}}
     `}</style>
