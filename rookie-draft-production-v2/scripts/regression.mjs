@@ -3,6 +3,8 @@ import {readFile} from "node:fs/promises";
 
 const read=(path)=>readFile(new URL("../"+path,import.meta.url),"utf8");
 const checks=[
+  ["lib/draft-declarations-auto.ts",/priorityMatches\(draftClass/,"overnight check reads the user's priority sources before the web search"],
+  ["app/api/draft-declarations/scan/route.ts",/priorityMatches\(/,"popup scan reads the user's priority sources before the web search"],
   ["vercel.json",/"\/api\/cron\/all-star-invites",\s*"schedule": "30 7 \* 12,1,2 \*"/,"nightly all-star invite check scheduled Dec–Feb, before declarations"],
   ["app/api/all-star-games/check/route.ts",/runAllStarCheck/,"button and nightly all-star check share one implementation"],
   ["vercel.json",/"\/api\/cron\/draft-declarations",\s*"schedule": "0 8 \* 12,1 \*"/,"overnight declarations check scheduled nightly Dec–Jan"],

@@ -2,6 +2,7 @@ import {ensureTursoSchema,rows} from "@/lib/turso";
 import {trackerMatches,searchDecisions,ScanConfigError} from "@/lib/draft-declarations-scan";
 import {saveDecisionSources,decisionDates} from "@/lib/draft-declarations";
 import {recordAudit} from "@/lib/audit";
+import {priorityMatches} from "@/lib/draft-declarations-priority";
 
 // Overnight Draft Declarations check (Dec 1 – Jan 31).
 // Same rules as the "Scan for draft decisions" button: the master underclassmen tracker first, then a trusted-source
@@ -23,7 +24,7 @@ const BUSY_PAUSE_MS=15000;      // after a refusal, the next short run waits thi
 export type AutoRunState={
   night:string;draftClass:number;startedAt:string;finishedAt?:string;hops:number;trigger:"schedule"|"manual";
   tracker:{ok:boolean;url:string;count:number;matched:number;error?:string}|null;
-  undecided:number;newFindings:number;busyHits?:number;lastBusyAt?:string;lastError?:string;passes?:number;autoDeclared:number;autoDeclaredNames:string[];webSearched:number;webCalls:number;remaining:number;stopped?:string;errors:string[];
+  undecided:number;newFindings:number;priority?:{sources:number;read:number;found:number;failed:string[]};busyHits?:number;lastBusyAt?:string;lastError?:string;passes?:number;autoDeclared:number;autoDeclaredNames:string[];webSearched:number;webCalls:number;remaining:number;stopped?:string;errors:string[];
 };
 
 const ET="America/New_York";
@@ -121,6 +122,13 @@ export async function runAutoCheck(opts:{hop:number;trigger:"schedule"|"manual";
       await markChecked(c,draftClass,ids,"last_tracker_at",new Map(tm.results.map((r:any)=>[Number(r.playerId),"DECLARED (tracker)"])));
       if(!tm.tracker.ok)note("Tracker: "+(tm.tracker.error||"could not be read"));
     }catch(e:any){state.tracker={ok:false,url:"",count:0,matched:0,error:e?.message||"failed"};note("Tracker: "+(e?.message||"failed"))}
+    // Step 1b: "check these sources first" (X accounts / pages from the gear settings). Read directly, no search quota.
+    try{
+      const pr=await priorityMatches(draftClass,ids.filter(id=>!applied.has(id)));
+      for(const r of pr.results)await handleFinding(c,draftClass,r,"priority",state,applied);
+      state.priority={sources:pr.sources.length,read:pr.sources.filter(s=>s.ok).length,found:pr.results.length,failed:pr.sources.filter(s=>!s.ok).map(s=>s.label)};
+      if(state.priority.failed.length)note("Couldn't read: "+state.priority.failed.join(", "));
+    }catch(e:any){note("Priority sources: "+(e?.message||"failed"))}
   }
 
   // Step 2: web search only for players the tracker didn't cover, who aren't already waiting for review,

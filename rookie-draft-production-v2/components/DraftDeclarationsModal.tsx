@@ -39,6 +39,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
  const [entries,setEntries]=useState<{playerId:string;decision:"DECLARED"|"RETURNING";source:string}[]>([{playerId:"",decision:"DECLARED",source:""}]);
  const cancel=useRef(false),[startedAt,setStartedAt]=useState(0);
  const [decided,setDecided]=useState<{declared:Decided[];returning:Decided[]}>({declared:[],returning:[]}),[decidedTab,setDecidedTab]=useState<"DECLARED"|"RETURNING">("DECLARED"),[decidedSearch,setDecidedSearch]=useState(""),[decidedBusy,setDecidedBusy]=useState(false),[otOpen,setOtOpen]=useState(false),[otSel,setOtSel]=useState<number[]>([]),[otSearch,setOtSearch]=useState(""),[otSource,setOtSource]=useState(""),[otBusy,setOtBusy]=useState(false),[otResults,setOtResults]=useState<Record<number,{ok:boolean;text:string}>>({}),[decidedMsg,setDecidedMsg]=useState<{type:"ok"|"err";text:string}|null>(null),[rateWait,setRateWait]=useState(false);
+ const [prio,setPrio]=useState<any[]>([]),[prioInput,setPrioInput]=useState(""),[prioBusy,setPrioBusy]=useState(""),[prioMsg,setPrioMsg]=useState<{id:string;text:string}|null>(null);
  const [tracker,setTracker]=useState(""),[trackerEdit,setTrackerEdit]=useState(false),[trackerDraft,setTrackerDraft]=useState(""),[trackerSaving,setTrackerSaving]=useState(false),[trackerErr,setTrackerErr]=useState("");
 
  async function loadTracker(){try{const j=await fetch(`/api/draft-declarations/tracker?draftClass=${draftClass}`,{cache:"no-store"}).then(r=>r.json());setTracker(typeof j?.url==="string"?j.url:"")}catch{}}
@@ -64,6 +65,17 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
   setOtBusy(false);
   if(changed){window.dispatchEvent(new Event("rookie-draft:players-changed"));onDone?.();await Promise.all([loadDecided(),load()])}
   if(!failed){setOtOpen(false);setDecidedMsg({type:"ok",text:`${changed} player${changed===1?"":"s"} overturned to ${to==="RETURNING"?"Returning":"Declared"}.`})}
+ }
+ async function loadPrio(){try{const j=await fetch("/api/draft-declarations/priority-sources",{cache:"no-store"}).then(r=>r.json());if(Array.isArray(j?.sources))setPrio(j.sources)}catch{}}
+ async function prioAction(body:any,busyKey:string){
+  setPrioBusy(busyKey);setPrioMsg(null);
+  try{const r=await fetch("/api/draft-declarations/priority-sources",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({...body,draftClass})}),j=await r.json().catch(()=>({}));
+   if(!r.ok)throw new Error(j.error||"Request failed");
+   if(Array.isArray(j.sources))setPrio(j.sources);
+   if(body.action==="add")setPrioInput("");
+   if(body.action==="test"){const rep=j.report||{};setPrioMsg({id:body.id,text:!rep.ok?"Couldn't read it: "+(rep.error||"unknown error"):`Read ${rep.posts} post${rep.posts===1?"":"s"}. `+(j.found?.length?"Found: "+j.found.map((f:any)=>f.name+" → "+(f.decision==="RETURNING"?"Returning":"Declared")+(f.confidence==="Low"?" (unsure)":"")).join("; "):"No declare/return news about your undecided players right now.")})}
+  }catch(e:any){setPrioMsg({id:body.id||"add",text:e?.message||"Request failed"})}
+  finally{setPrioBusy("")}
  }
  async function saveTracker(){
   setTrackerSaving(true);setTrackerErr("");
@@ -108,7 +120,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
  }
 
  async function load(){setBusy(true);setError("");try{const [p,t,a]=await Promise.all([fetch("/api/players",{cache:"no-store"}).then(r=>r.json()),fetch("/api/workflow-tags?tag=DECLARES",{cache:"no-store"}).then(r=>r.json()),fetch("/api/workflow-tags?tag=ALL_STAR",{cache:"no-store"}).then(r=>r.json()).catch(()=>[])]);setPlayers(Array.isArray(p)?p:[]);/* an accepted all-star invite counts as declared */setDeclared(new Set([...(Array.isArray(t)?t:[]),...(Array.isArray(a)?a:[])].map((x:any)=>String(x.playerId))))}catch{setError("Could not load players from the cloud database.")}finally{setBusy(false)}}
- useEffect(()=>{if(open){cancel.current=true;setMode("home");setSearch("");setScope("ALL");setPhase("intro");setRows([]);setScanNotes([]);setShowUndecided(false);setEntries([{playerId:"",decision:"DECLARED",source:""}]);setError("");setTrackerEdit(false);setTrackerErr("");setDecidedSearch("");setDecidedTab("DECLARED");setOtOpen(false);setDecidedMsg(null);setFromOvernight(false);setOvernightMsg("");void load();void loadTracker();void loadOvernight()}else cancel.current=true},[open,draftClass]);
+ useEffect(()=>{if(open){cancel.current=true;setMode("home");setSearch("");setScope("ALL");setPhase("intro");setRows([]);setScanNotes([]);setShowUndecided(false);setEntries([{playerId:"",decision:"DECLARED",source:""}]);setError("");setTrackerEdit(false);setTrackerErr("");setDecidedSearch("");setDecidedTab("DECLARED");setOtOpen(false);setDecidedMsg(null);setFromOvernight(false);setOvernightMsg("");void load();void loadTracker();void loadOvernight();void loadPrio()}else cancel.current=true},[open,draftClass]);
 
  const current=useMemo(()=>players.filter(p=>p.draft_class===draftClass),[players,draftClass]);
  const undecidedAll=useMemo(()=>current.filter(p=>!declared.has(String(p.id))).sort((a,b)=>a.position.localeCompare(b.position)||a.name.localeCompare(b.name)),[current,declared]);
@@ -129,9 +141,10 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
    if(!r.ok)notes.push("Underclassmen tracker check failed ("+(j.error||"HTTP "+r.status)+"), so every player was searched on the web instead.");
    else{
     const t=j.tracker||{};
+    for(const x of j.results||[])out.set(Number(x.playerId),x); // tracker + "check these sources first" findings
+    const pr=j.priority;if(pr?.sources?.length)notes.push("Your priority sources: read "+pr.sources.filter((x:any)=>x.ok).length+" of "+pr.sources.length+", "+(pr.matched||0)+" decision"+(pr.matched===1?"":"s")+" found."+(pr.sources.some((x:any)=>!x.ok)?" Couldn't read: "+pr.sources.filter((x:any)=>!x.ok).map((x:any)=>x.label).join(", ")+".":""));
     if(!t.ok)notes.push("Underclassmen tracker could not be read ("+(t.error||"unknown reason")+"), so every player was searched on the web instead.");
     else{
-     for(const x of j.results||[])out.set(Number(x.playerId),x);
      notes.push("Tracker read: "+t.count+" players listed, "+(t.matched||0)+" matched your undecided "+draftClass+" players."+((t.unmatched||[]).length?" Not in your list: "+t.unmatched.slice(0,8).join("; ")+(t.unmatched.length>8?" and "+(t.unmatched.length-8)+" more":"")+".":""));
     }
    }
@@ -235,6 +248,20 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
     <p className="muted" style={{fontSize:12,margin:0}}>Saved per draft class, so next year you can paste a new link. Scans use this page as a starting point. Leave it blank to clear.</p>
     {trackerErr&&<div className="notice" role="alert">{trackerErr}</div>}
     <div style={{display:"flex",gap:8}}><button className="small" disabled={trackerSaving} onClick={saveTracker}>{trackerSaving?"Saving…":"Save link"}</button><button className="small ghost" disabled={trackerSaving} onClick={()=>setTrackerEdit(false)}>Cancel</button></div>
+    <div style={{borderTop:"1px solid #1f3a5f",paddingTop:10,display:"grid",gap:8}}>
+     <strong style={{fontSize:14}}>Check these sources first</strong>
+     <p className="muted" style={{fontSize:12,margin:0}}>X accounts or pages read directly every night (and at the start of every scan), right after the tracker and before the general web search. Good for reporters who break return-to-school news. Returning calls still wait for your review.</p>
+     {prio.map((s:any)=><div key={s.id} style={{display:"grid",gap:4}}>
+      <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
+       <a href={s.url} target="_blank" rel="noreferrer" style={{display:"inline-flex",gap:4,alignItems:"center",fontWeight:700}}><ExternalLink size={12}/>{s.label}</a><span className="muted" style={{fontSize:12}}>{s.kind==="x"?"X account":"Web page"}</span>
+       <span style={{marginLeft:"auto",display:"flex",gap:6}}><button className="small ghost" disabled={!!prioBusy} onClick={()=>prioAction({action:"test",id:s.id},"test:"+s.id)}>{prioBusy==="test:"+s.id?"Checking…":"Test"}</button><button className="small ghost" disabled={!!prioBusy} onClick={()=>prioAction({action:"remove",id:s.id},"rm:"+s.id)}>Remove</button></span>
+      </div>
+      {prioMsg?.id===s.id&&<span className="muted" style={{fontSize:12}} role="status">{prioMsg?.text}</span>}
+     </div>)}
+     {!prio.length&&<span className="muted" style={{fontSize:12}}>None yet.</span>}
+     <div style={{display:"flex",gap:8}}><input style={{flex:1}} value={prioInput} onChange={e=>setPrioInput(e.target.value)} placeholder="@handle or https://link" onKeyDown={e=>{if(e.key==="Enter"&&!prioBusy&&prioInput.trim())void prioAction({action:"add",input:prioInput},"add")}}/><button className="small" disabled={!!prioBusy||!prioInput.trim()} onClick={()=>prioAction({action:"add",input:prioInput},"add")}>{prioBusy==="add"?"Adding…":"Add"}</button></div>
+     {prioMsg?.id==="add"&&<div className="notice" role="alert">{prioMsg?.text}</div>}
+    </div>
    </div>}
    <div className="card" style={{padding:12,marginBottom:12,display:"grid",gap:8,borderColor:overnight?.pending?.length?"#34d399":undefined}}>
     <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap",justifyContent:"space-between"}}>
@@ -244,7 +271,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
       <button className="small ghost" disabled={runningNow} onClick={runOvernightNow} title="Run tonight's check now"><RefreshCw size={14}/> {runningNow?"Checking…":"Run now"}</button>
      </div>
     </div>
-    <span className="muted" style={{fontSize:12}}>Runs every night Dec 1 – Jan 31 around 3 AM ET: reads the underclassmen tracker for every undecided player, then web-checks the rest (each about every other night). Declared players are saved automatically and show up in the Decision Timeline; Returning or uncertain findings wait here for your review.{overnight?.lastRun?.finishedAt?` Last run ${new Date(overnight.lastRun.finishedAt).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}: tracker ${overnight.lastRun.tracker?.ok?`matched ${overnight.lastRun.tracker.matched} of ${overnight.lastRun.tracker.count}`:"unreadable"} · ${overnight.lastRun.webSearched||0} web-checked · ${overnight.lastRun.autoDeclared||0} auto-declared · ${overnight.lastRun.newFindings||0} for review.`:" No run yet."}{overnight?.lastRun?.stopped?" "+overnight.lastRun.stopped:""}</span>
+    <span className="muted" style={{fontSize:12}}>Runs every night Dec 1 – Jan 31 around 3 AM ET: reads the underclassmen tracker for every undecided player, then web-checks the rest (each about every other night). Declared players are saved automatically and show up in the Decision Timeline; Returning or uncertain findings wait here for your review.{overnight?.lastRun?.finishedAt?` Last run ${new Date(overnight.lastRun.finishedAt).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}: tracker ${overnight.lastRun.tracker?.ok?`matched ${overnight.lastRun.tracker.matched} of ${overnight.lastRun.tracker.count}`:"unreadable"} · ${overnight.lastRun.webSearched||0} web-checked ${overnight.lastRun.priority?.sources?` · your sources ${overnight.lastRun.priority.found} found`:""} · ${overnight.lastRun.autoDeclared||0} auto-declared · ${overnight.lastRun.newFindings||0} for review.`:" No run yet."}{overnight?.lastRun?.stopped?" "+overnight.lastRun.stopped:""}</span>
     {!!overnight?.lastRun?.errors?.length&&<span className="muted" style={{fontSize:12}}><AlertTriangle size={12}/> {overnight.lastRun.errors.slice(0,3).join(" · ")}</span>}
     {overnightMsg&&<span className="muted" style={{fontSize:12}} role="status">{overnightMsg}</span>}
    </div>

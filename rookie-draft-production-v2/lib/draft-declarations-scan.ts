@@ -1,5 +1,6 @@
 import {ensureTursoSchema,rows} from "@/lib/turso";
 import {TRUSTED_HOSTS,SOCIAL_HOSTS,hostOf,hostMatches,isOfficialSchoolHost,loadLearnedHosts,loadTrackerUrl} from "@/lib/draft-declarations";
+import {loadPrioritySources} from "@/lib/draft-declarations-priority";
 import {readTracker,schoolsAgree,normalizePlayerName} from "@/lib/draft-tracker";
 
 // Shared by the Draft Declarations popup (/api/draft-declarations/scan) and the overnight check (/api/cron/draft-declarations),
@@ -9,7 +10,7 @@ const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
 export type Evidence={outlet:string;url:string;headline:string;date:string;claim:string;kind:"news"|"official"|"social"|"learned";grounded:boolean};
 export type Result={playerId:number;decision:"DECLARED"|"RETURNING"|"UNDECIDED";confidence:"High"|"Medium"|"Low"|"None";summary:string;evidence:Evidence[]};
 
-function prompt(players:any[],learned:string[]){
+function prompt(players:any[],learned:string[],priority:string[]=[]){
   const today=new Date().toISOString().slice(0,10),cls=players[0]?.draft_class;
   return `Today is ${today}. You are researching college football players who are eligible for the ${cls} NFL Draft (held in April ${cls}).
 For each player below, use Google Search to find out whether he has publicly announced a decision to (a) DECLARE for the NFL Draft or (b) RETURN to school / withdraw from the draft for another college season.
@@ -19,7 +20,7 @@ Rules:
 - Trusted sources: NFL.com, ESPN, CBS Sports, NBC Sports, Fox Sports, Sports Illustrated, Yahoo Sports, USA Today, The Athletic, NYT, ProFootballTalk, 247Sports, On3, Rivals, NCAA.com, the player's school official athletics site, and the player's own verified social account (X/Instagram).${learned.length?" Also trusted because the user supplied them: "+learned.join(", ")+".":""}
 - The news must concern the ${cls} draft cycle. Ignore declarations for earlier years.
 - Match the right person: same name AND same school AND position.
-- Never guess. If you cannot find a qualifying report, the decision is UNDECIDED with no evidence.
+${priority.length?"- Check these sources FIRST (the user follows them for this news): "+priority.join(", ")+". Then search more widely.\n":""}- Never guess. If you cannot find a qualifying report, the decision is UNDECIDED with no evidence.
 - Every piece of evidence must be a real page you found, with its real URL.
 
 Return ONLY a JSON array (no markdown fences, no commentary), one object per player, in this exact shape:
@@ -103,7 +104,7 @@ export async function searchDecisions(playerIds:number[]):Promise<{results:Resul
   const todo=players.filter(p=>!declared.has(Number(p.id)));
   if(!todo.length)return {results:[],searchesRun:0};
   const learned=await loadLearnedHosts();
-    const json=await callGemini(prompt(todo,learned),apiKey);
+    const json=await callGemini(prompt(todo,learned,(await loadPrioritySources()).map(x=>x.kind==="x"?x.label+" on X (x.com/"+x.value+")":x.url)),apiKey);
     const cand=json?.candidates?.[0];
     const text=(cand?.content?.parts||[]).map((x:any)=>String(x?.text||"")).join("");
     // Hosts the search engine actually retrieved; evidence must match one of these to count as grounded.
