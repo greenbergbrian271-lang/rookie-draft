@@ -218,7 +218,8 @@ async function buildIndex(key: string): Promise<Index> {
         const label = `${round}.${String(within).padStart(2, "0")}`;
         const pid = String(p.player_id || "");
         if (!pid) continue;
-        pushMove(pid, { ts, season: s.season, type: "draft", to: by, from: null, label: startup ? `startup pick ${p.pick_no}` : `rookie pick ${label}` });
+        // Offset by pick number so players from the same draft keep pick order (a few ms; never crosses another event).
+        pushMove(pid, { ts: ts + num(p.pick_no), season: s.season, type: "draft", to: by, from: null, label: startup ? `startup pick ${p.pick_no}` : `rookie pick ${label}` });
         const orig = slotToRoster[String(p.draft_slot)];
         if (!startup && orig) draftByPick.set(pickKey(num(draft.season || s.season), round, orig), { playerId: pid, by, label, ts, season: s.season, startup });
       }
