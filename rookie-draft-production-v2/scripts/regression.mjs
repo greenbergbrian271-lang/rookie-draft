@@ -3,6 +3,11 @@ import {readFile} from "node:fs/promises";
 
 const read=(path)=>readFile(new URL("../"+path,import.meta.url),"utf8");
 const checks=[
+  ["vercel.json",/"\/api\/cron\/all-star-invites",\s*"schedule": "30 7 \* 12,1,2 \*"/,"nightly all-star invite check scheduled Dec–Feb, before declarations"],
+  ["app/api/all-star-games/check/route.ts",/runAllStarCheck/,"button and nightly all-star check share one implementation"],
+  ["vercel.json",/"\/api\/cron\/draft-declarations",\s*"schedule": "0 8 \* 12,1 \*"/,"overnight declarations check scheduled nightly Dec–Jan"],
+  ["app/api/draft-declarations/scan/route.ts",/draft-declarations-scan/,"popup scan and overnight check share one rule set"],
+  ["lib/draft-declarations-auto.ts",/draft_declaration_pending/,"overnight findings are queued for review"],
   ["proxy.ts",/Cross-site write blocked/,"same-origin write protection"],
   ["proxy.ts",/Owner authentication required/,"owner authentication protection"],
   ["lib/turso.ts",/create table if not exists audit_log/i,"audit schema"],

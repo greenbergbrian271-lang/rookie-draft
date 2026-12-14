@@ -1,5 +1,5 @@
 import {ensureTursoSchema,rows} from "@/lib/turso";
-import {ensureDecisionSources,saveDecisionSources,loadTrackerUrl,hostOf,type DecisionSource} from "@/lib/draft-declarations";
+import {ensureDecisionSources,saveDecisionSources,loadTrackerUrl,hostOf,decisionDates,type DecisionSource} from "@/lib/draft-declarations";
 import {syncAllBowls} from "@/lib/bowl-sync";
 import {readTracker,schoolsAgree,normalizePlayerName} from "@/lib/draft-tracker";
 
@@ -21,7 +21,8 @@ export async function GET(req:Request){
       if(cur){if(note&&!cur.notes.includes(note))cur.notes.push(note);continue}
       byId.set(id,{playerId:id,name:r.name,position:r.position,college:r.college||"",headshotUrl:r.headshotUrl||"",jersey:r.jersey||"",watchOrder:r.watchOrder,updatedAt:r.updatedAt,notes:note?[note]:[]});
     }
-    const declared:any[]=[...byId.values()].map(x=>({...x,note:x.notes.join(" · ")}));
+    const dates=await decisionDates(c,draftClass);
+    const declared:any[]=[...byId.values()].map(x=>({...x,decidedAt:dates.get(x.playerId)||x.updatedAt,note:x.notes.join(" · ")}));
     const returning:any[]=(rows(await c.execute({sql:"select r.player_id as playerId,r.to_draft_class as toDraftClass,r.moved_at as movedAt,p.name,p.position,p.college,p.headshot_url as headshotUrl,p.jersey_number as jersey from returning_player_reports r join players p on p.id=r.player_id where r.from_draft_class=? and p.draft_class=r.to_draft_class order by p.position,p.name",args:[draftClass]})) as any[]).map(x=>({playerId:Number(x.playerId),name:x.name,position:x.position,college:x.college||"",headshotUrl:x.headshotUrl||"",jersey:x.jersey||"",toDraftClass:Number(x.toDraftClass),movedAt:x.movedAt,note:"Moved to the "+x.toDraftClass+" class"}));
 
     // Attach the sources behind each decision (clickable on the screen).

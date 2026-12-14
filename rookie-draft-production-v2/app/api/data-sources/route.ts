@@ -11,6 +11,10 @@ type Source={key:string;label:string;kind:"scheduled"|"upload"|"live";schedule:s
 const HOUR=3600*1000,DAY=24*HOUR;
 const ageMs=(iso:string|null)=>iso?Date.now()-Date.parse(iso.includes("T")?iso:iso.replace(" ","T")+"Z"):Infinity;
 const toIso=(v:unknown)=>{if(v==null||v==="")return null;const s=String(v);const d=new Date(s.includes("T")?s:s.replace(" ","T")+(/[zZ]|[+-]\d\d:?\d\d$/.test(s)?"":"Z"));return isNaN(d.getTime())?null:d.toISOString()};
+// Nightly declaration / all-star checks run only in their seasons (Eastern time).
+const etMonthDay=(d=new Date())=>{const p=Object.fromEntries(new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",month:"numeric",day:"numeric"}).formatToParts(d).map(x=>[x.type,x.value]));return [Number(p.month),Number(p.day)]};
+const inDeclarationSeason=()=>{const [m]=etMonthDay();return m===12||m===1};
+const inAllStarSeason=()=>{const [m,day]=etMonthDay();return m===12||m===1||(m===2&&day<=5)};
 // College football runs late August through mid January
 const inCollegeSeason=(d=new Date())=>{const m=d.getMonth(),day=d.getDate();return (m===7&&day>=20)||m>=8||(m===0&&day<=20)};
 
@@ -50,6 +54,8 @@ export async function GET(req:Request){
 
     const sources:Source[]=[
       scheduled("college-football","College schedule & rankings","Wednesdays ~8 AM ET + homepage refresh button",runs["college-football"],8*DAY,{offseason:!inCollegeSeason()&&!runs["college-football"]}),
+      scheduled("all-star-invites","All-star game invites","Nightly ~2:30 AM ET, Dec 1 – Feb 5",runs["all-star-invites"],36*HOUR,{offseason:!inAllStarSeason()}),
+      scheduled("draft-declarations","Draft declarations check","Nightly ~3 AM ET, Dec 1 – Jan 31",runs["draft-declarations"],36*HOUR,{offseason:!inDeclarationSeason()}),
       scheduled("ktc","KTC dynasty values","Every day ~6:30 AM ET",runs.ktc,36*HOUR,{lastSuccessAt:toIso(ktcRow?.d),detail:ktcRow?.n?`${ktcRow.n} daily snapshots stored`:null}),
       backupSource,
       upload("pff","PFF college data","Manual upload each January (Data Center)",toIso(pff?.d),pff?.n?`${pff.n} upload${Number(pff.n)===1?"":"s"} on record`:null,400*DAY),

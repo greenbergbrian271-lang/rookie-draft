@@ -54,3 +54,17 @@ export async function saveDecisionSources(c:any,playerId:number,draftClass:numbe
   }
   if(st.length)await c.batch(st,"write");
 }
+
+// When each declared player's decision landed on the site. The ALL_STAR tag's own timestamp is not usable for this
+// (older invite checks re-stamped it on every run), so all-star players use the date their first invite was found.
+// Declared tag -> its timestamp; all-star only -> earliest invite discovery; otherwise the tag timestamp.
+const iso=(v:any)=>{const s=String(v||"");return s&&!s.includes("T")?s.replace(" ","T")+"Z":s};
+export async function decisionDates(c:any,draftClass:number):Promise<Map<number,string>>{
+  const out=new Map<number,string>();
+  const tags=rows(await c.execute({sql:"select w.player_id as id,w.tag,w.updated_at as at from workflow_tags w join players p on p.id=w.player_id where w.tag in ('DECLARES','ALL_STAR') and p.draft_class=?",args:[draftClass]})) as any[];
+  let inv:any[]=[];try{inv=rows(await c.execute({sql:"select i.player_id as id,min(coalesce(i.discovered_at,i.updated_at)) as at from all_star_invites i join players p on p.id=i.player_id where p.draft_class=? group by i.player_id",args:[draftClass]})) as any[]}catch{}
+  const invAt=new Map(inv.map(r=>[Number(r.id),iso(r.at)]));
+  for(const t of tags.filter(t=>t.tag==="DECLARES"))out.set(Number(t.id),iso(t.at));
+  for(const t of tags.filter(t=>t.tag==="ALL_STAR"))if(!out.has(Number(t.id)))out.set(Number(t.id),invAt.get(Number(t.id))||iso(t.at));
+  return out;
+}

@@ -44,7 +44,8 @@ export async function GET(req:Request){
     const inviteRows=rows(await q.execute({sql:"select a.game_key,a.player_id,a.roster_key,a.source_kind,a.source_url,a.source_excerpt,a.discovered_at,a.participation_status,p.name,p.position,p.college,p.headshot_url from all_star_invites a join players p on p.id=a.player_id where p.draft_class=? order by p.position,p.watch_order,p.name",args:[draftClass]}));
     const scanRows=rows(await q.execute("select key,value,updated_at from settings where key like 'all_star_scan_%'"));
     const scans=new Map(scanRows.map((x:any)=>[String(x.key).replace("all_star_scan_",""),x]));
-    return Response.json({draftClass,games:ALL_STAR_GAMES.map(g=>{
+    let autoRun:any=null;try{const r=rows(await q.execute({sql:"select value from settings where key='all_star_auto_last_run'",args:[]}))[0] as any;autoRun=r?JSON.parse(String(r.value)):null}catch{}
+    return Response.json({draftClass,autoRun,games:ALL_STAR_GAMES.map(g=>{
       const row=settings.find((x:any)=>x.game_key===g.key);
       const scan=scans.get(g.key) as any;
       let lastScan:any=null;try{lastScan=scan?JSON.parse(String(scan.value||"{}")):null}catch{}

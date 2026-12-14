@@ -1,11 +1,11 @@
 "use client";
 import {useEffect,useMemo,useRef,useState} from "react";
-import {Search,ClipboardList,Users,ArrowLeft,ExternalLink,CheckCircle2,AlertTriangle,Plus,X,Settings,UserCheck,Undo2} from "lucide-react";
+import {Search,ClipboardList,Users,ArrowLeft,ExternalLink,CheckCircle2,AlertTriangle,Plus,X,Settings,UserCheck,Undo2,Moon,RefreshCw,CalendarClock} from "lucide-react";
 import {useDraftClass} from "@/lib/use-draft-class";
 import {schoolStyle} from "@/lib/school-colors";
 
 type Player={id:string|number;name:string;position:string;college?:string;draft_class:number;scouting_status:string};
-type Mode="home"|"scan"|"manual"|"undecided"|"decided";
+type Mode="home"|"scan"|"manual"|"undecided"|"decided"|"timeline";
 type DecidedSource={outlet:string;url:string;headline?:string};
 type Decided={playerId:number;name:string;position:string;college:string;headshotUrl?:string;jersey?:string;note?:string;toDraftClass?:number;sources?:DecidedSource[]};
 type Call="DECLARED"|"RETURNING"|"SKIP";
@@ -35,6 +35,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
  const [mode,setMode]=useState<Mode>("home"),[players,setPlayers]=useState<Player[]>([]),[declared,setDeclared]=useState<Set<string>>(new Set()),[search,setSearch]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const [scope,setScope]=useState("ALL"),[phase,setPhase]=useState<"intro"|"running"|"review">("intro"),[progress,setProgress]=useState({done:0,total:0}),[scanNotes,setScanNotes]=useState<string[]>([]),[stage,setStage]=useState<"tracker"|"search">("tracker");
  const [rows,setRows]=useState<Row[]>([]),[showUndecided,setShowUndecided]=useState(false),[applying,setApplying]=useState(false),[reviewKind,setReviewKind]=useState<"scan"|"manual">("scan");
+ const [overnight,setOvernight]=useState<{pending:any[];lastRun:any;inWindow:boolean;feed?:{seenAt:string|null;newSince:number}}|null>(null),[timelineSeen,setTimelineSeen]=useState<string|null>(null),[timelineFilter,setTimelineFilter]=useState<"ALL"|"DECLARED"|"RETURNING"|"AUTO">("ALL"),[fromOvernight,setFromOvernight]=useState(false),[runningNow,setRunningNow]=useState(false),[overnightMsg,setOvernightMsg]=useState("");
  const [entries,setEntries]=useState<{playerId:string;decision:"DECLARED"|"RETURNING";source:string}[]>([{playerId:"",decision:"DECLARED",source:""}]);
  const cancel=useRef(false),[startedAt,setStartedAt]=useState(0);
  const [decided,setDecided]=useState<{declared:Decided[];returning:Decided[]}>({declared:[],returning:[]}),[decidedTab,setDecidedTab]=useState<"DECLARED"|"RETURNING">("DECLARED"),[decidedSearch,setDecidedSearch]=useState(""),[decidedBusy,setDecidedBusy]=useState(false),[otOpen,setOtOpen]=useState(false),[otSel,setOtSel]=useState<number[]>([]),[otSearch,setOtSearch]=useState(""),[otSource,setOtSource]=useState(""),[otBusy,setOtBusy]=useState(false),[otResults,setOtResults]=useState<Record<number,{ok:boolean;text:string}>>({}),[decidedMsg,setDecidedMsg]=useState<{type:"ok"|"err";text:string}|null>(null),[rateWait,setRateWait]=useState(false);
@@ -71,8 +72,43 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
   finally{setTrackerSaving(false)}
  }
 
+ // Overnight check (Dec 1 – Jan 31): findings wait here until reviewed; nothing is applied automatically.
+ async function loadOvernight(){
+  try{const j=await fetch(`/api/draft-declarations/overnight?draftClass=${draftClass}`,{cache:"no-store"}).then(r=>r.json());if(Array.isArray(j?.pending))setOvernight({pending:j.pending,lastRun:j.lastRun||null,inWindow:!!j.inWindow,feed:j.feed||undefined})}catch{}
+ }
+ async function runOvernightNow(){
+  setRunningNow(true);setOvernightMsg("");
+  try{const r=await fetch("/api/draft-declarations/overnight",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"run"})}),j=await r.json().catch(()=>({}));
+   if(!r.ok)throw new Error(j.error||j.detail||"Check failed");
+   const st=j.state||{};setOvernightMsg("Check finished: "+(st.newFindings||0)+" new finding"+(st.newFindings===1?"":"s")+(j.chained?". More players are being searched in the background; reopen in a few minutes.":"."));
+   await loadOvernight();
+  }catch(e:any){setOvernightMsg(e?.message||"Check failed")}
+  finally{setRunningNow(false)}
+ }
+ // Decision Timeline: every decision by date, newest first, with everything since the last visit marked New.
+ async function openTimeline(){
+  setTimelineSeen(overnight?.feed?.seenAt||null);setTimelineFilter("ALL");setMode("timeline");setDecidedMsg(null);
+  await loadDecided();
+  await fetch("/api/draft-declarations/overnight",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"seen",draftClass})}).catch(()=>{});
+  window.dispatchEvent(new Event("rookie-draft:declarations-reviewed"));
+  void loadOvernight();
+ }
+ function reviewOvernight(){
+  const list=overnight?.pending||[];if(!list.length)return;
+  cancel.current=true;
+  setRows(list.map((p:any)=>({playerId:Number(p.playerId),name:p.name,position:p.position,college:p.college||"",assessment:p.decision,confidence:p.confidence||"None",summary:p.summary||"",evidence:Array.isArray(p.evidence)?p.evidence:[],call:(p.confidence==="High"||p.confidence==="Medium")?p.decision:"SKIP"})));
+  setScanNotes(["Found by the overnight check"+(overnight?.lastRun?.finishedAt?" (last run "+new Date(overnight.lastRun.finishedAt).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})+")":"")+". Apply the ones you agree with; when you're done, everything here is cleared from the overnight list, and the same call won't come back."]);
+  setShowUndecided(false);setReviewKind("scan");setFromOvernight(true);setMode("scan");setPhase("review");setError("");
+ }
+ async function markOvernightReviewed(ids:number[]){
+  if(!ids.length)return;
+  await fetch("/api/draft-declarations/overnight",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"reviewed",draftClass,playerIds:ids})}).catch(()=>{});
+  window.dispatchEvent(new Event("rookie-draft:declarations-reviewed"));
+  await loadOvernight();
+ }
+
  async function load(){setBusy(true);setError("");try{const [p,t,a]=await Promise.all([fetch("/api/players",{cache:"no-store"}).then(r=>r.json()),fetch("/api/workflow-tags?tag=DECLARES",{cache:"no-store"}).then(r=>r.json()),fetch("/api/workflow-tags?tag=ALL_STAR",{cache:"no-store"}).then(r=>r.json()).catch(()=>[])]);setPlayers(Array.isArray(p)?p:[]);/* an accepted all-star invite counts as declared */setDeclared(new Set([...(Array.isArray(t)?t:[]),...(Array.isArray(a)?a:[])].map((x:any)=>String(x.playerId))))}catch{setError("Could not load players from the cloud database.")}finally{setBusy(false)}}
- useEffect(()=>{if(open){cancel.current=true;setMode("home");setSearch("");setScope("ALL");setPhase("intro");setRows([]);setScanNotes([]);setShowUndecided(false);setEntries([{playerId:"",decision:"DECLARED",source:""}]);setError("");setTrackerEdit(false);setTrackerErr("");setDecidedSearch("");setDecidedTab("DECLARED");setOtOpen(false);setDecidedMsg(null);void load();void loadTracker()}else cancel.current=true},[open,draftClass]);
+ useEffect(()=>{if(open){cancel.current=true;setMode("home");setSearch("");setScope("ALL");setPhase("intro");setRows([]);setScanNotes([]);setShowUndecided(false);setEntries([{playerId:"",decision:"DECLARED",source:""}]);setError("");setTrackerEdit(false);setTrackerErr("");setDecidedSearch("");setDecidedTab("DECLARED");setOtOpen(false);setDecidedMsg(null);setFromOvernight(false);setOvernightMsg("");void load();void loadTracker();void loadOvernight()}else cancel.current=true},[open,draftClass]);
 
  const current=useMemo(()=>players.filter(p=>p.draft_class===draftClass),[players,draftClass]);
  const undecidedAll=useMemo(()=>current.filter(p=>!declared.has(String(p.id))).sort((a,b)=>a.position.localeCompare(b.position)||a.name.localeCompare(b.name)),[current,declared]);
@@ -153,7 +189,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
  }
 
  async function applyAll(){
-  setApplying(true);setError("");let any=false;
+  setApplying(true);setError("");let any=false;const failedIds=new Set<number>();
   for(const r of rows){
    if(r.call==="SKIP"||r.state==="ok")continue;
    try{
@@ -170,16 +206,17 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
      setRows(rs=>rs.map(x=>x.playerId===r.playerId?{...x,state:"ok",message:`Moved to ${j.toDraftClass} · ${j.preservedScoutingNotes||0} scouting note(s) kept`}:x));
     }
     any=true;
-   }catch(e:any){setRows(rs=>rs.map(x=>x.playerId===r.playerId?{...x,state:"error",message:e?.message||"Failed"}:x))}
+   }catch(e:any){failedIds.add(r.playerId);setRows(rs=>rs.map(x=>x.playerId===r.playerId?{...x,state:"error",message:e?.message||"Failed"}:x))}
   }
   // Teach the scanner: remember hosts of sources you supplied manually.
   const urls=rows.filter(r=>r.state!=="error"&&r.call!=="SKIP").flatMap(r=>r.evidence.filter(e=>e.kind==="manual"&&e.url).map(e=>e.url));
   if(urls.length)fetch("/api/draft-declarations/sources",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({urls})}).catch(()=>{});
   if(any){window.dispatchEvent(new Event("rookie-draft:players-changed"));onDone?.();await load()}
+  if(fromOvernight)await markOvernightReviewed(rows.map(r=>r.playerId).filter(id=>!failedIds.has(id)));
   setApplying(false);
  }
 
- function home(){setMode("home");setPhase("intro");setRows([]);setError("");cancel.current=true}
+ function home(){setFromOvernight(false);setMode("home");setPhase("intro");setRows([]);setError("");cancel.current=true}
  if(!open)return null;
  const visibleRows=rows.filter(r=>showUndecided||r.assessment!=="UNDECIDED"||r.state||r.call!=="SKIP");
  const hiddenCount=rows.length-visibleRows.length;
@@ -199,13 +236,64 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
     {trackerErr&&<div className="notice" role="alert">{trackerErr}</div>}
     <div style={{display:"flex",gap:8}}><button className="small" disabled={trackerSaving} onClick={saveTracker}>{trackerSaving?"Saving…":"Save link"}</button><button className="small ghost" disabled={trackerSaving} onClick={()=>setTrackerEdit(false)}>Cancel</button></div>
    </div>}
-   <p className="muted">Nothing here changes a player until you approve it. Declared saves the status only; Returning runs the returning-player flow and moves the player and his scouting report to {draftClass+1}.</p>
-   <div className="grid" style={{gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:12}}>
-    <button className="card" style={{textAlign:"left",padding:18,display:"block",width:"100%",cursor:"pointer"}} onClick={()=>setMode("scan")}><Search size={22}/><h3>Scan for draft decisions</h3><p className="muted">Searches trusted sources for each undecided player, then shows what it found for your review.</p></button>
-    <button className="card" style={{textAlign:"left",padding:18,display:"block",width:"100%",cursor:"pointer"}} onClick={()=>setMode("manual")}><ClipboardList size={22}/><h3>Manual Draft Declaration</h3><p className="muted">Tell it the players and their status. A source is optional and teaches future scans where to look.</p></button>
-    <button className="card" style={{textAlign:"left",padding:18,display:"block",width:"100%",cursor:"pointer"}} onClick={()=>{setSearch("");setMode("undecided")}}><Users size={22}/><h3>View Undecided Players</h3><p className="muted">{busy?"Loading…":`${undecidedAll.length} undecided · ${declared.size?current.length-undecidedAll.length:0} declared`}</p></button>
-    <button className="card" style={{textAlign:"left",padding:18,display:"block",width:"100%",cursor:"pointer"}} onClick={()=>{setDecidedSearch("");setDecidedTab("DECLARED");setOtOpen(false);setDecidedMsg(null);setMode("decided");void loadDecided()}}><UserCheck size={22}/><h3>View Decided Players</h3><p className="muted">See who has declared or is returning to school, and overturn a decision if it changes.</p></button>
-   </div></>}
+   <div className="card" style={{padding:12,marginBottom:12,display:"grid",gap:8,borderColor:overnight?.pending?.length?"#34d399":undefined}}>
+    <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap",justifyContent:"space-between"}}>
+     <strong style={{display:"inline-flex",gap:6,alignItems:"center"}}><Moon size={15}/>{overnight?.pending?.length?`Overnight check: ${overnight.pending.length} finding${overnight.pending.length===1?"":"s"} need${overnight.pending.length===1?"s":""} your review`:"Overnight check"}</strong>
+     <div style={{display:"flex",gap:8}}>
+      {!!overnight?.pending?.length&&<button className="small success" onClick={reviewOvernight}>Review</button>}
+      <button className="small ghost" disabled={runningNow} onClick={runOvernightNow} title="Run tonight's check now"><RefreshCw size={14}/> {runningNow?"Checking…":"Run now"}</button>
+     </div>
+    </div>
+    <span className="muted" style={{fontSize:12}}>Runs every night Dec 1 – Jan 31 around 3 AM ET: reads the underclassmen tracker for every undecided player, then web-checks the rest (each about every other night). Declared players are saved automatically and show up in the Decision Timeline; Returning or uncertain findings wait here for your review.{overnight?.lastRun?.finishedAt?` Last run ${new Date(overnight.lastRun.finishedAt).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}: tracker ${overnight.lastRun.tracker?.ok?`matched ${overnight.lastRun.tracker.matched} of ${overnight.lastRun.tracker.count}`:"unreadable"} · ${overnight.lastRun.webSearched||0} web-checked · ${overnight.lastRun.autoDeclared||0} auto-declared · ${overnight.lastRun.newFindings||0} for review.`:" No run yet."}{overnight?.lastRun?.stopped?" "+overnight.lastRun.stopped:""}</span>
+    {!!overnight?.lastRun?.errors?.length&&<span className="muted" style={{fontSize:12}}><AlertTriangle size={12}/> {overnight.lastRun.errors.slice(0,3).join(" · ")}</span>}
+    {overnightMsg&&<span className="muted" style={{fontSize:12}} role="status">{overnightMsg}</span>}
+   </div>
+   <style>{`.decl-tiles>button{padding:14px!important;display:flex!important;flex-direction:column;gap:6px;min-height:0}.decl-tiles h3{font-size:15px;margin:2px 0 0;line-height:1.25}.decl-tiles p{font-size:12.5px;line-height:1.35;margin:0}`}</style>
+   <div className="grid decl-tiles" style={{gridTemplateColumns:"repeat(auto-fit,minmax(178px,1fr))",gap:10}}>
+    <button className="card" style={{textAlign:"left",padding:18,display:"block",width:"100%",cursor:"pointer",borderColor:overnight?.feed?.newSince?"#34d399":undefined}} onClick={()=>{void openTimeline()}}><CalendarClock size={18}/><h3>Decision Timeline</h3><p className="muted">{overnight?.feed?.newSince?<strong style={{color:"#34d399"}}>{overnight.feed.newSince} new since your last check</strong>:"Every decision by date, newest first."}</p></button>
+    <button className="card" style={{textAlign:"left",padding:18,display:"block",width:"100%",cursor:"pointer"}} onClick={()=>setMode("scan")}><Search size={18}/><h3>Scan for draft decisions</h3><p className="muted">Search trusted sources now and review what it finds.</p></button>
+    <button className="card" style={{textAlign:"left",padding:18,display:"block",width:"100%",cursor:"pointer"}} onClick={()=>setMode("manual")}><ClipboardList size={18}/><h3>Manual Draft Declaration</h3><p className="muted">Enter players and their status; sources teach future scans.</p></button>
+    <button className="card" style={{textAlign:"left",padding:18,display:"block",width:"100%",cursor:"pointer"}} onClick={()=>{setSearch("");setMode("undecided")}}><Users size={18}/><h3>View Undecided Players</h3><p className="muted">{busy?"Loading…":`${undecidedAll.length} undecided · ${declared.size?current.length-undecidedAll.length:0} declared`}</p></button>
+    <button className="card" style={{textAlign:"left",padding:18,display:"block",width:"100%",cursor:"pointer"}} onClick={()=>{setDecidedSearch("");setDecidedTab("DECLARED");setOtOpen(false);setDecidedMsg(null);setMode("decided");void loadDecided()}}><UserCheck size={18}/><h3>View Decided Players</h3><p className="muted">Everyone declared or returning; overturn a call.</p></button>
+    
+   </div>
+   <p className="muted" style={{fontSize:12,margin:"10px 0 0"}}>Declared saves the status only. Returning moves the player and his scouting report to {draftClass+1}, so it always waits for your approval.</p></>}
+
+  {mode==="timeline"&&(()=>{
+   const items=[...decided.declared.map((d:any)=>({...d,decision:"DECLARED",at:String(d.decidedAt||d.updatedAt||""),allStar:Array.isArray(d.notes)&&d.notes.length>0&&d.notes.every((n:string)=>/^All-Star invite/.test(n)),auto:/Overnight check/.test(d.note||"")})),...decided.returning.map((r:any)=>({...r,decision:"RETURNING",at:String(r.movedAt||""),allStar:false,auto:false}))]
+    .filter(x=>x.at).map(x=>({...x,ts:Date.parse(x.at.includes("T")?x.at:x.at.replace(" ","T")+"Z")}))
+    .filter(x=>timelineFilter==="ALL"||(timelineFilter==="AUTO"?x.auto||x.allStar:x.decision===timelineFilter))
+    .sort((a,b)=>b.ts-a.ts);
+   const seenTs=timelineSeen?Date.parse(timelineSeen):0,newCount=items.filter(x=>x.ts>seenTs).length;
+   const days:{label:string;list:any[]}[]=[];
+   for(const x of items){const label=new Date(x.ts).toLocaleDateString([],{weekday:"short",month:"short",day:"numeric"});const last=days[days.length-1];if(last&&last.label===label)last.list.push(x);else days.push({label,list:[x]})}
+   let dividerShown=false;
+   return <>
+    <h3>Decision Timeline <span className="muted">· {draftClass} class{timelineSeen?` · ${newCount} new since ${new Date(timelineSeen).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}`:""}</span></h3>
+    <div style={{display:"flex",gap:6,flexWrap:"wrap",margin:"6px 0 12px"}}>{([["ALL","All"],["DECLARED","Declared"],["RETURNING","Returning"],["AUTO","Found automatically"]] as const).map(([k,l])=><button key={k} className={"small"+(timelineFilter===k?"":" ghost")} onClick={()=>setTimelineFilter(k)}>{l}</button>)}</div>
+    {decidedBusy&&<p className="muted">Loading…</p>}
+    {!decidedBusy&&!items.length&&<p className="muted">No decisions recorded yet.</p>}
+    <div style={{maxHeight:"58vh",overflowY:"auto"}}>{days.map(d=><div key={d.label} style={{marginBottom:14}}>
+     <div className="ey" style={{position:"sticky",top:0,background:"#071426",padding:"4px 0",zIndex:1}}>{d.label}</div>
+     {d.list.map((x:any)=>{const isNew=x.ts>seenTs;const divider=!isNew&&!dividerShown&&timelineSeen&&newCount>0;if(divider)dividerShown=true;return <div key={x.decision+x.playerId}>
+      {divider&&<div className="muted" style={{fontSize:12,borderTop:"1px dashed #31527f",margin:"8px 0",paddingTop:6}}>Your last check · everything above is new</div>}
+      <div className="card" style={{padding:10,marginBottom:6,display:"flex",gap:10,alignItems:"flex-start",borderColor:isNew&&timelineSeen?"#34d399":undefined}}>
+       {x.headshotUrl?<img src={x.headshotUrl} alt="" width={36} height={36} style={{borderRadius:18,objectFit:"cover",background:"#0d223d",flex:"0 0 auto"}} onError={e=>{(e.currentTarget as HTMLImageElement).style.visibility="hidden"}}/>:<div style={{width:36,height:36,flex:"0 0 auto"}}/>}
+       <div style={{flex:1,minWidth:0}}>
+        <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"}}>
+         <strong>{x.name}</strong><span className="muted">{x.position} · {x.college}</span>
+         <span style={{fontSize:11,fontWeight:800,padding:"1px 7px",borderRadius:9,background:x.decision==="DECLARED"?"#34d39922":"#fbbf2422",color:COLOR[x.decision]}}>{x.allStar?"All-Star invite":LABEL[x.decision]}</span>
+         {x.auto&&<span style={{fontSize:11,padding:"1px 7px",borderRadius:9,border:"1px solid #31527f"}} title="Saved by the overnight check"><Moon size={10}/> Overnight</span>}
+         {isNew&&timelineSeen&&<span style={{fontSize:11,fontWeight:800,color:"#34d399"}}>NEW</span>}
+         <span className="muted" style={{fontSize:12,marginLeft:"auto"}}>{new Date(x.ts).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}</span>
+        </div>
+        {x.note&&<div className="muted" style={{fontSize:12,marginTop:2}}>{x.note}</div>}
+        {!!x.sources?.length&&<div style={{display:"flex",gap:10,flexWrap:"wrap",marginTop:4,fontSize:12}}>{x.sources.slice(0,4).map((src:any,i:number)=><a key={i} href={src.url} target="_blank" rel="noreferrer" style={{display:"inline-flex",gap:4,alignItems:"center"}}><ExternalLink size={11}/>{src.outlet||"Source"}</a>)}</div>}
+       </div>
+      </div></div>})}
+    </div>)}</div>
+    <p className="muted" style={{fontSize:12}}>Wrong call? Use View Decided Players to overturn it.</p>
+   </>})()}
 
   {mode==="undecided"&&<><h3>Undecided players <span className="muted">· {undecided.length}</span></h3><p className="muted">{draftClass} players with no recorded decision.</p>
    <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search player, position, or college…"/>
@@ -276,7 +364,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
    <div style={{display:"flex",gap:10,flexWrap:"wrap"}}><button className="ghost small" onClick={()=>setEntries(es=>[...es,{playerId:"",decision:"DECLARED",source:""}])}><Plus size={14}/> Add another player</button><button onClick={buildManualReview}>Review before applying</button></div></div>}
 
   {phase==="review"&&mode!=="home"&&mode!=="undecided"&&<div>
-   <h3>Review {reviewKind==="scan"?"scan results":"your entries"} <span className="muted">· {rows.filter(r=>r.assessment!=="UNDECIDED").length} with a decision{reviewKind==="scan"?` of ${rows.length} scanned`:""}</span></h3>
+   <h3>Review {fromOvernight?"overnight findings":reviewKind==="scan"?"scan results":"your entries"} <span className="muted">· {rows.filter(r=>r.assessment!=="UNDECIDED").length} with a decision{reviewKind==="scan"&&!fromOvernight?` of ${rows.length} scanned`:""}</span></h3>
    <p className="muted">Check each player and source, change the final call if you disagree, then apply. Rows set to Skip are left untouched.</p>
    {scanNotes.map((n,i)=><div key={i} className="notice" style={{marginBottom:8}}><AlertTriangle size={14}/> {n}</div>)}
    <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}>
@@ -290,7 +378,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
    {hiddenCount>0&&<button className="small ghost" style={{marginTop:10}} onClick={()=>setShowUndecided(true)}>Show {hiddenCount} player{hiddenCount===1?"":"s"} with no decision found</button>}
    {showUndecided&&rows.some(r=>r.assessment==="UNDECIDED")&&<button className="small ghost" style={{marginTop:10}} onClick={()=>setShowUndecided(false)}>Hide players with no decision</button>}
    {nRet>0&&<div className="notice" style={{marginTop:14}}><AlertTriangle size={14}/> {nRet} player{nRet===1?"":"s"} will move to the {draftClass+1} class with scouting report and notes. Prior film grades are archived behind the prior-year toggle.</div>}
-   <div style={{display:"flex",justifyContent:"space-between",gap:10,marginTop:16,flexWrap:"wrap",alignItems:"center"}}><span className="muted">{nDecl} to mark Declared · {nRet} to move to {draftClass+1}</span><button className="success" disabled={applying||!pending.length} onClick={applyAll}>{applying?"Applying…":pending.length?`Apply ${pending.length} decision${pending.length===1?"":"s"}`:"Nothing to apply"}</button></div>
+   <div style={{display:"flex",justifyContent:"space-between",gap:10,marginTop:16,flexWrap:"wrap",alignItems:"center"}}><span className="muted">{nDecl} to mark Declared · {nRet} to move to {draftClass+1}</span><span style={{display:"flex",gap:8,flexWrap:"wrap"}}>{fromOvernight&&<button className="ghost" disabled={applying} onClick={async()=>{await markOvernightReviewed(rows.filter(r=>r.state!=="error").map(r=>r.playerId));home()}} title="Clear these from the overnight list without applying anything">Mark reviewed, apply nothing</button>}<button className="success" disabled={applying||!pending.length} onClick={applyAll}>{applying?"Applying…":pending.length?`Apply ${pending.length} decision${pending.length===1?"":"s"}`:"Nothing to apply"}</button></span></div>
   </div>}
 
   {busy&&mode!=="scan"&&<p className="muted">Loading…</p>}
