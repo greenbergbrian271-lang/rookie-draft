@@ -48,6 +48,40 @@ export function classifyDecision(text:string):"DECLARED"|"RETURNING"|null{
 }
 
 type Segment={text:string;url:string;when:string};
+
+// X accounts: first X's public embed timeline (structured posts), then the page reader as a fallback.
+function decodeHtml(s:string){return s.replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">")}
+async function readXSyndication(handle:string):Promise<Segment[]>{
+  const r=await fetch("https://syndication.twitter.com/srv/timeline-profile/screen-name/"+encodeURIComponent(handle),{cache:"no-store",signal:AbortSignal.timeout(12000),headers:{"user-agent":"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15","accept":"text/html"}});
+  if(!r.ok)throw new Error("X embed feed HTTP "+r.status);
+  const html=await r.text(),m=/<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/.exec(html);
+  if(!m)throw new Error("X embed feed had no posts");
+  const data=JSON.parse(m[1]);
+  const entries:any[]=data?.props?.pageProps?.timeline?.entries||[];
+  const out:Segment[]=[];
+  for(const e of entries){
+    const t=e?.content?.tweet;if(!t)continue;
+    const base=t.retweeted_status||t;
+    const text=decodeHtml(String(base.full_text||base.text||""));
+    const user=String(base.user?.screen_name||handle),id=String(base.id_str||t.id_str||"");
+    if(!text||!id)continue;
+    const d=Date.parse(String(t.created_at||""));
+    out.push({text,url:`https://x.com/${user}/status/${id}`,when:Number.isFinite(d)?new Date(d).toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:"America/New_York"}):""});
+  }
+  if(!out.length)throw new Error("X embed feed returned 0 posts");
+  return out;
+}
+export async function readSource(src:PrioritySource):Promise<{segs:Segment[];reader:string;sample:string;notes:string[]}>{
+  const notes:string[]=[];
+  if(src.kind==="x"){
+    try{const segs=await readXSyndication(src.value);return {segs,reader:"X embed feed",sample:segs.slice(0,2).map(x=>x.text).join(" | ").slice(0,300),notes}}
+    catch(e:any){notes.push(String(e?.message||e))}
+  }
+  const {text}=await fetchAllStarSource(src.url);
+  const segs=segmentsFor(src,text);
+  if(src.kind==="x"&&!segs.length)notes.push("page reader returned no posts (X often hides profiles from logged-out readers)");
+  return {segs,reader:"page reader",sample:text.replace(/\s+/g," ").slice(0,300),notes};
+}
 // X profile pages (read through the same reader the all-star check uses) list each post after its status link: "[Dec 11](https://x.com/h/status/123) text…".
 function segmentsFor(src:PrioritySource,text:string):Segment[]{
   if(src.kind==="x"){
@@ -62,7 +96,7 @@ function segmentsFor(src:PrioritySource,text:string):Segment[]{
 const norm=(s:string)=>" "+normalizePlayerName(s)+" ";
 const schoolWords=(college:string)=>String(college||"").toLowerCase().replace(/\(.*?\)/g," ").replace(/\b(university|of|the|college|state)\b/g," ").split(/[^a-z]+/).filter(w=>w.length>=4);
 
-export type PriorityReport={label:string;url:string;ok:boolean;error?:string;posts:number;matched:number};
+export type PriorityReport={label:string;url:string;ok:boolean;error?:string;posts:number;matched:number;reader?:string;sample?:string;notes?:string[]};
 export async function priorityMatches(draftClass:number,playerIds:number[],only?:PrioritySource[]):Promise<{sources:PriorityReport[];results:any[]}>{
   const c=await ensureTursoSchema();
   const list=only||await loadPrioritySources(c);
@@ -73,8 +107,7 @@ export async function priorityMatches(draftClass:number,playerIds:number[],only?
   const results=new Map<number,any>(),sources:PriorityReport[]=[];
   for(const src of list){
     try{
-      const {text}=await fetchAllStarSource(src.url);
-      const segs=segmentsFor(src,text);let matched=0;
+      const read=await readSource(src),segs=read.segs;let matched=0;
       for(const seg of segs){
         const hay=norm(seg.text);
         for(const {p,key} of keyed){
@@ -95,7 +128,7 @@ export async function priorityMatches(draftClass:number,playerIds:number[],only?
           matched++;
         }
       }
-      sources.push({label:src.label,url:src.url,ok:true,posts:segs.length,matched});
+      sources.push({label:src.label,url:src.url,ok:segs.length>0,error:segs.length?undefined:"No posts could be read ("+(read.notes.join("; ")||"empty page")+")",posts:segs.length,matched,reader:read.reader,sample:read.sample,notes:read.notes});
     }catch(e:any){sources.push({label:src.label,url:src.url,ok:false,error:String(e?.message||"Could not read").slice(0,160),posts:0,matched:0})}
   }
   return {sources,results:[...results.values()]};

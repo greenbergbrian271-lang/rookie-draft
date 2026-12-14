@@ -73,7 +73,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
    if(!r.ok)throw new Error(j.error||"Request failed");
    if(Array.isArray(j.sources))setPrio(j.sources);
    if(body.action==="add")setPrioInput("");
-   if(body.action==="test"){const rep=j.report||{};setPrioMsg({id:body.id,text:!rep.ok?"Couldn't read it: "+(rep.error||"unknown error"):`Read ${rep.posts} post${rep.posts===1?"":"s"}. `+(j.found?.length?"Found: "+j.found.map((f:any)=>f.name+" → "+(f.decision==="RETURNING"?"Returning":"Declared")+(f.confidence==="Low"?" (unsure)":"")).join("; "):"No declare/return news about your undecided players right now.")})}
+   if(body.action==="test"){const rep=j.report||{};setPrioMsg({id:body.id,text:!rep.ok?"Couldn't read it: "+(rep.error||"unknown error"):`Read ${rep.posts} recent post${rep.posts===1?"":"s"}${rep.reader?" via "+rep.reader:""}. `+(j.found?.length?"Found: "+j.found.map((f:any)=>f.name+" → "+(f.decision==="RETURNING"?"Returning":"Declared")+(f.confidence==="Low"?" (unsure)":"")).join("; "):"No declare/return news about your undecided players right now.")})}
   }catch(e:any){setPrioMsg({id:body.id||"add",text:e?.message||"Request failed"})}
   finally{setPrioBusy("")}
  }

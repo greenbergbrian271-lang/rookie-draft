@@ -5,8 +5,20 @@ export const dynamic="force-dynamic";
 export const maxDuration=60;
 
 // GET -> the "check these sources first" list.
-export async function GET(){
-  try{return Response.json({sources:await loadPrioritySources()})}
+// GET ?try=@handle&draftClass=2027 -> read-only dry run of one X account (nothing saved), to check the reader works.
+export async function GET(req:Request){
+  try{
+    const u=new URL(req.url),t=u.searchParams.get("try");
+    if(t){
+      const src=parseSourceInput(t);
+      if(!src||src.kind!=="x")return Response.json({error:"try= takes an X handle"},{status:400});
+      const draftClass=Number(u.searchParams.get("draftClass"))||2027,c=await ensureTursoSchema();
+      const ids=(rows(await c.execute({sql:"select id from players where draft_class=? and id not in (select player_id from workflow_tags where tag in ('DECLARES','ALL_STAR'))",args:[draftClass]})) as any[]).map(r=>Number(r.id));
+      const r=await priorityMatches(draftClass,ids,[src]);
+      return Response.json({report:r.sources[0],found:r.results.map(f=>({playerId:f.playerId,decision:f.decision,confidence:f.confidence,summary:f.summary}))});
+    }
+    return Response.json({sources:await loadPrioritySources()})
+  }
   catch(e:any){return Response.json({error:e?.message||"Could not load sources."},{status:500})}
 }
 
