@@ -80,7 +80,7 @@ export async function readSource(src:PrioritySource):Promise<{segs:Segment[];rea
   const {text}=await fetchAllStarSource(src.url);
   const segs=segmentsFor(src,text);
   if(src.kind==="x"&&!segs.length)notes.push("page reader returned no posts (X often hides profiles from logged-out readers)");
-  return {segs,reader:"page reader",sample:text.replace(/\s+/g," ").slice(0,300),notes};
+  return {segs,reader:"page reader",sample:(process.env.VERCEL_ENV==="preview"?text.slice(0,3000):text.replace(/\s+/g," ").slice(0,300)),notes};
 }
 // X profile pages (read through the same reader the all-star check uses) list each post after its status link: "[Dec 11](https://x.com/h/status/123) text…".
 function segmentsFor(src:PrioritySource,text:string):Segment[]{
