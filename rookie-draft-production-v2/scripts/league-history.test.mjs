@@ -4,8 +4,8 @@ const {follow,summarize,scoreTrade}=__test;
 // Trade A (2024): roster 1 gets player P1 + 2025 1st (orig 2); roster 2 gets player P2.
 // Roster 1 later trades P1 to roster 3 for P3 (still on roster 1); the 2025 1st is used on R1 who is later dropped.
 const trades=[
-  {id:"B",ts:300,wk:202409,season:2024,week:9,rosters:[1,3],got:new Map([[1,[{kind:"player",id:"P3"}]],[3,[{kind:"player",id:"P1"}]]])},
-  {id:"A",ts:100,wk:202402,season:2024,week:2,rosters:[1,2],got:new Map([[1,[{kind:"player",id:"P1"},{kind:"pick",season:2025,round:1,orig:2}]],[2,[{kind:"player",id:"P2"}]]])},
+  {id:"B",ts:300,wk:202409,season:2024,week:9,rosters:[1,3],got:new Map([[1,[{kind:"player",id:"P3"}]],[3,[{kind:"player",id:"P1"}]]]),gave:new Map([[1,1],[3,1]])},
+  {id:"A",ts:100,wk:202402,season:2024,week:2,rosters:[1,2],got:new Map([[1,[{kind:"player",id:"P1"},{kind:"pick",season:2025,round:1,orig:2}]],[2,[{kind:"player",id:"P2"}]]]),gave:new Map([[1,1],[2,2]])},
 ];
 const ix={key:"k",leagueId:"L",name:"League",seasons:[2024,2025],trades,tradeById:new Map(trades.map(t=>[t.id,t])),
   playerMoves:new Map([
@@ -41,6 +41,11 @@ const m1=sum.managers.find(m=>m.rosterId===1);
 assert.deepEqual(m1.eras,[{name:"Old1",from:2024,to:2024},{name:"New1",from:2025,to:2025}]);
 assert.deepEqual(m1.roster.map(p=>p.name),["Player Three","Player P4","Player P0"]); // arrival order, unknown last
 assert.equal(m1.trades,2);assert.equal(m1.origins.traded,1);assert.equal(m1.faabSpent,40);assert.equal(m1.futurePicks[0].via,"Two");
+// Packaged later with an outside piece: only half of the return counts.
+trades[0].gave.set(1,2);
+const half=follow(ix,{kind:"player",id:"P1"},1,100,0,new Set(),202402);
+assert.equal(half.trade.share,0.5);assert.equal(half.total.points,80);assert.equal(half.total.value,2000);
+trades[0].gave.set(1,1);
 // Trade A: roster 1 got 95 pts / 4000 KTC; roster 2 got 8 pts / 0 KTC.
 const a=sum.trades.find(t=>t.id==="A").score;
 const s1=a.sides.find(x=>x.rosterId===1),s2=a.sides.find(x=>x.rosterId===2);

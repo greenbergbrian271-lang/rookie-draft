@@ -50,7 +50,8 @@ export type TreeNode = {
   status: "kept" | "traded" | "dropped" | "gone" | "drafted" | "held" | "unknown" | "faab";
   note: string;
   date: number | null;
-  trade?: { id: string; season: number; partners: string[]; got: TreeNode[] };
+  /** share = this asset's slice of that trade's return (1 of `pieces` sent), applied to what came back. */
+  trade?: { id: string; season: number; partners: string[]; got: TreeNode[]; share: number; pieces: number };
   next?: TreeNode;
   /** Starter points this asset scored for this team while it held it (before any later trade). */
   points: number;
@@ -124,7 +125,7 @@ export type LeagueHistory = {
 
 type Move = { ts: number; /** season * 100 + week (0 = offseason / draft) */ wk: number; season: number; type: "trade" | "waiver" | "free_agent" | "commissioner" | "draft"; to: number | null; from: number | null; tradeId?: string; bid?: number; label?: string };
 type PickMove = { ts: number; tradeId: string; from: number; to: number };
-type Trade = { id: string; ts: number; wk: number; season: number; week: number; rosters: number[]; got: Map<number, Asset[]> };
+type Trade = { id: string; ts: number; wk: number; season: number; week: number; rosters: number[]; got: Map<number, Asset[]>; /** pieces each roster sent (players, picks, FAAB) */ gave: Map<number, number> };
 type DraftResult = { playerId: string; by: number; label: string; ts: number; season: number; startup: boolean };
 
 type Index = {
@@ -253,8 +254,12 @@ async function buildIndex(key: string): Promise<Index> {
       const adds: Record<string, number> = t.adds || {}, drops: Record<string, number> = t.drops || {};
       if (type === "trade") {
         const tid = String(t.transaction_id);
-        const got = new Map<number, Asset[]>();
+        const got = new Map<number, Asset[]>(), gave = new Map<number, number>();
         const add = (r: number, a: Asset) => (got.get(r) || got.set(r, []).get(r)!).push(a);
+        const sent = (r: number) => gave.set(r, (gave.get(r) || 0) + 1);
+        for (const [pid, r] of Object.entries(adds)) if (drops[pid] != null && num(drops[pid]) !== num(r)) sent(num(drops[pid]));
+        for (const p of t.draft_picks || []) sent(num(p.previous_owner_id));
+        for (const w of t.waiver_budget || []) if (num(w.amount) > 0) sent(num(w.sender));
         for (const [pid, r] of Object.entries(adds)) { add(num(r), { kind: "player", id: pid }); pushMove(pid, { ts, wk, season: s.season, type: "trade", to: num(r), from: drops[pid] != null ? num(drops[pid]) : null, tradeId: tid }); }
         for (const p of t.draft_picks || []) {
           const season = num(p.season), round = num(p.round), orig = num(p.roster_id), to = num(p.owner_id), from = num(p.previous_owner_id);
@@ -266,7 +271,7 @@ async function buildIndex(key: string): Promise<Index> {
         // Dropped in the same trade (to make roster room) without going to another team.
         for (const [pid, r] of Object.entries(drops)) if (adds[pid] == null) pushMove(pid, { ts, wk, season: s.season, type: "trade", to: null, from: num(r), tradeId: tid });
         const rosters = [...new Set<number>([...(t.roster_ids || []).map(num), ...got.keys()])];
-        trades.push({ id: tid, ts, wk, season: s.season, week: num(t.leg), rosters, got });
+        trades.push({ id: tid, ts, wk, season: s.season, week: num(t.leg), rosters, got, gave });
       } else {
         const kind = type === "waiver" ? "waiver" : type === "free_agent" ? "free_agent" : "commissioner";
         for (const [pid, r] of Object.entries(adds)) {
@@ -372,8 +377,9 @@ function startedPoints(ix: Index, roster: number, pid: string, from: number, to:
 
 type Base = Omit<TreeNode, "points" | "value" | "total">;
 function node(base: Base, points = 0, value = 0): TreeNode {
-  const kids = [...(base.trade?.got || []), ...(base.next ? [base.next] : [])];
-  const total = kids.reduce((t, k) => ({ points: t.points + k.total.points, value: t.value + k.total.value }), { points, value });
+  const share = base.trade?.share ?? 1;
+  const kids = [...(base.trade?.got || []).map((k) => ({ k, f: share })), ...(base.next ? [{ k: base.next, f: 1 }] : [])];
+  const total = kids.reduce((t, { k, f }) => ({ points: t.points + f * k.total.points, value: t.value + f * k.total.value }), { points, value });
   return { ...base, points, value, total: { points: Math.round(total.points * 100) / 100, value: Math.round(total.value) } };
 }
 
@@ -418,11 +424,13 @@ function viaTrade(ix: Index, view: AssetView, roster: number, tradeId: string, d
   if (!t) return node({ asset: view, status: "unknown", note: "Traded", date: null }, ownPoints);
   const got = (t.got.get(roster) || []).map((a) => follow(ix, a, roster, t.ts, depth + 1, seen, t.wk));
   const partners = t.rosters.filter((r) => r !== roster).map((r) => nameIn(ix, t.season, r));
-  return node({ asset: view, status: "traded", note: `Traded to ${partners.join(" & ") || "another team"}`, date: t.ts, trade: { id: t.id, season: t.season, partners, got } }, ownPoints);
+  // Packaged with other pieces: this asset gets an equal slice of what came back.
+  const pieces = Math.max(1, t.gave.get(roster) || 1);
+  return node({ asset: view, status: "traded", note: `Traded to ${partners.join(" & ") || "another team"}`, date: t.ts, trade: { id: t.id, season: t.season, partners, got, share: 1 / pieces, pieces } }, ownPoints);
 }
 
 /** Below this many combined starter points the points comparison isn't meaningful yet. */
-export const MIN_POINTS = 25;
+export const MIN_POINTS = 100;
 /** A side within this much of an even split counts as even (e.g. 45–55% in a two-team trade). */
 export const EVEN_BAND = 0.05;
 

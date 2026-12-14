@@ -45,7 +45,7 @@ function Node({n}:{n:TreeNode}){
       {(n.points>0||n.value>0)&&<span className="lh-nums">{n.points>0&&<>{n0(n.points)} pts</>}{n.points>0&&n.value>0&&" · "}{n.value>0&&<>{n0(n.value)} KTC</>}</span>}
       {(n.trade||n.next)&&(n.total.points>0||n.total.value>0)&&<span className="lh-nums total" title="This asset plus everything it turned into">Σ {n0(n.total.points)} pts · {n0(n.total.value)} KTC</span>}
     </div>
-    {n.trade&&<>{n.trade.got.length?<><div className="lh-for">for</div><ul className="lh-tree">{n.trade.got.map((c,i)=><Node key={i} n={c}/>)}</ul></>:<div className="lh-for">for nothing in return</div>}</>}
+    {n.trade&&<>{n.trade.got.length?<><div className="lh-for">for{n.trade.pieces>1&&<span className="lh-share"> · 1 of {n.trade.pieces} pieces sent, so {Math.round(n.trade.share*100)}% of this return counts</span>}</div><ul className="lh-tree">{n.trade.got.map((c,i)=><Node key={i} n={c}/>)}</ul></>:<div className="lh-for">for nothing in return</div>}</>}
     {n.next&&<ul className="lh-tree">{<Node n={n.next}/>}</ul>}
   </li>;
 }
@@ -196,7 +196,7 @@ export default function LeagueHistoryView({leagueKey}:{leagueKey:string}){
       .lh-tree-box{margin-top:8px;border-top:1px solid #20395f;padding-top:6px}.lh-tree-side h4{font-size:11px;color:#8ea5c4;margin:8px 0 4px;font-weight:700}
       ul.lh-tree{list-style:none;margin:0;padding-left:14px;border-left:2px solid #20395f}ul.lh-tree.top{padding-left:0;border:0}ul.lh-tree li{margin:5px 0}
       .lh-node{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px}.lh-node small{color:#6c84a6;font-size:10px}.lh-status{font-size:11px;color:#8ea5c4}.lh-status.kept{color:#62e889;font-weight:700}.lh-status.traded{color:#ffd88a}.lh-status.drafted{color:#dce8f6}.lh-status.held{color:#75ebe7}
-      .lh-for{font-size:10px;color:#6c84a6;margin:2px 0 0 4px;text-transform:uppercase;letter-spacing:.06em}
+      .lh-share{text-transform:none;letter-spacing:0;color:#ffd88a}.lh-for{font-size:10px;color:#6c84a6;margin:2px 0 0 4px;text-transform:uppercase;letter-spacing:.06em}
       .lh-more{width:100%;padding:9px;background:#0c1930;border:1px solid #20395f;color:#75ebe7;border-radius:8px;cursor:pointer}
       .lh-picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:8px}.lh-pick h4{margin:0;font-size:13px;color:#dce8f6}.lh-pick h4 small{font-weight:400;color:#7f97b6;font-size:11px}
       .lh-chain{display:flex;flex-wrap:wrap;gap:3px;margin:6px 0;font-size:11px}.lh-chain b{background:#122640;border-radius:5px;padding:2px 6px;font-weight:600}.lh-chain i{color:#6c84a6;font-style:normal;margin:0 2px}
