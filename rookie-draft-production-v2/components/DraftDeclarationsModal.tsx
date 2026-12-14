@@ -39,6 +39,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
  const [entries,setEntries]=useState<{playerId:string;decision:"DECLARED"|"RETURNING";source:string}[]>([{playerId:"",decision:"DECLARED",source:""}]);
  const cancel=useRef(false),[startedAt,setStartedAt]=useState(0);
  const [decided,setDecided]=useState<{declared:Decided[];returning:Decided[]}>({declared:[],returning:[]}),[decidedTab,setDecidedTab]=useState<"DECLARED"|"RETURNING">("DECLARED"),[decidedSearch,setDecidedSearch]=useState(""),[decidedBusy,setDecidedBusy]=useState(false),[otOpen,setOtOpen]=useState(false),[otSel,setOtSel]=useState<number[]>([]),[otSearch,setOtSearch]=useState(""),[otSource,setOtSource]=useState(""),[otBusy,setOtBusy]=useState(false),[otResults,setOtResults]=useState<Record<number,{ok:boolean;text:string}>>({}),[decidedMsg,setDecidedMsg]=useState<{type:"ok"|"err";text:string}|null>(null),[rateWait,setRateWait]=useState(false);
+ const [backFrom,setBackFrom]=useState(""),[backProg,setBackProg]=useState<{id:string;text:string}|null>(null);
  const [prio,setPrio]=useState<any[]>([]),[prioInput,setPrioInput]=useState(""),[prioBusy,setPrioBusy]=useState(""),[prioMsg,setPrioMsg]=useState<{id:string;text:string}|null>(null);
  const [tracker,setTracker]=useState(""),[trackerEdit,setTrackerEdit]=useState(false),[trackerDraft,setTrackerDraft]=useState(""),[trackerSaving,setTrackerSaving]=useState(false),[trackerErr,setTrackerErr]=useState("");
 
@@ -76,6 +77,31 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
    if(body.action==="test"){const rep=j.report||{};setPrioMsg({id:body.id,text:!rep.ok?"Couldn't read it: "+(rep.error||"unknown error"):`Read ${rep.posts} recent post${rep.posts===1?"":"s"}${rep.reader?" via "+rep.reader:""}. `+(j.found?.length?"Found: "+j.found.map((f:any)=>f.name+" → "+(f.decision==="RETURNING"?"Returning":"Declared")+(f.confidence==="Low"?" (unsure)":"")).join("; "):"No declare/return news about your undecided players right now.")})}
   }catch(e:any){setPrioMsg({id:body.id||"add",text:e?.message||"Request failed"})}
   finally{setPrioBusy("")}
+ }
+ // Search back: walk one week at a time from today back to the chosen date, collecting decisions for the review table.
+ async function searchBack(src:any){
+  const start=backFrom||`${draftClass-1}-11-01`,startTs=Date.parse(start+"T00:00:00Z");
+  if(!Number.isFinite(startTs))return;
+  const windows:{from:string;to:string}[]=[];
+  for(let end=Date.now();end>startTs;end-=7*86400000){const from=Math.max(startTs,end-7*86400000);windows.push({from:new Date(from).toISOString().slice(0,10),to:new Date(end).toISOString().slice(0,10)})}
+  setPrioBusy("back:"+src.id);setPrioMsg(null);
+  const found=new Map<number,any>(),notOnList=new Set<string>();let posts=0,err="";
+  for(let i=0;i<windows.length;i++){
+   const w=windows[i];setBackProg({id:src.id,text:`Searching ${w.from} → ${w.to} (${i+1} of ${windows.length})…`});
+   try{
+    const r=await fetch("/api/draft-declarations/priority-sources",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"searchback",id:src.id,draftClass,...w})}),j=await r.json().catch(()=>({}));
+    if(!r.ok){err=r.status===429?"The search service refused (quota or rate limit): "+(j.error||""):(j.error||"Search failed");break}
+    posts+=Number(j.found||0);for(const n of j.notOnList||[])notOnList.add(n);
+    for(const x of j.results||[])if(!found.has(Number(x.playerId)))found.set(Number(x.playerId),x);
+   }catch(e:any){err=e?.message||"Network error";break}
+   if(i+1<windows.length)await new Promise(r=>setTimeout(r,6000));
+  }
+  setBackProg(null);setPrioBusy("");
+  const list=[...found.values()];
+  if(!list.length){setPrioMsg({id:src.id,text:(err?err+" ":"")+(posts?`Found ${posts} announcement${posts===1?"":"s"}, none about your undecided players.`:err?"":"No declare/return announcements found in that range.")+(notOnList.size?" Not on your list: "+[...notOnList].slice(0,8).join("; ")+".":"")});return}
+  setRows(list.map((x:any)=>({playerId:Number(x.playerId),name:x.name,position:x.position,college:x.college||"",assessment:x.decision,confidence:x.confidence,summary:x.summary,evidence:x.evidence||[],call:(x.confidence==="High"||x.confidence==="Medium")?x.decision:"SKIP"})));
+  setScanNotes([`Search back on ${src.label} from ${start}: ${posts} announcement${posts===1?"":"s"} found, ${list.length} about your undecided players.`+(err?" Stopped early: "+err:"")+(notOnList.size?" Not on your list: "+[...notOnList].slice(0,10).join("; ")+".":"")]);
+  setShowUndecided(false);setReviewKind("scan");setFromOvernight(false);setMode("scan");setPhase("review");setError("");
  }
  async function saveTracker(){
   setTrackerSaving(true);setTrackerErr("");
@@ -254,11 +280,13 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
      {prio.map((s:any)=><div key={s.id} style={{display:"grid",gap:4}}>
       <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
        <a href={s.url} target="_blank" rel="noreferrer" style={{display:"inline-flex",gap:4,alignItems:"center",fontWeight:700}}><ExternalLink size={12}/>{s.label}</a><span className="muted" style={{fontSize:12}}>{s.kind==="x"?"X account":"Web page"}</span>
-       <span style={{marginLeft:"auto",display:"flex",gap:6}}><button className="small ghost" disabled={!!prioBusy} onClick={()=>prioAction({action:"test",id:s.id},"test:"+s.id)}>{prioBusy==="test:"+s.id?"Checking…":"Test"}</button><button className="small ghost" disabled={!!prioBusy} onClick={()=>prioAction({action:"remove",id:s.id},"rm:"+s.id)}>Remove</button></span>
+       <span style={{marginLeft:"auto",display:"flex",gap:6}}><button className="small ghost" disabled={!!prioBusy} onClick={()=>prioAction({action:"test",id:s.id},"test:"+s.id)}>{prioBusy==="test:"+s.id?"Checking…":"Test"}</button><button className="small ghost" disabled={!!prioBusy} onClick={()=>{void searchBack(s)}} title="Search older posts with Google Search (uses the web-search quota)">{prioBusy==="back:"+s.id?"Searching…":"Search back"}</button><button className="small ghost" disabled={!!prioBusy} onClick={()=>prioAction({action:"remove",id:s.id},"rm:"+s.id)}>Remove</button></span>
       </div>
+      {backProg?.id===s.id&&<span className="muted" style={{fontSize:12}} role="status">{backProg?.text}</span>}
       {prioMsg?.id===s.id&&<span className="muted" style={{fontSize:12}} role="status">{prioMsg?.text}</span>}
      </div>)}
      {!prio.length&&<span className="muted" style={{fontSize:12}}>None yet.</span>}
+     {!!prio.length&&<label className="muted" style={{fontSize:12,display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>Search back to <input type="date" value={backFrom||`${draftClass-1}-11-01`} max={new Date().toISOString().slice(0,10)} onChange={e=>setBackFrom(e.target.value)} style={{width:"auto"}}/> <span>Search back uses Google Search (your Gemini key), one search per week of posts. Results go to the review table.</span></label>}
      <div style={{display:"flex",gap:8}}><input style={{flex:1}} value={prioInput} onChange={e=>setPrioInput(e.target.value)} placeholder="@handle or https://link" onKeyDown={e=>{if(e.key==="Enter"&&!prioBusy&&prioInput.trim())void prioAction({action:"add",input:prioInput},"add")}}/><button className="small" disabled={!!prioBusy||!prioInput.trim()} onClick={()=>prioAction({action:"add",input:prioInput},"add")}>{prioBusy==="add"?"Adding…":"Add"}</button></div>
      {prioMsg?.id==="add"&&<div className="notice" role="alert">{prioMsg?.text}</div>}
     </div>

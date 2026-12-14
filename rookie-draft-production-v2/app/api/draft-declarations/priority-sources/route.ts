@@ -1,5 +1,6 @@
 import {ensureTursoSchema,rows} from "@/lib/turso";
 import {loadPrioritySources,savePrioritySources,parseSourceInput,priorityMatches} from "@/lib/draft-declarations-priority";
+import {searchBackSource,ScanConfigError} from "@/lib/draft-declarations-scan";
 
 export const dynamic="force-dynamic";
 export const maxDuration=60;
@@ -43,6 +44,14 @@ export async function POST(req:Request){
       const r=await priorityMatches(draftClass,ids,[src]);
       const names=new Map((rows(await c.execute({sql:"select id,name from players where draft_class=?",args:[draftClass]})) as any[]).map(p=>[Number(p.id),String(p.name)]));
       return Response.json({ok:true,report:r.sources[0],found:r.results.map(f=>({name:names.get(f.playerId)||"",decision:f.decision,confidence:f.confidence,summary:f.summary}))});
+    }
+    if(x?.action==="searchback"){
+      // One date window per call; the popup walks back through the windows and collects the results for review.
+      const src=list.find(s=>s.id===String(x?.id||""));if(!src)return Response.json({error:"Source not found."},{status:404});
+      const from=String(x?.from||"").slice(0,10),to=String(x?.to||"").slice(0,10);
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to))return Response.json({error:"from and to dates required"},{status:400});
+      try{return Response.json({ok:true,...await searchBackSource(src,Number(x?.draftClass)||2027,from,to)})}
+      catch(e:any){const msg=String(e?.message||"Search failed");return Response.json({error:msg},{status:e instanceof ScanConfigError?503:/RESOURCE_EXHAUSTED|\b429\b|quota/i.test(msg)?429:500})}
     }
     return Response.json({error:"Unknown action"},{status:400});
   }catch(e:any){return Response.json({error:e?.message||"Request failed"},{status:500})}

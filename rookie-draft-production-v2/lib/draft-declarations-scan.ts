@@ -143,3 +143,50 @@ export async function searchDecisions(playerIds:number[]):Promise<{results:Resul
     return {results,searchesRun:(cand?.groundingMetadata?.webSearchQueries||[]).length};
 }
 
+
+// "Search back" for one priority source: ask Google Search (through Gemini) for that account's / site's declare-or-return
+// posts in a date window, then match the players it names against the undecided players locally. Used ad hoc from the
+// gear settings to cover posts older than what the direct read can see. Everything it finds goes to the review table.
+export async function searchBackSource(src:{kind:"x"|"web";value:string;url:string;label:string},draftClass:number,from:string,to:string){
+  const apiKey=process.env.GEMINI_API_KEY;
+  if(!apiKey)throw new ScanConfigError("GEMINI_API_KEY is not configured for this deployment, so Search back is unavailable.");
+  const where=src.kind==="x"
+    ?`posts on X by @${src.value} (x.com/${src.value}), plus news articles that quote or embed those posts. Useful searches: site:x.com/${src.value} returning, site:x.com/${src.value} "return to", site:x.com/${src.value} declare, site:x.com/${src.value} "NFL Draft", "${src.value}" returning to school`
+    :`the page ${src.url} and other pages on ${hostOf(src.url)}`;
+  const text=`Today is ${new Date().toISOString().slice(0,10)}. Using Google Search, find ${where}, published between ${from} and ${to}, in which a college football player announced either (a) he is RETURNING to school / staying in college for another season instead of entering the ${draftClass} NFL Draft, or (b) he is DECLARING for the ${draftClass} NFL Draft.
+Rules:
+- Only include announcements you actually found, each with its real URL (the post itself if you found it, otherwise the article quoting it). Never guess.
+- A transfer-portal move is NOT a return unless the post says he is staying at / returning to his school.
+- Ignore coaches, recruits, and news from earlier years.
+Return ONLY a JSON array (no markdown), as many items as you found, in this shape:
+[{"name":"Full Name","school":"School","position":"QB","decision":"RETURNING"|"DECLARED","date":"YYYY-MM-DD","url":"https://...","quote":"short quote of the post"}]`;
+  const json=await callGemini(text,apiKey);
+  const cand=json?.candidates?.[0];
+  const out=(cand?.content?.parts||[]).map((x:any)=>String(x?.text||"")).join("");
+  const grounded=new Set<string>();
+  for(const ch of cand?.groundingMetadata?.groundingChunks||[]){const w=ch?.web||{};const t=String(w.title||"").toLowerCase().replace(/^www\./,"");if(t.includes("."))grounded.add(t);const h=hostOf(String(w.uri||""));if(h&&!/vertexaisearch|googleapis/.test(h))grounded.add(h)}
+  const isGrounded=(h:string)=>[...grounded].some(g=>g===h||g.endsWith("."+h)||h.endsWith("."+g));
+  const learned=await loadLearnedHosts();
+  const c=await ensureTursoSchema();
+  const players=rows(await c.execute({sql:"select id,name,position,college from players where draft_class=? and id not in (select player_id from workflow_tags where tag in ('DECLARES','ALL_STAR'))",args:[draftClass]})) as any[];
+  const byName=new Map<string,any[]>();for(const p of players){const k=normalizePlayerName(p.name);if(k)(byName.get(k)||byName.set(k,[]).get(k)!).push(p)}
+  const results:any[]=[],notOnList:string[]=[];let found=0;
+  for(const o of parseArray(out)){
+    const decision=String(o?.decision||"").toUpperCase();if(decision!=="RETURNING"&&decision!=="DECLARED")continue;
+    const url=String(o?.url||""),host=hostOf(url);if(!host)continue;
+    const kind=hostMatches(host,TRUSTED_HOSTS)?"news":isOfficialSchoolHost(host)?"official":hostMatches(host,SOCIAL_HOSTS)?"social":hostMatches(host,learned)?"learned":(src.kind==="web"&&host===hostOf(src.url))?"learned":null;
+    if(!kind)continue;
+    found++;
+    const cands=byName.get(normalizePlayerName(String(o?.name||"")))||[];
+    const p=cands.find(x=>schoolsAgree(x.college||"",String(o?.school||"")))||(cands.length===1?cands[0]:null);
+    if(!p){notOnList.push(String(o?.name||"")+(o?.school?" ("+o.school+")":""));continue}
+    if(results.some(r=>r.playerId===Number(p.id)))continue;
+    const schoolOk=schoolsAgree(p.college||"",String(o?.school||"")),g=isGrounded(host);
+    const confidence=g&&schoolOk?"High":g||schoolOk?"Medium":"Low";
+    const quote=String(o?.quote||"").slice(0,240);
+    results.push({playerId:Number(p.id),name:String(p.name),position:String(p.position||""),college:String(p.college||""),decision,confidence,
+      summary:`${src.label}${o?.date?" ("+String(o.date).slice(0,10)+")":""}: ${quote||"reported "+(decision==="RETURNING"?"returning to school":"declaring")}`,
+      evidence:[{outlet:host==="x.com"||host==="twitter.com"?src.label+" on X":host,url,headline:quote.slice(0,140),date:String(o?.date||"").slice(0,10),claim:quote,kind,grounded:g}]});
+  }
+  return {results,found,notOnList:notOnList.slice(0,30),searchesRun:(cand?.groundingMetadata?.webSearchQueries||[]).length};
+}
