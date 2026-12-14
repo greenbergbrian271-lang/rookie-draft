@@ -1,6 +1,6 @@
 import {after} from "next/server";
 import {ensureTursoSchema,rows} from "@/lib/turso";
-import {ensureAutoTables,loadPending,loadLastRun,runAutoCheck,chainNext,inDeclarationWindow,feedStatus,markFeedSeen} from "@/lib/draft-declarations-auto";
+import {ensureAutoTables,loadPending,loadLastRun,runAutoCheck,chainNext,inDeclarationWindow,feedStatus,markFeedSeen,loadLightRun} from "@/lib/draft-declarations-auto";
 
 export const dynamic="force-dynamic";
 export const maxDuration=60;
@@ -11,8 +11,8 @@ export async function GET(req:Request){
     const draftClass=Number(new URL(req.url).searchParams.get("draftClass")||0);
     if(!draftClass)return Response.json({error:"draftClass required"},{status:400});
     const c=await ensureTursoSchema();
-    const [pending,lastRun,feed]=await Promise.all([loadPending(c,draftClass),loadLastRun(c),feedStatus(c,draftClass)]);
-    return Response.json({draftClass,pending,lastRun:lastRun&&lastRun.draftClass===draftClass?lastRun:null,inWindow:inDeclarationWindow(),feed});
+    const [pending,lastRun,feed,light]=await Promise.all([loadPending(c,draftClass),loadLastRun(c),feedStatus(c,draftClass),loadLightRun(c)]);
+    return Response.json({draftClass,pending,lastRun:lastRun&&lastRun.draftClass===draftClass?lastRun:null,inWindow:inDeclarationWindow(),feed,light:light&&light.draftClass===draftClass?light:null});
   }catch(e:any){return Response.json({error:e?.message||"Could not load overnight results."},{status:500})}
 }
 

@@ -213,3 +213,30 @@ export async function markFeedSeen(c:any,draftClass:number){
   await c.execute({sql:"insert into settings(key,value,updated_at) values(?,?,?) on conflict(key) do update set value=excluded.value,updated_at=excluded.updated_at",args:[feedSeenKey(draftClass),now,now]});
   return now;
 }
+
+// Light pass (every ~3 hours, Dec–Jan): only the master tracker and "check these sources first". No web search, so no
+// search quota. X profiles only show their most recent posts, so reading them often is what catches a busy reporter's news.
+export const LIGHT_KEY="draft_declarations_light_last_run";
+export async function runLightPass(){
+  const c=await ensureTursoSchema();await ensureAutoTables(c);
+  const draftClass=await activeDraftClass(c);
+  const ids=(rows(await c.execute({sql:"select id from players where draft_class=? and id not in (select player_id from workflow_tags where tag in ('DECLARES','ALL_STAR'))",args:[draftClass]})) as any[]).map(r=>Number(r.id));
+  const state:AutoRunState={night:nightKey(),draftClass,startedAt:new Date().toISOString(),hops:1,trigger:"schedule",tracker:null,undecided:ids.length,newFindings:0,autoDeclared:0,autoDeclaredNames:[],webSearched:0,webCalls:0,remaining:0,errors:[]};
+  const applied=new Set<number>();
+  try{
+    const tm=await trackerMatches(draftClass,ids);
+    state.tracker={ok:tm.tracker.ok,url:tm.tracker.url,count:tm.tracker.count,matched:tm.tracker.matched||0,error:tm.tracker.error};
+    for(const r of tm.results)await handleFinding(c,draftClass,r,"tracker",state,applied);
+  }catch(e:any){state.errors.push("Tracker: "+(e?.message||"failed"))}
+  try{
+    const pr=await priorityMatches(draftClass,ids.filter(id=>!applied.has(id)));
+    for(const r of pr.results)await handleFinding(c,draftClass,r,"priority",state,applied);
+    state.priority={sources:pr.sources.length,read:pr.sources.filter(s=>s.ok).length,found:pr.results.length,failed:pr.sources.filter(s=>!s.ok).map(s=>s.label)};
+  }catch(e:any){state.errors.push("Priority sources: "+(e?.message||"failed"))}
+  state.finishedAt=new Date().toISOString();
+  await c.execute({sql:"insert into settings(key,value,updated_at) values(?,?,?) on conflict(key) do update set value=excluded.value,updated_at=excluded.updated_at",args:[LIGHT_KEY,JSON.stringify(state),state.finishedAt]});
+  return state;
+}
+export async function loadLightRun(c:any):Promise<AutoRunState|null>{
+  try{const r=rows(await c.execute({sql:"select value from settings where key=?",args:[LIGHT_KEY]}))[0] as any;return r?JSON.parse(String(r.value)):null}catch{return null}
+}

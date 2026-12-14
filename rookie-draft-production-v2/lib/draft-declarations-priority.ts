@@ -80,7 +80,7 @@ export async function readSource(src:PrioritySource):Promise<{segs:Segment[];rea
   const {text}=await fetchAllStarSource(src.url);
   const segs=segmentsFor(src,text);
   if(src.kind==="x"&&!segs.length)notes.push("page reader returned no posts (X often hides profiles from logged-out readers)");
-  return {segs,reader:"page reader",sample:(process.env.VERCEL_ENV==="preview"?text.slice(0,3000):text.replace(/\s+/g," ").slice(0,300)),notes};
+  return {segs,reader:"page reader",sample:text.replace(/\s+/g," ").slice(0,300),notes};
 }
 // X profile pages (read through the same reader the all-star check uses) list each post after its status link: "[Dec 11](https://x.com/h/status/123) text…".
 function segmentsFor(src:PrioritySource,text:string):Segment[]{
@@ -88,7 +88,11 @@ function segmentsFor(src:PrioritySource,text:string):Segment[]{
     const re=/\[([^\]]{1,20})\]\((https:\/\/(?:x|twitter)\.com\/[A-Za-z0-9_]+\/status\/\d+)[^)]*\)/g;
     const hits:{at:number;end:number;url:string;when:string}[]=[];let m:RegExpExecArray|null;
     while((m=re.exec(text)))hits.push({at:m.index,end:m.index+m[0].length,url:m[2],when:m[1]});
-    return hits.map((h,i)=>({text:text.slice(h.end,Math.min(i+1<hits.length?hits[i+1].at:text.length,h.end+1200)),url:h.url,when:h.when}));
+    if(hits.length)return hits.map((h,i)=>({text:text.slice(h.end,Math.min(i+1<hits.length?hits[i+1].at:text.length,h.end+1200)),url:h.url,when:h.when}));
+    // Other layout: "## Name's posts" followed by one "*   post text" bullet per post (no per-post links).
+    const body=text.slice(Math.max(0,text.search(/##[^\n]*posts/i)));
+    const items=body.split(/\n\s*\*\s{1,4}/).slice(1).map(t=>t.trim()).filter(t=>t.length>20);
+    return items.map(t=>{const link=/https:\/\/(?:x|twitter)\.com\/[A-Za-z0-9_]+\/status\/\d+/.exec(t);return {text:t.slice(0,1200),url:link?link[0]:src.url,when:""}});
   }
   return [{text,url:src.url,when:""}];
 }
