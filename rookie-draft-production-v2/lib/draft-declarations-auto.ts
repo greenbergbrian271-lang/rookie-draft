@@ -16,12 +16,14 @@ const GAP_MS=6000;             // spacing between web searches, to stay under th
 const NEW_BATCH_CUTOFF_MS=26000; // inside one 60s function run, don't start a new web search after this point
 const WEB_RECHECK_HOURS=44;    // each undecided player gets a web check about every other night (the tracker is read every night)
 const MAX_WEB_CALLS_PER_NIGHT=45;
-export const MAX_HOPS=14;      // a night's run is split into short back-to-back runs; this caps how many
+export const MAX_HOPS=14;
+const MAX_BUSY_HITS=4;          // per pass: give up for the night after this many "busy / too many requests" refusals
+const BUSY_PAUSE_MS=15000;      // after a refusal, the next short run waits this long before trying again      // a night's run is split into short back-to-back runs; this caps how many
 
 export type AutoRunState={
   night:string;draftClass:number;startedAt:string;finishedAt?:string;hops:number;trigger:"schedule"|"manual";
   tracker:{ok:boolean;url:string;count:number;matched:number;error?:string}|null;
-  undecided:number;newFindings:number;autoDeclared:number;autoDeclaredNames:string[];webSearched:number;webCalls:number;remaining:number;stopped?:string;errors:string[];
+  undecided:number;newFindings:number;busyHits?:number;lastBusyAt?:string;lastError?:string;passes?:number;autoDeclared:number;autoDeclaredNames:string[];webSearched:number;webCalls:number;remaining:number;stopped?:string;errors:string[];
 };
 
 const ET="America/New_York";
@@ -93,14 +95,16 @@ async function markChecked(c:any,draftClass:number,ids:number[],col:"last_tracke
   await c.batch(ids.map(id=>({sql:`insert into draft_declaration_checks(player_id,draft_class,${col},last_result) values(?,?,?,?) on conflict(player_id,draft_class) do update set ${col}=excluded.${col},last_result=coalesce(excluded.last_result,draft_declaration_checks.last_result)`,args:[id,draftClass,now,result?.get(id)||null]})),"write");
 }
 
-export async function runAutoCheck(opts:{hop:number;trigger:"schedule"|"manual"}):Promise<{state:AutoRunState;chain:boolean}>{
+export async function runAutoCheck(opts:{hop:number;trigger:"schedule"|"manual";backupPass?:boolean}):Promise<{state:AutoRunState;chain:boolean}>{
   const t0=Date.now(),c=await ensureTursoSchema();
   await ensureAutoTables(c);
   const draftClass=await activeDraftClass(c),night=nightKey();
   const prev=await loadLastRun(c);
-  const continuing=opts.hop>0&&prev&&prev.night===night&&prev.draftClass===draftClass;
+  // Later short runs of the same night continue the same record; so does the 5:30 AM backup pass (tracker already read).
+  const continuing=(opts.hop>0||!!opts.backupPass)&&prev&&prev.night===night&&prev.draftClass===draftClass;
   const applied=new Set<number>();
   const state:AutoRunState=continuing?{...prev!,autoDeclared:prev!.autoDeclared||0,autoDeclaredNames:[...(prev!.autoDeclaredNames||[])],errors:[...(prev!.errors||[])]}:{night,draftClass,startedAt:new Date().toISOString(),hops:0,trigger:opts.trigger,tracker:null,undecided:0,newFindings:0,autoDeclared:0,autoDeclaredNames:[],webSearched:0,webCalls:0,remaining:0,errors:[]};
+  if(continuing&&opts.backupPass&&opts.hop===0){state.busyHits=0;state.stopped=undefined;state.passes=(state.passes||1)+1}
   const note=(m:string)=>{if(!state.errors.includes(m))state.errors.push(m)};
 
   // Undecided = in the active class with no Declared / All-Star tag (same definition the popup uses).
@@ -131,8 +135,11 @@ export async function runAutoCheck(opts:{hop:number;trigger:"schedule"|"manual"}
 
   let stop="";
   if(!process.env.GEMINI_API_KEY)stop="Web search is not configured (GEMINI_API_KEY), so only the tracker was checked.";
-  let i=0;
-  while(!stop&&i<queue.length&&state.webCalls<MAX_WEB_CALLS_PER_NIGHT&&Date.now()-t0<NEW_BATCH_CUTOFF_MS){
+  // If the last short run was refused as busy, pause before trying again (per-minute limits reset quickly).
+  let paused=false;
+  if(!stop&&state.lastBusyAt&&queue.length){const since=Date.now()-Date.parse(state.lastBusyAt);if(since<BUSY_PAUSE_MS){await new Promise(r=>setTimeout(r,BUSY_PAUSE_MS-since));paused=true}}
+  let i=0,busy=false;
+  while(!stop&&!busy&&i<queue.length&&state.webCalls<MAX_WEB_CALLS_PER_NIGHT&&Date.now()-t0<NEW_BATCH_CUTOFF_MS+(paused?8000:0)){
     const batch=queue.slice(i,i+BATCH),began=Date.now();
     try{
       const {results}=await searchDecisions(batch);
@@ -142,21 +149,29 @@ export async function runAutoCheck(opts:{hop:number;trigger:"schedule"|"manual"}
       state.webSearched+=batch.length;i+=batch.length;
     }catch(e:any){
       const msg=String(e?.message||"failed");
+      state.lastError=msg.slice(0,300);
       if(e instanceof ScanConfigError)stop=msg;
-      else if(/RESOURCE_EXHAUSTED|\b429\b|rate/i.test(msg))stop="The search service hit its rate limit; the rest will be picked up tomorrow night.";
+      else if(/per ?day|PerDay|daily/i.test(msg))stop="The search service's daily limit is used up ("+msg.slice(0,160)+"). The rest roll to tomorrow night.";
+      else if(/RESOURCE_EXHAUSTED|\b429\b|\b50[234]\b|UNAVAILABLE|overloaded|try again/i.test(msg)){
+        // Busy or too many requests: keep this batch, end this short run, and let the next one retry after a pause.
+        state.busyHits=(state.busyHits||0)+1;state.lastBusyAt=new Date().toISOString();busy=true;
+        if(state.busyHits>=MAX_BUSY_HITS)stop="The search service kept refusing requests ("+msg.slice(0,160)+"). The rest roll to the next run.";
+      }
       else{note("Web search: "+msg.slice(0,160));i+=batch.length} // skip this batch, try it again next night
     }
     state.webCalls++;
+    if(busy)break;
+    if(state.lastBusyAt&&!busy)state.lastBusyAt=undefined;
     const wait=GAP_MS-(Date.now()-began);
-    if(wait>0&&i<queue.length&&Date.now()-t0+wait<NEW_BATCH_CUTOFF_MS)await new Promise(r=>setTimeout(r,wait));
+    if(wait>0&&i<queue.length&&Date.now()-t0+wait<NEW_BATCH_CUTOFF_MS+(paused?8000:0))await new Promise(r=>setTimeout(r,wait));
   }
   if(stop)state.stopped=stop;
   state.remaining=Math.max(0,queue.length-i);
-  state.hops=opts.hop+1;
+  state.hops=(continuing?(prev!.hops||0):0)+1;
   state.finishedAt=new Date().toISOString();
   if(!stop&&state.remaining>0&&state.webCalls>=MAX_WEB_CALLS_PER_NIGHT)state.stopped="Reached tonight's web-search cap; the rest roll to tomorrow night.";
   await saveRun(c,state);
-  return {state,chain:!stop&&state.remaining>0&&state.webCalls<MAX_WEB_CALLS_PER_NIGHT&&state.hops<MAX_HOPS};
+  return {state,chain:!stop&&state.remaining>0&&state.webCalls<MAX_WEB_CALLS_PER_NIGHT&&opts.hop+1<MAX_HOPS};
 }
 
 // Hand off to the next short run without waiting for it (each Vercel function run is capped at 60s).
