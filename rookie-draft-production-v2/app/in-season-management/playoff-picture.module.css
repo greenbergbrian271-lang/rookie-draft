@@ -19,7 +19,8 @@
 .pairing{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;padding:7px 8px;border-radius:7px;background:#0a1629;margin-bottom:6px;font-size:12px}
 .pairing:last-child{margin-bottom:0}
 .mine{box-shadow:inset 0 0 0 1px rgba(32,226,221,.65);background:rgba(32,226,221,.08)}
-.team{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.team{min-width:0;overflow-wrap:anywhere;line-height:1.35}
+.team button,.team a{white-space:normal;text-align:inherit;max-width:100%;display:inline;overflow:visible}
 .team b{margin-right:5px;color:#9fb5d3;font-size:10px}
 .team small{display:block;color:#7890b1;font-size:10px}
 .right{text-align:right}
@@ -32,7 +33,10 @@
 .note{margin:12px 0 0;color:#7890b1;font-size:10px;line-height:1.5}
 @media(max-width:900px){.rounds{grid-template-columns:1fr}}
 
-.team .scoreLine b{margin:0 5px 0 0;color:#fff;font-size:12px}
+.team .scoreLine{display:flex;flex-wrap:wrap;align-items:center;gap:3px 5px;margin-top:2px}
+.right .scoreLine{justify-content:flex-end}
+.scoreLine .boost,.scoreLine .won{margin-left:0}
+.team .scoreLine b{margin:0;color:#fff;font-size:12px}
 .boost,.won{display:inline-block;margin-left:5px;padding:1px 6px;border-radius:999px;font-size:9px;font-style:normal;font-weight:900;white-space:nowrap}
 .scoreLine .boost:first-child{margin-left:0}
 .boost{background:rgba(32,226,221,.14);color:#7ff0ec}
