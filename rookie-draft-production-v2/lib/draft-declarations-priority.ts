@@ -78,7 +78,7 @@ export async function readSource(src:PrioritySource):Promise<{segs:Segment[];rea
     catch(e:any){notes.push(String(e?.message||e))}
   }
   const {text}=await fetchAllStarSource(src.url);
-  const segs=segmentsFor(src,text);
+  const segs=segmentsFor(src,src.kind==="web"?decodeHtml(text).replace(/&#x27;|&#39;/g,"'"):text);
   if(src.kind==="x"&&!segs.length)notes.push("page reader returned no posts (X often hides profiles from logged-out readers)");
   return {segs,reader:"page reader",sample:text.replace(/\s+/g," ").slice(0,300),notes};
 }
@@ -116,15 +116,30 @@ export async function priorityMatches(draftClass:number,playerIds:number[],only?
         const hay=norm(seg.text);
         for(const {p,key} of keyed){
           const at=hay.indexOf(key);if(at<0)continue;
-          let window=seg.text;
-          if(src.kind==="web"){const m=new RegExp(String(p.name).trim().replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/\s+/g,"\\s+"),"i").exec(seg.text);const i=m?m.index:-1;if(i<0)continue;window=seg.text.slice(Math.max(0,i-400),i+400)}
-          let decision=classifyDecision(window||seg.text.slice(0,800));
+          let window=seg.text,decision:"DECLARED"|"RETURNING"|null=null;
           if(src.kind==="web"){
-            // Tracker tables ("Luke Hasz | Returning | TE | Ole Miss …"): the status right after the name wins.
-            const m=new RegExp(String(p.name).trim().replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/\s+/g,"\\s+"),"i").exec(seg.text);
-            const fwd=m?seg.text.slice(m.index+m[0].length,m.index+m[0].length+140):"";
-            const r=/\bReturn(ing|s)?\b/i.test(fwd),d=/\bDeclar(ed|es|ing)\b/i.test(fwd);
-            if(r!==d)decision=r?"RETURNING":"DECLARED";
+            // Pages: look at every mention of the full name. Tracker tables put a status right after the name
+            // ("Luke Hasz Returning · Dec. 2", "Junior Sherrill WR Vanderbilt No. 105 Declared"); the first status word wins,
+            // and statuses that aren't a decision (All-Star Invite, Opting out, Undecided…) count as no call.
+            const nameRe=new RegExp(String(p.name).trim().replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/'/g,"['’ʼ`´]?").replace(/\s+/g,"\\s+"),"gi");
+            const calls=new Set<string>();let firstAt=-1,m:RegExpExecArray|null;
+            while((m=nameRe.exec(seg.text))){
+              if(firstAt<0)firstAt=m.index;
+              const fwd=seg.text.slice(m.index+m[0].length,m.index+m[0].length+70);
+              const t=/\b(Returning|Declared|All-Star Invite|Opting out|Undecided|Not announced|Transfer|Out \()/i.exec(fwd);
+              if(t){const w=t[1].toLowerCase();if(w==="returning")calls.add("RETURNING");else if(w==="declared")calls.add("DECLARED");else calls.add("OTHER");continue}
+              // Prose: only the sentence that names him.
+              const a=Math.max(seg.text.lastIndexOf(". ",m.index),seg.text.lastIndexOf("\n",m.index))+1;
+              let b=seg.text.indexOf(". ",m.index+m[0].length);if(b<0||b-m.index>400)b=m.index+300;
+              const c=classifyDecision(seg.text.slice(a,b));if(c)calls.add(c);
+            }
+            if(firstAt<0)continue;
+            window=seg.text.slice(Math.max(0,firstAt-60),firstAt+340);
+            const real=[...calls].filter(x=>x!=="OTHER");
+            if(calls.has("OTHER")&&!real.length)continue;
+            decision=real.length===1?real[0] as any:null; // conflicting calls on one page: skip
+          }else{
+            decision=classifyDecision(window||seg.text.slice(0,800));
           }
           if(!decision)continue;
           if(PORTAL_RE.test(window)&&decision==="RETURNING"&&!/\b(return(ing)? to|staying|stay(s)? in school|run(ning)? it back)\b/i.test(window))continue; // a transfer isn't a return-to-school call by itself
