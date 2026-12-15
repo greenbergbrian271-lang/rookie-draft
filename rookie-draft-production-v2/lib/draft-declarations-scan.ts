@@ -2,6 +2,7 @@ import {ensureTursoSchema,rows} from "@/lib/turso";
 import {TRUSTED_HOSTS,SOCIAL_HOSTS,hostOf,hostMatches,isOfficialSchoolHost,loadLearnedHosts,loadTrackerUrl} from "@/lib/draft-declarations";
 import {loadPrioritySources} from "@/lib/draft-declarations-priority";
 import {readTracker,schoolsAgree,normalizePlayerName} from "@/lib/draft-tracker";
+import {playerNameSimilarity} from "@/lib/player-name";
 
 // Shared by the Draft Declarations popup (/api/draft-declarations/scan) and the overnight check (/api/cron/draft-declarations),
 // so both follow exactly the same rules: tracker first, then trusted-source web search.
@@ -73,17 +74,19 @@ export async function trackerMatches(draftClass:number,playerIds:number[]):Promi
   const host=hostOf(url),outlet=host==="nfl.com"?"NFL.com tracker":host||"Tracker";
   const results:any[]=[],unmatched:string[]=[],used=new Set<number>();
   for(const e of read.entries){
-    const cands=byName.get(normalizePlayerName(e.name))||[];
+    let cands=byName.get(normalizePlayerName(e.name))||[],fuzzy=false;
+    // Spelling differences ("Sherril" vs "Sherrill"): same school and a near-identical name.
+    if(!cands.length){cands=all.filter(p=>schoolsAgree(p.college||"",e.school)&&playerNameSimilarity(p.name,e.name)>=0.85);fuzzy=cands.length===1;if(!fuzzy)cands=[]}
     const samePos=(p:any)=>String(p.position||"").toUpperCase()===e.position;
     const best=cands.find(p=>schoolsAgree(p.college||"",e.school)&&samePos(p))||cands.find(p=>schoolsAgree(p.college||"",e.school))||cands.find(samePos)||(cands.length===1?cands[0]:null);
     if(!best){unmatched.push(e.name+" ("+e.position+", "+e.school+")");continue}
     if(!wanted.has(Number(best.id))||used.has(Number(best.id)))continue; // already declared / not in this scan
     used.add(Number(best.id));
     const schoolOk=schoolsAgree(best.college||"",e.school),posOk=samePos(best);
-    const confidence=schoolOk&&posOk?"High":schoolOk||posOk?"Medium":"Low";
+    const confidence=fuzzy?"Medium":schoolOk&&posOk?"High":schoolOk||posOk?"Medium":"Low";
     const evidence:any[]=[{outlet,url,headline:"Listed under "+e.school,date:"",claim:"Listed as intending to enter the "+draftClass+" draft.",kind:hostMatches(host,TRUSTED_HOSTS)?"news":"learned",grounded:true}];
     if(e.url){const h=hostOf(e.url);evidence.push({outlet:"Announcement linked by the tracker"+(h?" ("+h+")":""),url:e.url,headline:"",date:"",claim:"",kind:"tracker",grounded:true})}
-    results.push({playerId:Number(best.id),decision:"DECLARED",confidence,summary:"Listed on the "+outlet+" under "+e.school+(schoolOk&&posOk?".":" (school/position differs from your list, so check it).") ,evidence,via:"tracker"});
+    results.push({playerId:Number(best.id),decision:"DECLARED",confidence,summary:"Listed on the "+outlet+" under "+e.school+(fuzzy?` as "${e.name}" (spelled differently from your list).`:schoolOk&&posOk?".":" (school/position differs from your list, so check it).") ,evidence,via:"tracker"});
   }
   return {tracker:{ok:true,url,count:read.entries.length,matched:results.length,unmatched:unmatched.slice(0,40)},results};
 }

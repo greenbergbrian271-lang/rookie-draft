@@ -12,7 +12,7 @@ export async function GET(req:Request){
     const u=new URL(req.url),t=u.searchParams.get("try");
     if(t){
       const src=parseSourceInput(t);
-      if(!src||src.kind!=="x")return Response.json({error:"try= takes an X handle"},{status:400});
+      if(!src||(src.kind!=="x"&&process.env.VERCEL_ENV!=="preview"))return Response.json({error:"try= takes an X handle"},{status:400}); // web pages only on protected previews
       const draftClass=Number(u.searchParams.get("draftClass"))||2027,c=await ensureTursoSchema();
       const ids=(rows(await c.execute({sql:"select id from players where draft_class=? and id not in (select player_id from workflow_tags where tag in ('DECLARES','ALL_STAR'))",args:[draftClass]})) as any[]).map(r=>Number(r.id));
       const r=await priorityMatches(draftClass,ids,[src]);

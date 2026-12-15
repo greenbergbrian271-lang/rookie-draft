@@ -23,7 +23,7 @@ const BUSY_PAUSE_MS=15000;      // after a refusal, the next short run waits thi
 
 export type AutoRunState={
   night:string;draftClass:number;startedAt:string;finishedAt?:string;hops:number;trigger:"schedule"|"manual";
-  tracker:{ok:boolean;url:string;count:number;matched:number;error?:string}|null;
+  tracker:{ok:boolean;url:string;count:number;matched:number;error?:string;unmatched?:string[]}|null;
   undecided:number;newFindings:number;priority?:{sources:number;read:number;found:number;failed:string[]};busyHits?:number;lastBusyAt?:string;lastError?:string;passes?:number;autoDeclared:number;autoDeclaredNames:string[];webSearched:number;webCalls:number;remaining:number;stopped?:string;errors:string[];
 };
 
@@ -117,7 +117,7 @@ export async function runAutoCheck(opts:{hop:number;trigger:"schedule"|"manual";
   if(!continuing){
     try{
       const tm=await trackerMatches(draftClass,ids);
-      state.tracker={ok:tm.tracker.ok,url:tm.tracker.url,count:tm.tracker.count,matched:tm.tracker.matched||0,error:tm.tracker.error};
+      state.tracker={ok:tm.tracker.ok,url:tm.tracker.url,count:tm.tracker.count,matched:tm.tracker.matched||0,error:tm.tracker.error,unmatched:(tm.tracker.unmatched||[]).slice(0,20)};
       for(const r of tm.results)await handleFinding(c,draftClass,r,"tracker",state,applied);
       await markChecked(c,draftClass,ids,"last_tracker_at",new Map(tm.results.map((r:any)=>[Number(r.playerId),"DECLARED (tracker)"])));
       if(!tm.tracker.ok)note("Tracker: "+(tm.tracker.error||"could not be read"));

@@ -118,7 +118,14 @@ export async function priorityMatches(draftClass:number,playerIds:number[],only?
           const at=hay.indexOf(key);if(at<0)continue;
           let window=seg.text;
           if(src.kind==="web"){const m=new RegExp(String(p.name).trim().replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/\s+/g,"\\s+"),"i").exec(seg.text);const i=m?m.index:-1;if(i<0)continue;window=seg.text.slice(Math.max(0,i-400),i+400)}
-          const decision=classifyDecision(window||seg.text.slice(0,800));
+          let decision=classifyDecision(window||seg.text.slice(0,800));
+          if(src.kind==="web"){
+            // Tracker tables ("Luke Hasz | Returning | TE | Ole Miss …"): the status right after the name wins.
+            const m=new RegExp(String(p.name).trim().replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/\s+/g,"\\s+"),"i").exec(seg.text);
+            const fwd=m?seg.text.slice(m.index+m[0].length,m.index+m[0].length+140):"";
+            const r=/\bReturn(ing|s)?\b/i.test(fwd),d=/\bDeclar(ed|es|ing)\b/i.test(fwd);
+            if(r!==d)decision=r?"RETURNING":"DECLARED";
+          }
           if(!decision)continue;
           if(PORTAL_RE.test(window)&&decision==="RETURNING"&&!/\b(return(ing)? to|staying|stay(s)? in school|run(ning)? it back)\b/i.test(window))continue; // a transfer isn't a return-to-school call by itself
           const schoolNamed=schoolWords(p.college).some(w=>window.toLowerCase().includes(w));
