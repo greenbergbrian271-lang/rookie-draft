@@ -14,6 +14,7 @@ import {
   type StandingRow,
   type TeamData,
 } from "./in-season";
+import { roundName, roundWeeksFor } from "./season-sim";
 
 /* ---------- data the API route supplies ---------- */
 
@@ -228,7 +229,10 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
 function roundLabels(league: LeagueData, weeks: number[]): string[] {
   const format = playoffFormat(league);
   if (format.weeks) return ["Round 1", "Round 2", "Final"];
-  return weeks.map((_, i) => (i === weeks.length - 1 ? "Championship" : `Round ${i + 1}`));
+  // Same names as the bracket. Rounds can last two weeks, so work out which round each week belongs to.
+  const rounds = roundWeeksFor(format.teams, Number(league.settings?.playoff_round_type ?? 0));
+  const names = rounds.flatMap((length, round) => Array.from({ length }, () => roundName(round, rounds.length)));
+  return weeks.map((_, i) => names[i] || `Round ${i + 1}`);
 }
 
 /** A group's points in a lineup: the players in a position's own slot plus any who fill a flex slot count toward their position. */
