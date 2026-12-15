@@ -12,8 +12,7 @@ import { useInSeasonState } from "./use-in-season-state";
 import LeagueOverviewView from "./league-overview-view";
 import LineupView, { type LineupOutlook } from "./lineup-view";
 import ManagersView from "./managers-view";
-import PlayoffLineupsView from "./playoff-lineups-view";
-import PlayoffBracketView from "./playoff-bracket-view";
+import PlayoffsView from "./playoffs-view";
 import ManagerModal from "./manager-modal";
 import GuillotineWaivers from "./guillotine-waivers";
 import OverviewSnapshot from "./overview-snapshot";
@@ -22,7 +21,7 @@ import type { LeagueTransactions } from "@/lib/in-season-managers";
 import type { SeasonOdds } from "@/lib/season-odds";
 import styles from "./in-season-management.module.css";
 
-type Section = "overview" | "lineups" | "playoff-lineups" | "playoff-bracket" | "league-overview" | "waivers" | "guillotine" | "players" | "managers";
+type Section = "overview" | "lineups" | "playoffs" | "league-overview" | "waivers" | "guillotine" | "players" | "managers";
 type SleeperCheck = {
   key: string;
   configuredName: string;
@@ -50,7 +49,7 @@ function displayDate(value: string | null) {
 
 export default function InSeasonManagementPage() {
   const pathname = usePathname();
-  const section: Section = pathname.endsWith("/playoff-lineups") ? "playoff-lineups" : pathname.endsWith("/playoff-bracket") ? "playoff-bracket" : pathname.endsWith("/lineups") ? "lineups" : pathname.endsWith("/league-overview") ? "league-overview" : pathname.endsWith("/waivers") ? "waivers" : pathname.endsWith("/guillotine") ? "guillotine" : pathname.endsWith("/players") ? "players" : pathname.endsWith("/managers") ? "managers" : "overview";
+  const section: Section = pathname.endsWith("/playoffs") ? "playoffs" : pathname.endsWith("/lineups") ? "lineups" : pathname.endsWith("/league-overview") ? "league-overview" : pathname.endsWith("/waivers") ? "waivers" : pathname.endsWith("/guillotine") ? "guillotine" : pathname.endsWith("/players") ? "players" : pathname.endsWith("/managers") ? "managers" : "overview";
   const [checks, setChecks] = useState<SleeperCheck[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -120,7 +119,7 @@ export default function InSeasonManagementPage() {
 
   // Playoff / title odds (season simulation) load only for the pages that show them.
   useEffect(() => {
-    if ((section !== "league-overview" && section !== "playoff-lineups" && section !== "playoff-bracket") || Object.keys(seasonOdds).length) return;
+    if ((section !== "league-overview" && section !== "playoffs") || Object.keys(seasonOdds).length) return;
     let cancelled = false;
     setOddsError("");
     fetch("/api/in-season/season-odds")
@@ -184,8 +183,7 @@ export default function InSeasonManagementPage() {
       {section === "overview" && leagueData.length > 0 && <DataHealth leagues={leagueData} />}
       {section === "managers" && <ManagersView cards={managerCards} loaded={leagueData.length > 0} txLoading={txLoading} txError={txError} onOpenManager={openManager} />}
       {section === "lineups" && <LineupView leagues={leagueData} intents={intents} onOpenManager={openManager} outlook={outlook} />}
-      {section === "playoff-lineups" && <PlayoffLineupsView leagues={leagueData} odds={seasonOdds} />}
-      {section === "playoff-bracket" && <PlayoffBracketView leagues={leagueData} odds={seasonOdds} error={oddsError} onOpenManager={openManager} />}
+      {section === "playoffs" && <PlayoffsView leagues={leagueData} odds={seasonOdds} error={oddsError} onOpenManager={openManager} />}
       {section === "league-overview" && <LeagueOverviewView leagues={leagueData} odds={seasonOdds} intents={intents} onIntent={setIntent} saveError={saveError} onOpenManager={openManager} />}
 
       {section === "guillotine" && <GuillotineWaivers onOpenManager={openManager} />}

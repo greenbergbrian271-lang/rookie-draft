@@ -1,18 +1,17 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CalendarClock, RefreshCw, Trophy } from "lucide-react";
+import { AlertTriangle, CalendarClock, RefreshCw } from "lucide-react";
 import NflPlayerName from "@/components/NflPlayerName";
-import { findMine, isGuillotine, sortLeagues, teamLabel, type LeagueData } from "@/lib/in-season";
+import { findMine, type LeagueData } from "@/lib/in-season";
 import { formatOdds } from "@/lib/season-sim";
 import type { SeasonOdds } from "@/lib/season-odds";
 import { buildPlayoffPlan, playoffWeeks, qualification, type GroupGap, type PlayoffProjectionPayload, type PlayoffTeamPlan, type PlayoffWeekPlan, type ValueBasis } from "@/lib/in-season-playoffs";
 import css from "./playoff-lineups.module.css";
 
 const BASIS_TEXT: Record<ValueBasis, string> = { projection: "", estimate: "est.", bye: "BYE", none: "no proj." };
-const STATUS_TEXT = { in: "Projected in", bubble: "On the bubble", out: "Outside" } as const;
 
-function WeekCard({ plan }: { plan: PlayoffWeekPlan }) {
+function WeekCard({ plan, rivals }: { plan: PlayoffWeekPlan; rivals: string }) {
   const ahead = plan.fieldMedian != null ? plan.total - plan.fieldMedian : null;
   return (
     <article className={css.week}>
@@ -21,7 +20,7 @@ function WeekCard({ plan }: { plan: PlayoffWeekPlan }) {
         <div className={css.total}><b>{plan.total.toFixed(1)}</b><small>projected</small></div>
       </header>
       <div className={css.fieldLine}>
-        {plan.fieldRank != null && plan.fieldSize > 1 && <span>#{plan.fieldRank} of {plan.fieldSize} playoff/bubble teams</span>}
+        {plan.fieldRank != null && plan.fieldSize > 1 && <span>#{plan.fieldRank} of {plan.fieldSize} {rivals}</span>}
         {ahead != null && plan.fieldSize > 1 && <span className={ahead >= 0 ? css.good : css.bad}>{ahead >= 0 ? "+" : ""}{ahead.toFixed(1)} vs median</span>}
       </div>
       <ul className={css.lineup}>
@@ -58,11 +57,11 @@ function WeekCard({ plan }: { plan: PlayoffWeekPlan }) {
   );
 }
 
-function GroupDetail({ group }: { group: GroupGap }) {
+function GroupDetail({ group, rivals }: { group: GroupGap; rivals: string }) {
   const best = Math.max(...group.teams.map((t) => t.avg), 1);
   return (
     <div className={css.groupDetail}>
-      <h4>{group.group}: playoff and bubble teams, ranked by projected points per week</h4>
+      <h4>{group.group}: {rivals}, ranked by projected points per week</h4>
       <ol>
         {group.teams.map((team) => (
           <li key={team.rosterId} className={team.isMine ? css.mineRow : ""}>
@@ -88,27 +87,16 @@ function myOdds(odds: SeasonOdds | undefined, league: LeagueData) {
   return odds.teams.find((t) => t.isMine) || odds.teams.find((t) => t.rosterId === mine?.rosterId) || null;
 }
 
-function TeamPanel({ league, plan, odds }: { league: LeagueData; plan: PlayoffTeamPlan; odds?: SeasonOdds }) {
-  const mo = myOdds(odds, league);
+function TeamPanel({ league, plan }: { league: LeagueData; plan: PlayoffTeamPlan }) {
   const [openGroup, setOpenGroup] = useState<string | null>(null);
-  const q = plan.qualification;
-  const mine = findMine(league);
-  const record = `${q.row.wins}-${q.row.losses}${q.row.ties ? `-${q.row.ties}` : ""}`;
+  const tradesOpen = !plan.tradeDeadlineWeek || (league.week || 0) <= plan.tradeDeadlineWeek;
+  const rivals = plan.seedsLocked ? "playoff teams" : "playoff and bubble teams";
   return (
     <section className={css.panel} aria-label={`${league.name} playoff lineups`}>
-      <div className={css.summary}>
-        <span className={`${css.pill} ${css[`status_${q.status}`]}`}>{STATUS_TEXT[q.status]} · seed {q.seed} of {q.cutoff}</span>
-        <span className={css.pill}>{record} · {q.row.pf.toFixed(1)} PF</span>
-        {q.hasBye && <span className={css.pill}>First-round bye seed</span>}
-        {mo && <span className={css.pill}>Playoffs {formatOdds(mo.playoffs)} · {odds!.byeLabel} {formatOdds(mo.bye)} · Title {formatOdds(mo.title)}</span>}
-        {plan.tradeDeadlineWeek && <span className={`${css.pill} ${css.deadline}`}>Trade deadline: Week {plan.tradeDeadlineWeek}</span>}
-        {mine && <span className={css.pill}>{teamLabel(mine)}</span>}
-      </div>
-
       {plan.dataNotes.map((note) => <p className={css.note} key={note}><AlertTriangle size={13} /> {note}</p>)}
 
       <div className={css.weakness}>
-        <h3>Weak spots to fix before the deadline</h3>
+        <h3>{tradesOpen ? `Weak spots to fix before the deadline${plan.tradeDeadlineWeek ? ` (Week ${plan.tradeDeadlineWeek})` : ""}` : "Weak spots"}</h3>
         {plan.weaknesses.length === 0 ? (
           <p className={css.clean}>No gaps stand out. Every week has a full lineup and no position group trails the playoff field.</p>
         ) : (
@@ -125,7 +113,7 @@ function TeamPanel({ league, plan, odds }: { league: LeagueData; plan: PlayoffTe
 
       {plan.groups.length > 0 && (
         <div className={css.groups}>
-          <h3>Position groups vs the other playoff and bubble teams</h3><p className={css.hint}>Tap a position to see every team ranked.</p>
+          <h3>Position groups vs the other {rivals}</h3><p className={css.hint}>Tap a position to see every team ranked.</p>
           <div className={css.groupGrid}>
             {plan.groups.map((g) => {
               const of = g.weeks[0]?.of ?? 0;
@@ -139,92 +127,58 @@ function TeamPanel({ league, plan, odds }: { league: LeagueData; plan: PlayoffTe
               );
             })}
           </div>
-          {openGroup && plan.groups.find((g) => g.group === openGroup) && <GroupDetail group={plan.groups.find((g) => g.group === openGroup)!} />}
+          {openGroup && plan.groups.find((g) => g.group === openGroup) && <GroupDetail group={plan.groups.find((g) => g.group === openGroup)!} rivals={rivals} />}
         </div>
       )}
 
       <div className={css.weeks}>
-        {plan.weeks.map((week) => <WeekCard key={week.week} plan={week} />)}
+        {plan.weeks.map((week) => <WeekCard key={week.week} plan={week} rivals={rivals} />)}
       </div>
     </section>
   );
 }
 
-/** A team shows here when the simulation gives it at least this playoff chance (or, without odds, when it is in or near the field). */
+/** A lineup plan shows when the simulation gives my team at least this playoff chance (or, without odds, when it is in or near the field). */
 const MIN_PLAYOFF_ODDS = 0.05;
 
-export default function PlayoffLineupsView({ leagues, odds = {} }: { leagues: LeagueData[]; odds?: Record<string, SeasonOdds> }) {
-  const [payload, setPayload] = useState<(PlayoffProjectionPayload & { missingWeeks?: number[] }) | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [selected, setSelected] = useState<string>("");
+function inPicture(league: LeagueData, odds?: SeasonOdds) {
+  const q = qualification(league);
+  if (!q || !playoffWeeks(league)) return false;
+  const mo = myOdds(odds, league);
+  return mo ? mo.playoffs >= MIN_PLAYOFF_ODDS : q.status !== "out";
+}
 
-  const eligibleLeagues = useMemo(() => sortLeagues(leagues).filter((l) => l.ok && !l.eliminated && !isGuillotine(l)), [leagues]);
-  const projected = useMemo(() => eligibleLeagues.filter((l) => {
-    const q = qualification(l);
-    if (!q || !playoffWeeks(l)) return false;
-    const mo = myOdds(odds[l.id], l);
-    return mo ? mo.playoffs >= MIN_PLAYOFF_ODDS : q.status !== "out";
-  }), [eligibleLeagues, odds]);
-  const notShown = useMemo(() => eligibleLeagues.filter((l) => !projected.includes(l)), [eligibleLeagues, projected]);
-  const weeksKey = useMemo(() => [...new Set(projected.flatMap((l) => playoffWeeks(l) || []))].sort((a, b) => a - b).join(","), [projected]);
+type Projections = { payload: (PlayoffProjectionPayload & { missingWeeks?: number[] }) | null; loading: boolean; error: string };
 
+/** Playoff-week projections for every league at once, fetched the first time they are needed so switching leagues is instant. */
+export function usePlayoffProjections(leagues: LeagueData[], enabled: boolean): Projections {
+  const [state, setState] = useState<Projections>({ payload: null, loading: false, error: "" });
+  const weeksKey = useMemo(() => [...new Set(leagues.filter((l) => l.ok && !l.eliminated).flatMap((l) => playoffWeeks(l) || []))].sort((a, b) => a - b).join(","), [leagues]);
   useEffect(() => {
-    if (!weeksKey) return;
+    if (!enabled || !weeksKey) return;
     let cancelled = false;
-    setLoading(true); setError("");
+    setState((cur) => ({ ...cur, loading: true, error: "" }));
     fetch(`/api/in-season/playoff-projections?weeks=${weeksKey}`)
       .then((response) => { if (!response.ok) throw new Error(`Projections returned HTTP ${response.status}`); return response.json(); })
-      .then((data) => { if (!cancelled) setPayload(data); })
-      .catch((cause) => { if (!cancelled) setError(cause instanceof Error ? cause.message : "Projections unavailable right now."); })
-      .finally(() => { if (!cancelled) setLoading(false); });
+      .then((payload) => { if (!cancelled) setState({ payload, loading: false, error: "" }); })
+      .catch((cause) => { if (!cancelled) setState((cur) => ({ ...cur, loading: false, error: cause instanceof Error ? cause.message : "Projections unavailable right now." })); });
     return () => { cancelled = true; };
-  }, [weeksKey]);
+  }, [enabled, weeksKey]);
+  return state;
+}
 
-  const plans = useMemo(() => new Map(projected.map((league) => [league.id, buildPlayoffPlan(league, payload)] as const)), [projected, payload]);
-  const active = projected.find((l) => l.id === selected) || projected[0];
-  const activePlan = active ? plans.get(active.id) : null;
-
+export default function PlayoffLineups({ league, odds, projections }: { league: LeagueData; odds?: SeasonOdds; projections: Projections }) {
+  const { payload, loading, error } = projections;
+  const shown = inPicture(league, odds);
+  const plan = useMemo(() => (shown && payload ? buildPlayoffPlan(league, payload) : null), [shown, league, payload]);
+  if (!shown) return <div className={css.empty}><strong>No playoff lineups to plan here.</strong><span>{odds?.regularSeasonOver ? "You missed the playoffs in this league." : `Lineups appear when your playoff chance is at least ${formatOdds(MIN_PLAYOFF_ODDS)}.`}</span></div>;
   return (
-    <section className={css.page}>
-      <div className={css.hero}>
-        <div className={css.icon}><Trophy size={19} /></div>
-        <div>
-          <div className={css.kicker}>Playoff planning</div>
-          <h2>Playoff Lineup Builder</h2>
-          <p>The best lineup your roster can field in each playoff week, compared with the other playoff and bubble teams in your league, so you can spot weak positions and bye-week problems while trades are still open. Projections come from Sleeper under each league&rsquo;s own scoring. Players Sleeper has not projected are labelled, never guessed.</p>
-        </div>
-      </div>
-
-      {leagues.length === 0 && <div className={css.empty}><RefreshCw size={18} /><strong>Loading Sleeper league data</strong></div>}
-      {leagues.length > 0 && projected.length === 0 && <div className={css.empty}><strong>No team is projected to make a playoff field right now.</strong><span>Teams appear here when the season simulation gives them at least a {formatOdds(MIN_PLAYOFF_ODDS)} playoff chance (or, before odds load, when they are inside the cutoff or within a win of it).</span></div>}
-
-      {projected.length > 0 && (
-        <>
-          <div className={css.tabs} role="tablist" aria-label="Teams projected to make the playoffs">
-            {projected.map((league) => {
-              const q = qualification(league)!;
-              return (
-                <button key={league.id} type="button" role="tab" aria-selected={active?.id === league.id} className={`${css.tab} ${active?.id === league.id ? css.tabOn : ""}`} onClick={() => setSelected(league.id)}>
-                  <span>{league.type}</span>
-                  <strong>{league.name}</strong>
-                  <small>{(() => { const mo = myOdds(odds[league.id], league); return mo ? `Playoffs ${formatOdds(mo.playoffs)} · seed ${q.seed}` : `${STATUS_TEXT[q.status]} · seed ${q.seed}`; })()}</small>
-                </button>
-              );
-            })}
-          </div>
-
-          {loading && !payload && <div className={css.empty}><RefreshCw size={18} className={css.spin} /><strong>Loading playoff-week projections…</strong></div>}
-          {error && <div className={css.errorBanner} role="alert"><AlertTriangle size={16} /> {error}. No lineup numbers are shown without projections.</div>}
-          {payload?.missingWeeks?.length ? <p className={css.note}><AlertTriangle size={13} /> Sleeper has no projections yet for week{payload.missingWeeks.length === 1 ? "" : "s"} {payload.missingWeeks.join(", ")}.</p> : null}
-          {active && activePlan && (payload || !loading) && <TeamPanel key={active.id} league={active} plan={activePlan} odds={odds[active.id]} />}
-        </>
-      )}
-
-      {notShown.length > 0 && (
-        <p className={css.footnote}>Not shown (outside the playoff picture or no playoff weeks defined): {notShown.map((l) => l.name).join(", ")}. Guillotine leagues have no playoffs.</p>
-      )}
-      <p className={css.footnote}>Seeds use today&rsquo;s standings. Playoff, bye and title odds come from simulating the rest of the season 100,000 times; teams under {formatOdds(MIN_PLAYOFF_ODDS)} are left out. Advice only. Lineups are set in Sleeper.</p>
-    </section>
+    <>
+      {loading && !payload && <div className={css.empty}><RefreshCw size={18} className={css.spin} /><strong>Loading playoff-week projections…</strong></div>}
+      {error && <div className={css.errorBanner} role="alert"><AlertTriangle size={16} /> {error}. No lineup numbers are shown without projections.</div>}
+      {payload?.missingWeeks?.length ? <p className={css.note}><AlertTriangle size={13} /> Sleeper has no projections yet for week{payload.missingWeeks.length === 1 ? "" : "s"} {payload.missingWeeks.join(", ")}.</p> : null}
+      {plan && <TeamPanel league={league} plan={plan} />}
+      {plan && <p className={css.footnote}>The best lineup your roster can field each week, using Sleeper projections under this league&rsquo;s scoring. Players Sleeper hasn&rsquo;t projected are labelled, never guessed. Advice only. Lineups are set in Sleeper.</p>}
+    </>
   );
 }

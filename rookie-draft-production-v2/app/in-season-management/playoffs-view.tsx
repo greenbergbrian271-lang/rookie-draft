@@ -6,6 +6,7 @@ import { isGuillotine, NISKAYUNA_FINAL_BONUS, sortLeagues, teamLabel, winBoost, 
 import { formatOdds, type BracketGame } from "@/lib/season-sim";
 import type { SeasonOdds } from "@/lib/season-odds";
 import { ManagerLink } from "./league-nav";
+import PlayoffLineups, { usePlayoffProjections } from "./playoff-lineups-view";
 import base from "./playoff-lineups.module.css";
 import css from "./playoff-bracket.module.css";
 
@@ -161,22 +162,10 @@ function LeagueBracket({ league, odds, onOpenManager }: { league: LeagueData; od
   const bonusOf = (id: string) => games.find((g) => g.kind === "bonus")?.teams.filter((t) => t.rosterId === id).reduce((sum, t) => sum + t.win, 0) || 0;
   const best = contenders[0]?.title || 1;
   const me = odds.teams.find((t) => t.isMine);
-  const mySeed = seedOf(me);
-  const champion = odds.state === "final" ? contenders.find((t) => t.title >= CERTAIN) : undefined;
   const locked = odds.regularSeasonOver;
 
   return (
     <div className={base.panel}>
-      <div className={base.summary}>
-        {champion && <span className={`${base.pill} ${base.status_in}`}>Champion: {ctx.team(champion.rosterId).label}</span>}
-        {me && me.playoffs > 0 && <>
-          {mySeed && <span className={`${base.pill} ${base.status_in}`}>You are seed {mySeed}</span>}
-          {!locked && <span className={base.pill}>Playoffs {formatOdds(me.playoffs)}</span>}
-          <span className={base.pill}>Reach the final {formatOdds(me.final)}</span>
-          <span className={base.pill}>Win it all {formatOdds(me.title)}</span>
-        </>}
-        {me && me.playoffs === 0 && <span className={`${base.pill} ${base.status_out}`}>You missed the playoffs</span>}
-      </div>
       {odds.warnings.map((w) => <p className={base.note} key={w}><AlertTriangle size={13} /> {w}</p>)}
       {odds.custom && (
         <p className={css.rules}><b>League rules:</b> seeds 1–4 are double elimination and 5–8 are single elimination. In Weeks 15 and 16 the team with more regular-season wins adds the difference to its score. A top-4 seed that wins both weeks gets +{NISKAYUNA_FINAL_BONUS} in the four-team final.</p>
@@ -227,11 +216,43 @@ function LeagueBracket({ league, odds, onOpenManager }: { league: LeagueData; od
   );
 }
 
-export default function PlayoffBracketView({ leagues, odds, error, onOpenManager }: { leagues: LeagueData[]; odds: Record<string, SeasonOdds>; error?: string; onOpenManager?: (id: string) => void }) {
+/** My standing in this league, shown above both halves of the page. */
+function Summary({ league, odds }: { league: LeagueData; odds: SeasonOdds }) {
+  const me = odds.teams.find((t) => t.isMine), seed = seedOf(me);
+  const champ = odds.state === "final" ? odds.teams.find((t) => t.title >= CERTAIN) : undefined;
+  const champTeam = champ && (league.teams || []).find((t) => t.rosterId === champ.rosterId);
+  return (
+    <div className={base.summary}>
+      {champ && <span className={`${base.pill} ${base.status_in}`}>Champion: {champTeam ? teamLabel(champTeam) : champ.name}</span>}
+      {me && me.playoffs > 0 && <>
+        {seed && <span className={`${base.pill} ${base.status_in}`}>You are seed {seed}</span>}
+        {!odds.regularSeasonOver && <span className={base.pill}>Playoffs {formatOdds(me.playoffs)}</span>}
+        <span className={base.pill}>Reach the final {formatOdds(me.final)}</span>
+        <span className={base.pill}>Win it all {formatOdds(me.title)}</span>
+      </>}
+      {me && me.playoffs === 0 && <span className={`${base.pill} ${base.status_out}`}>You missed the playoffs</span>}
+    </div>
+  );
+}
+
+type View = "bracket" | "lineups";
+
+export default function PlayoffsView({ leagues, odds, error, onOpenManager }: { leagues: LeagueData[]; odds: Record<string, SeasonOdds>; error?: string; onOpenManager?: (id: string) => void }) {
   const [selected, setSelected] = useState("");
-  useEffect(() => { setSelected(new URLSearchParams(window.location.search).get("league") || ""); }, []);
+  const [view, setView] = useState<View>("bracket");
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setSelected(params.get("league") || "");
+    if (params.get("view") === "lineups") setView("lineups");
+  }, []);
+  // Keep the league and view in the address, so a refresh or a saved link opens the same thing.
+  const go = (league: string, next: View) => {
+    setSelected(league); setView(next);
+    window.history.replaceState(null, "", `?league=${league}${next === "lineups" ? "&view=lineups" : ""}`);
+  };
   const shown = useMemo(() => sortLeagues(leagues).filter((l) => !isGuillotine(l)), [leagues]);
   const active = shown.find((l) => l.id === selected) || shown[0];
+  const projections = usePlayoffProjections(shown, view === "lineups");
   const tabsRef = useRef<HTMLDivElement>(null);
   const activeId = active?.id;
   useEffect(() => {
@@ -246,8 +267,8 @@ export default function PlayoffBracketView({ leagues, odds, error, onOpenManager
         <div className={base.icon}><Trophy size={19} /></div>
         <div>
           <div className={base.kicker}>Playoffs</div>
-          <h2>Playoff Bracket</h2>
-          <p>The bracket for each league, with every team&rsquo;s chance to win the title and each matchup along the way. Odds come from playing out the season 100,000 times.</p>
+          <h2>Playoffs</h2>
+          <p>Pick a league, then switch between its bracket and odds and your best lineup for each playoff week. Odds come from playing out the season 100,000 times.</p>
         </div>
       </div>
       {leagues.length === 0 && <div className={base.empty}><RefreshCw size={18} className={base.spin} /><strong>Loading Sleeper league data</strong></div>}
@@ -257,7 +278,7 @@ export default function PlayoffBracketView({ leagues, odds, error, onOpenManager
             {shown.map((league) => {
               const me = odds[league.id]?.teams.find((t) => t.isMine), seed = seedOf(me);
               return (
-                <button key={league.id} type="button" role="tab" aria-selected={active.id === league.id} className={`${base.tab} ${active.id === league.id ? base.tabOn : ""}`} onClick={() => setSelected(league.id)}>
+                <button key={league.id} type="button" role="tab" aria-selected={active.id === league.id} className={`${base.tab} ${active.id === league.id ? base.tabOn : ""}`} onClick={() => go(league.id, view)}>
                   <span>{league.type}</span>
                   <strong>{league.name}</strong>
                   <small>{!me ? "—" : me.playoffs === 0 ? "Missed the playoffs" : `${seed ? `Seed ${seed} · ` : ""}Title ${formatOdds(me.title)}`}</small>
@@ -265,7 +286,13 @@ export default function PlayoffBracketView({ leagues, odds, error, onOpenManager
               );
             })}
           </div>
-          {activeOdds?.games?.length
+          {activeOdds?.teams?.length ? <Summary league={active} odds={activeOdds} /> : null}
+          <div className={css.toggle} role="group" aria-label="Show">
+            <button type="button" aria-pressed={view === "bracket"} onClick={() => go(active.id, "bracket")}>Bracket &amp; odds</button>
+            <button type="button" aria-pressed={view === "lineups"} onClick={() => go(active.id, "lineups")}>Your lineups</button>
+          </div>
+          {view === "lineups" ? <PlayoffLineups key={active.id} league={active} odds={activeOdds} projections={projections} />
+            : activeOdds?.games?.length
             ? <LeagueBracket key={active.id} league={active} odds={activeOdds} onOpenManager={onOpenManager} />
             : error ? <div className={base.errorBanner} role="alert"><AlertTriangle size={16} /> {error}</div>
             : !loaded ? <div className={base.empty}><RefreshCw size={18} className={base.spin} /><strong>Working out playoff odds…</strong></div>

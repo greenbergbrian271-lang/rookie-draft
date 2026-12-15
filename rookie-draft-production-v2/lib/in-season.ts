@@ -575,7 +575,7 @@ export function buildRootingGuide(league: LeagueData, intents: Intents = {}): Ro
   const playoffTeams = format.teams;
   const byes = format.topTier;
   if (format.kind === "niskayuna" && format.regularSeasonEnd && (league.week || 0) > format.regularSeasonEnd) {
-    return { mode: "playoff-race", headline: "Playoffs are on: seeds are locked", detail: `You finished as seed ${mine.rank} of ${count}. The Playoff Bracket tab follows the league's own rules.`, items: [] };
+    return { mode: "playoff-race", headline: "Playoffs are on: seeds are locked", detail: `You finished as seed ${mine.rank} of ${count}. The Playoffs page follows the league's own rules.`, items: [] };
   }
   const byRoster = new Map(standings.map((row) => [row.team.rosterId, row]));
   const pairs = matchupPairs(league);

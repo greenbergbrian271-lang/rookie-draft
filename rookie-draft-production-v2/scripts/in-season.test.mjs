@@ -294,7 +294,7 @@ import {buildClaimSheet,orderedPairs,buildMatrix,winAt,reachableClaims,OPEN} fro
   assert.equal(Math.round(edited.rows.find(r=>r.add==="a"&&r.drop==="r3").win*100),Math.round(winAt(curve,81)*100));
 }
 
-// ---- Playoff Lineup Builder ----
+// ---- Playoffs page, your lineups ----
 {
   const {playoffWeeks,optimalLineup,weekValue,buildPlayoffPlan,qualification}=await import("../lib/in-season-playoffs.ts");
   const mk=(over)=>({id:"L",type:"Dynasty",eliminated:false,ok:true,name:"L",status:"in_season",week:13,fetchedAt:"",playoffWeekStart:15,settings:{playoff_round_type:0,trade_deadline:12},...over});
@@ -354,7 +354,7 @@ import {buildClaimSheet,orderedPairs,buildMatrix,winAt,reachableClaims,OPEN} fro
   assert.equal(none.weeks[0].total,0);assert.ok(none.dataNotes.length>0);
 }
 
-// ---- Playoff Lineup Builder: injuries, IR, bubble teams, position group detail ----
+// ---- Playoffs page, your lineups: injuries, IR, bubble teams, position group detail ----
 {
   const {buildPlayoffPlan,longTermFlag}=await import("../lib/in-season-playoffs.ts");
   const pl=(id,position,over={})=>({id,name:"P"+id,position,team:"BUF",status:"Active",injuryStatus:"",...over});
@@ -389,4 +389,8 @@ import {buildClaimSheet,orderedPairs,buildMatrix,winAt,reachableClaims,OPEN} fro
   assert.equal(rbGroup.teams[1].isMine,true);
   assert.deepEqual(rbGroup.teams[0].players.map(p=>p.name),["Par1","Par2"]);
   assert.equal(plan.weeks[0].fieldSize,3);
+  // Once the regular season is scored, the bubble team is out: compare only with teams that made it
+  const locked=buildPlayoffPlan({...lg,week:15,lastScoredLeg:14},pay);
+  assert.equal(plan.seedsLocked,false);assert.equal(locked.seedsLocked,true);
+  assert.deepEqual(locked.groups.find(g=>g.group==="RB").teams.map(t=>t.rosterId),["2","1"]);assert.equal(locked.weeks[0].fieldSize,2);
 }

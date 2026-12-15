@@ -56,3 +56,7 @@
 .roadRow small{color:#9fb5d3;font-size:12px}
 .roadRow>b{min-width:76px;color:#fff;text-align:right}
 @media(max-width:900px){.rounds{grid-template-columns:1fr;gap:20px}.round{justify-content:flex-start}.round h4{margin-bottom:0}}
+
+.toggle{display:grid;grid-template-columns:1fr 1fr;gap:4px;width:100%;max-width:420px;padding:4px;border:1px solid #20395f;border-radius:12px;background:#0a1629}
+.toggle button{min-height:40px;padding:8px 12px;border:0;border-radius:9px;background:transparent;color:#9fb5d3;font-size:13px;font-weight:800;cursor:pointer}
+.toggle button[aria-pressed="true"]{background:rgba(32,226,221,.14);color:#7ff0ec}

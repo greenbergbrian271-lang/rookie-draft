@@ -211,7 +211,7 @@ function LeagueBlock({ league, odds, intents, onIntent, onOpenManager, folded, o
         </ul>
       )}
 
-      {!guillotine && <p className={pcss.bracketLink}><Link href={`/in-season-management/playoff-bracket?league=${league.id}`}>See the playoff bracket and matchup odds →</Link></p>}
+      {!guillotine && <p className={pcss.bracketLink}><Link href={`/in-season-management/playoffs?league=${league.id}`}>See the playoff bracket and matchup odds →</Link></p>}
 
       <StandingsTable league={league} rows={standings} weekRank={weekRank} onOpenManager={onOpenManager} odds={odds} />
 

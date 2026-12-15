@@ -1,4 +1,4 @@
-// Playoff Lineup Builder: pure helpers (no fetching, no React) so the logic can be unit tested.
+// Playoffs page, "Your lineups": pure helpers (no fetching, no React) so the logic can be unit tested.
 // Advice only. Nothing here edits a lineup in Sleeper.
 import {
   buildStandings,
@@ -209,6 +209,8 @@ export type PlayoffTeamPlan = {
   groups: GroupGap[];
   weaknesses: Weakness[];
   qualification: Qualification;
+  /** The regular season is fully scored, so teams outside the cutoff are out, not on the bubble. */
+  seedsLocked: boolean;
   tradeDeadlineWeek: number | null;
   dataNotes: string[];
 };
@@ -246,7 +248,8 @@ export function buildPlayoffPlan(league: LeagueData, payload: PlayoffProjectionP
   // Playoff teams plus bubble teams (outside the cutoff but within a win of the last team in), so the comparison covers who you could face or displace.
   const wins = (r: StandingRow) => r.wins + r.ties / 2;
   const lastIn = standings[qual.cutoff - 1];
-  const fieldRows = standings.filter((row) => row.rank <= qual.cutoff || row.team.rosterId === mine.rosterId || (lastIn && wins(row) >= wins(lastIn) - 1));
+  const seedsLocked = (league.lastScoredLeg || 0) >= weeks[0] - 1;
+  const fieldRows = standings.filter((row) => row.rank <= qual.cutoff || row.team.rosterId === mine.rosterId || (!seedsLocked && lastIn && wins(row) >= wins(lastIn) - 1));
   const field = fieldRows.map((row) => row.team);
   const fieldInfo = new Map(fieldRows.map((row) => [row.team.rosterId, row]));
   const teamAcc: Record<string, Map<string, { weekPts: number[]; players: Map<string, { name: string; total: number; n: number }> }>> = {};
@@ -335,7 +338,7 @@ export function buildPlayoffPlan(league: LeagueData, payload: PlayoffProjectionP
   }));
 
   return {
-    leagueId: league.id, weeks: planWeeks, groups, qualification: qual, dataNotes,
+    leagueId: league.id, weeks: planWeeks, groups, qualification: qual, seedsLocked, dataNotes,
     tradeDeadlineWeek: Number(league.settings?.trade_deadline || 0) > 0 && Number(league.settings?.trade_deadline) < 99 ? Number(league.settings?.trade_deadline) : null,
     weaknesses: findWeaknesses(planWeeks, groups, startablePlayers(mine), slots, (mine.playerDetails || []).filter((p) => (mine.reserve || []).includes(p.id))),
   };
@@ -368,8 +371,8 @@ export function findWeaknesses(weeks: PlayoffWeekPlan[], groups: GroupGap[], ros
     if (bottomThird && g.avgGap <= -1.5) {
       out.push({
         id: `group:${g.group}`, severity: g.avgRank > of * 0.85 || g.avgGap <= -6 ? "high" : "watch", weeks: g.weeks.map((w) => w.week),
-        title: `${g.group} trails the playoff and bubble teams`,
-        detail: `Your best ${g.group} lineup projects about ${Math.abs(g.avgGap).toFixed(1)} points per week below the median playoff or bubble team and ranks about ${Math.round(g.avgRank)} of ${of}.`,
+        title: `${g.group} trails the other playoff teams`,
+        detail: `Your best ${g.group} lineup projects about ${Math.abs(g.avgGap).toFixed(1)} points per week below the median of the teams compared and ranks about ${Math.round(g.avgRank)} of ${of}.`,
       });
     }
   }
