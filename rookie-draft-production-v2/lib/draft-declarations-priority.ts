@@ -98,6 +98,11 @@ function segmentsFor(src:PrioritySource,text:string):Segment[]{
 }
 
 const norm=(s:string)=>" "+normalizePlayerName(s)+" ";
+function namesSchool(college:string,text:string){
+  const t=" "+String(text||"").toLowerCase().replace(/[^a-z0-9&]+/g," ")+" ",c=String(college||"").toLowerCase().replace(/\(.*?\)/g," ").replace(/[^a-z0-9&]+/g," ").trim();
+  if(c&&t.includes(" "+c+" "))return true; // "tcu", "lsu", "ole miss", "texas a&m"
+  return schoolWords(college).some(w=>t.includes(" "+w+" "));
+}
 const schoolWords=(college:string)=>String(college||"").toLowerCase().replace(/\(.*?\)/g," ").replace(/\b(university|of|the|college|state)\b/g," ").split(/[^a-z]+/).filter(w=>w.length>=4);
 
 export type PriorityReport={label:string;url:string;ok:boolean;error?:string;posts:number;matched:number;reader?:string;sample?:string;notes?:string[]};
@@ -124,14 +129,17 @@ export async function priorityMatches(draftClass:number,playerIds:number[],only?
             const nameRe=new RegExp(String(p.name).trim().replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/'/g,"['’ʼ`´]?").replace(/\s+/g,"\\s+"),"gi");
             const calls=new Set<string>();let firstAt=-1,m:RegExpExecArray|null;
             while((m=nameRe.exec(seg.text))){
+              // Link labels like "Open source for Luke Hasz (new tab)" are followed by the NEXT row: ignore them.
+              if(/source for\s*$/i.test(seg.text.slice(Math.max(0,m.index-20),m.index)))continue;
               if(firstAt<0)firstAt=m.index;
-              const fwd=seg.text.slice(m.index+m[0].length,m.index+m[0].length+70);
+              const fwd=seg.text.slice(m.index+m[0].length,m.index+m[0].length+70).split(/\(new tab\)|Open source for/i)[0];
               const t=/\b(Returning|Declared|All-Star Invite|Opting out|Undecided|Not announced|Transfer|Out \()/i.exec(fwd);
               if(t){const w=t[1].toLowerCase();if(w==="returning")calls.add("RETURNING");else if(w==="declared")calls.add("DECLARED");else calls.add("OTHER");continue}
               // Prose: only the sentence that names him.
               const a=Math.max(seg.text.lastIndexOf(". ",m.index),seg.text.lastIndexOf("\n",m.index))+1;
               let b=seg.text.indexOf(". ",m.index+m[0].length);if(b<0||b-m.index>400)b=m.index+300;
-              const c=classifyDecision(seg.text.slice(a,b));if(c)calls.add(c);
+              const sentence=seg.text.slice(a,b),c=classifyDecision(sentence);
+              if(c&&namesSchool(p.college,sentence))calls.add(c); // prose only counts when the same sentence names his school
             }
             if(firstAt<0)continue;
             window=seg.text.slice(Math.max(0,firstAt-60),firstAt+340);
@@ -143,7 +151,7 @@ export async function priorityMatches(draftClass:number,playerIds:number[],only?
           }
           if(!decision)continue;
           if(PORTAL_RE.test(window)&&decision==="RETURNING"&&!/\b(return(ing)? to|staying|stay(s)? in school|run(ning)? it back)\b/i.test(window))continue; // a transfer isn't a return-to-school call by itself
-          const schoolNamed=schoolWords(p.college).some(w=>window.toLowerCase().includes(w));
+          const schoolNamed=namesSchool(p.college,window);
           const confidence=decision==="DECLARED"?(schoolNamed?"High":"Low"):(schoolNamed?"High":"Medium");
           const snippet=window.replace(/\s+/g," ").trim().slice(0,220);
           const prev=results.get(Number(p.id));
