@@ -41,8 +41,8 @@
 .nums{display:flex;align-items:baseline;flex:none;gap:8px;font-variant-numeric:tabular-nums}
 .nums b{min-width:46px;color:#fff;font-size:13px;text-align:right}
 .nums small{color:#9fb5d3;font-size:12px}
-.sub{display:block;margin-top:4px;color:#9fb5d3;font-size:11px}
-.sub .boost:first-child{margin-left:0}
+.sub{display:flex;align-items:center;gap:8px;margin-top:4px;color:#9fb5d3;font-size:11px}
+.sub .boost{margin-left:0}
 .more{color:#7890b1;font-size:11px}
 .likely{margin:10px 0 0;padding-top:8px;border-top:1px solid #1a2f50;color:#9fb5d3;font-size:12px;line-height:1.5}
 .likely b{color:#cfe0f5}

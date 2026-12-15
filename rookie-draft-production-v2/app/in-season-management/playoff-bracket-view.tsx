@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, RefreshCw, Trophy } from "lucide-react";
 import { isGuillotine, NISKAYUNA_FINAL_BONUS, sortLeagues, teamLabel, winBoost, type LeagueData } from "@/lib/in-season";
 import { formatOdds, type BracketGame } from "@/lib/season-sim";
@@ -82,7 +82,7 @@ function GameCard({ game, ctx, games }: { game: BracketGame; ctx: Ctx; games: Br
                   <Name id={t.rosterId} ctx={ctx} />
                   {known && done
                     ? <span className={css.nums}><b>{score != null ? score.toFixed(2) : "—"}</b>{t.win >= CERTAIN && <em className={css.won}>Won</em>}</span>
-                    : <span className={css.nums}>{!known && <small>{formatOdds(t.reach)}</small>}<b>{formatOdds(cond)}</b></span>}
+                    : <span className={css.nums}>{t.reach < CERTAIN && <small>{formatOdds(t.reach)}</small>}<b>{formatOdds(cond)}</b></span>}
                 </div>
                 {known && !done && <div className={css.bar} aria-hidden="true"><i style={{ width: `${cond * 100}%` }} /></div>}
                 {known && (extra > 0 || (!done && (score != null || projected != null))) && (
@@ -104,15 +104,19 @@ function GameCard({ game, ctx, games }: { game: BracketGame; ctx: Ctx; games: Br
 
 /** Each opponent I could face, how likely that is, and my chance to beat them. */
 function Road({ games, myId, ctx }: { games: BracketGame[]; myId: string; ctx: Ctx }) {
-  const steps = games.map((game) => {
+  // Standard leagues: one step per round (before seeds lock I could land in either half). Niskayuna: one step per game, since each means something different.
+  const ahead = games.filter((g) => ctx.odds.lastScored < g.weeks[g.weeks.length - 1]);
+  const groups = ctx.odds.custom ? ahead.map((g) => [g]) : [...new Set(ahead.map((g) => g.round))].flatMap((round) => [ahead.filter((g) => g.round === round && g.kind !== "bye"), ahead.filter((g) => g.round === round && g.kind === "bye")]).filter((list) => list.length);
+  const steps = groups.map((list) => {
+    const game = list[0];
     const faced = new Map<string, { p: number; win: number }>();
-    for (const pair of game.pairs) {
+    for (const pair of list.flatMap((g) => g.pairs)) {
       if (pair.a !== myId && pair.b !== myId) continue;
       const opp = pair.a === myId ? pair.b : pair.a, win = pair.a === myId ? pair.aWin : 1 - pair.aWin;
       const item = faced.get(opp) || { p: 0, win: 0 };
       faced.set(opp, { p: item.p + pair.p, win: item.win + pair.p * win });
     }
-    const spots = game.teams.filter((t) => t.rosterId === myId);
+    const spots = list.flatMap((g) => g.teams).filter((t) => t.rosterId === myId);
     const reach = spots.reduce((sum, t) => sum + t.reach, 0);
     return { game, reach, win: spots.reduce((sum, t) => sum + t.win, 0), opponents: [...faced.entries()].map(([id, v]) => ({ id, p: v.p, win: v.p ? v.win / v.p : 0 })).sort((a, b) => b.p - a.p) };
   }).filter((step) => step.reach > 0);
@@ -126,7 +130,7 @@ function Road({ games, myId, ctx }: { games: BracketGame[]; myId: string; ctx: C
           <li key={game.id}>
             <div className={css.roadHead}><strong>{weeksText(game.weeks)} · {game.title}</strong><span>{reach >= CERTAIN ? "" : `You get here ${formatOdds(reach)}`}</span></div>
             {game.kind === "bye" ? <p className={css.hint}>First-round bye.</p>
-              : game.kind === "pool" ? <p className={css.hint}>Four teams, highest score wins. You win {formatOdds(reach ? win / reach : 0)} if you get there.</p>
+              : game.kind === "pool" ? <p className={css.hint}>Four teams, highest score wins. Your chance: {formatOdds(reach ? win / reach : 0)}{reach >= CERTAIN ? "" : " if you get there"}.</p>
               : opponents.map((o) => (
                 <div className={css.roadRow} key={o.id}><Name id={o.id} ctx={ctx} /><small>{opponents.length > 1 || reach < CERTAIN ? `${formatOdds(reach ? o.p / reach : 0)} likely` : ""}</small><b>Win {formatOdds(o.win)}</b></div>
               ))}
@@ -228,6 +232,12 @@ export default function PlayoffBracketView({ leagues, odds, error, onOpenManager
   useEffect(() => { setSelected(new URLSearchParams(window.location.search).get("league") || ""); }, []);
   const shown = useMemo(() => sortLeagues(leagues).filter((l) => !isGuillotine(l)), [leagues]);
   const active = shown.find((l) => l.id === selected) || shown[0];
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const activeId = active?.id;
+  useEffect(() => {
+    const box = tabsRef.current, tab = box?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (box && tab) box.scrollLeft = tab.offsetLeft - box.offsetLeft - (box.clientWidth - tab.clientWidth) / 2;
+  }, [activeId]);
   const activeOdds = active ? odds[active.id] : undefined;
   const loaded = Object.keys(odds).length > 0;
   return (
@@ -243,7 +253,7 @@ export default function PlayoffBracketView({ leagues, odds, error, onOpenManager
       {leagues.length === 0 && <div className={base.empty}><RefreshCw size={18} className={base.spin} /><strong>Loading Sleeper league data</strong></div>}
       {active && (
         <>
-          <div className={base.tabs} role="tablist" aria-label="Leagues">
+          <div ref={tabsRef} className={base.tabs} role="tablist" aria-label="Leagues">
             {shown.map((league) => {
               const me = odds[league.id]?.teams.find((t) => t.isMine), seed = seedOf(me);
               return (
