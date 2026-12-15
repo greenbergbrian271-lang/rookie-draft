@@ -13,6 +13,11 @@ const BASIS_TEXT: Record<ValueBasis, string> = { projection: "", estimate: "est.
 
 const signed = (n: number) => `${n >= 0 ? "+" : ""}${n.toFixed(1)}`;
 
+/** Green at 50% or better, red below (judged on the rounded number shown). */
+function WinChance({ p, label }: { p: number; label: string }) {
+  return <> · <strong className={Math.round(p * 1000) >= 500 ? css.good : css.bad}>{formatOdds(p)} {label}</strong></>;
+}
+
 function WeekCard({ plan, rivals, versus, opponent }: { plan: PlayoffWeekPlan; rivals: string; versus: OpponentComparison | null; opponent: string }) {
   const ahead = plan.fieldMedian != null ? plan.total - plan.fieldMedian : null;
   return (
@@ -28,8 +33,8 @@ function WeekCard({ plan, rivals, versus, opponent }: { plan: PlayoffWeekPlan; r
       </div>
       {versus && <p className={css.versus}>
         {versus.kind === "bye" ? "First-round bye, so no opponent this week."
-          : versus.kind === "pool" ? <>Strongest likely finalist: <b>{opponent}</b>, {versus.total.toFixed(1)} projected</>
-          : <>{versus.p >= 1 - 1e-9 ? "Opponent" : `Most likely opponent (${formatOdds(versus.p)})`}: <b>{opponent}</b>, {versus.total.toFixed(1)} projected{versus.boost ? ` · includes ${versus.boost > 0 ? "your" : "their"} +${Math.abs(versus.boost)} win boost` : ""}</>}
+          : versus.kind === "pool" ? <>Strongest likely finalist: <b>{opponent}</b>, {versus.total.toFixed(1)} projected<WinChance p={versus.winP} label="to win the final" /></>
+          : <>{versus.p >= 1 - 1e-9 ? "Opponent" : `Most likely opponent (${formatOdds(versus.p)})`}: <b>{opponent}</b>, {versus.total.toFixed(1)} projected<WinChance p={versus.winP} label="to win" />{versus.boost ? ` · edge includes ${versus.boost > 0 ? "your" : "their"} +${Math.abs(versus.boost)} win boost` : ""}</>}
       </p>}
       <ul className={css.lineup}>
         {plan.lineup.map((row, index) => (

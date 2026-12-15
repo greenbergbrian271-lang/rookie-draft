@@ -392,19 +392,19 @@ import {buildClaimSheet,orderedPairs,buildMatrix,winAt,reachableClaims,OPEN} fro
   // Projected opponent: the most likely one that week, given I am still playing; byes and multi-team finals are handled
   const G=(o)=>({id:"g",round:0,title:"",kind:"game",...o}),T=(rosterId,reach,side=0)=>({rosterId,side,reach,win:0});
   const gs=[G({weeks:[15],kind:"bye",teams:[T("1",1)],pairs:[]}),
-    G({weeks:[16],teams:[T("1",1),T("2",.3,1),T("3",.7,1)],pairs:[{a:"1",b:"3",p:.7,aWin:.5},{a:"1",b:"2",p:.3,aWin:.5}]}),
-    G({weeks:[17],teams:[T("2",.5),T("4",.5),T("1",.5,1)],pairs:[{a:"2",b:"1",p:.4,aWin:.5},{a:"4",b:"1",p:.1,aWin:.5},{a:"2",b:"4",p:.5,aWin:.5}]}),
-    G({weeks:[18],kind:"pool",teams:[T("3",.2),T("2",.9),T("1",.8),T("4",.6),T("5",.5)],pairs:[]})];
+    G({weeks:[16],teams:[T("1",1),T("2",.3,1),T("3",.7,1)],pairs:[{a:"1",b:"3",p:.7,aWin:.6},{a:"1",b:"2",p:.3,aWin:.5}]}),
+    G({weeks:[17],teams:[T("2",.5),T("4",.5),T("1",.5,1)],pairs:[{a:"2",b:"1",p:.4,aWin:.75},{a:"4",b:"1",p:.1,aWin:.5},{a:"2",b:"4",p:.5,aWin:.5}]}),
+    G({weeks:[18],kind:"pool",teams:[T("3",.2),T("2",.9),{...T("1",.8),win:.2},T("4",.6),T("5",.5)],pairs:[]})];
   assert.deepEqual(projectedOpponent(gs,"1",15),{kind:"bye"});
-  assert.deepEqual(projectedOpponent(gs,"1",16),{kind:"opponent",rosterId:"3",p:.7});
-  assert.deepEqual(projectedOpponent(gs,"1",17),{kind:"opponent",rosterId:"2",p:.8});
-  assert.deepEqual(projectedOpponent(gs,"1",18),{kind:"pool",rosterIds:["2","4","5"]});
+  assert.deepEqual(projectedOpponent(gs,"1",16),{kind:"opponent",rosterId:"3",p:.7,winP:.6});
+  assert.deepEqual(projectedOpponent(gs,"1",17),{kind:"opponent",rosterId:"2",p:.8,winP:.25});
+  assert.deepEqual(projectedOpponent(gs,"1",18),{kind:"pool",winP:.25,rosterIds:["2","4","5"]});
   assert.equal(projectedOpponent(gs,"9",16),null);
   // Week 16 best lineups: me 20+15+10=45, team 2 22+16+14=52, team 3 10+6+5=21
   const w16=plan.weeks[1];
   assert.equal(compareWeek(w16,gs,"1").diff,24);
   assert.equal(compareWeek(w16,gs,"1",()=>-2).diff,22,"a win boost for the opponent is subtracted");
-  assert.deepEqual(compareWeek({...w16,week:18},gs,"1"),{kind:"pool",rosterId:"2",p:1,total:52,boost:0,diff:-7});
+  assert.deepEqual(compareWeek({...w16,week:18},gs,"1"),{kind:"pool",rosterId:"2",p:1,winP:.25,total:52,boost:0,diff:-7});
   // RB: week 16 25 vs 11; the bye week is left out of the average
   assert.equal(groupVsOpponents({...rbGroup,weeks:rbGroup.weeks.slice(0,2)},plan.weeks.slice(0,2),plan.weeks.slice(0,2).map(w=>compareWeek(w,gs,"1"))),14);
   // Once the regular season is scored, the bubble team is out: compare only with teams that made it

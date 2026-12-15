@@ -352,33 +352,35 @@ export function buildPlayoffPlan(league: LeagueData, payload: PlayoffProjectionP
 
 export type WeekOpponent =
   | { kind: "bye" }
-  /** p = chance this is the opponent, given my team is still playing that week. */
-  | { kind: "opponent"; rosterId: string; p: number }
+  /** p = chance this is the opponent, given my team is still playing that week. winP = my chance to beat them, from the simulated bracket. */
+  | { kind: "opponent"; rosterId: string; p: number; winP: number }
   /** A final with more than two teams: the most likely other finalists. */
-  | { kind: "pool"; rosterIds: string[] };
+  | { kind: "pool"; rosterIds: string[]; /** My chance to win the whole game if I reach it. */ winP: number };
 
 /** Who my team is most likely to face in an NFL week, from the simulated bracket. Null when there is no game to look at. */
 export function projectedOpponent(games: BracketGame[], myId: string, week: number): WeekOpponent | null {
   const here = games.filter((g) => g.weeks.includes(week) && g.teams.some((t) => t.rosterId === myId && t.reach > 0));
-  const met = new Map<string, number>();
+  const met = new Map<string, number>(), won = new Map<string, number>();
   for (const pair of here.flatMap((g) => g.pairs)) {
     if (pair.a !== myId && pair.b !== myId) continue;
     const opp = pair.a === myId ? pair.b : pair.a;
     met.set(opp, (met.get(opp) || 0) + pair.p);
+    won.set(opp, (won.get(opp) || 0) + pair.p * (pair.a === myId ? pair.aWin : 1 - pair.aWin));
   }
   const bye = here.filter((g) => g.kind === "bye").flatMap((g) => g.teams).filter((t) => t.rosterId === myId).reduce((sum, t) => sum + t.reach, 0);
   const played = [...met.values()].reduce((a, b) => a + b, 0);
   if (bye > played) return { kind: "bye" };
   if (met.size) {
     const [rosterId, p] = [...met.entries()].sort((a, b) => b[1] - a[1])[0];
-    return { kind: "opponent", rosterId, p: p / played };
+    return { kind: "opponent", rosterId, p: p / played, winP: (won.get(rosterId) || 0) / p };
   }
   const pool = here.find((g) => g.kind === "pool");
   if (!pool) return null;
-  return { kind: "pool", rosterIds: pool.teams.filter((t) => t.rosterId !== myId).sort((a, b) => b.reach - a.reach).slice(0, 3).map((t) => t.rosterId) };
+  const me = pool.teams.find((t) => t.rosterId === myId)!;
+  return { kind: "pool", winP: me.win / me.reach, rosterIds: pool.teams.filter((t) => t.rosterId !== myId).sort((a, b) => b.reach - a.reach).slice(0, 3).map((t) => t.rosterId) };
 }
 
-export type OpponentComparison = { kind: "bye" } | { kind: "opponent" | "pool"; rosterId: string; p: number; total: number; boost: number; diff: number };
+export type OpponentComparison = { kind: "bye" } | { kind: "opponent" | "pool"; rosterId: string; p: number; winP: number; total: number; boost: number; diff: number };
 
 /**
  * My best lineup against the projected opponent's best lineup that week. In a multi-team final it is the strongest of the likely finalists.
@@ -391,7 +393,7 @@ export function compareWeek(week: PlayoffWeekPlan, games: BracketGame[], myId: s
   const rival = week.rivals.filter((r) => ids.includes(r.rosterId)).sort((a, b) => b.total - a.total)[0];
   if (!rival) return null;
   const boost = who.kind === "opponent" ? boostFor(rival.rosterId, week.week) : 0;
-  return { kind: who.kind, rosterId: rival.rosterId, p: who.kind === "opponent" ? who.p : 1, total: rival.total, boost, diff: round1(week.total + boost - rival.total) };
+  return { kind: who.kind, rosterId: rival.rosterId, p: who.kind === "opponent" ? who.p : 1, winP: who.winP, total: rival.total, boost, diff: round1(week.total + boost - rival.total) };
 }
 
 /** A position group's average points per week above (+) or below (-) the projected opponents, over the weeks that have one. */
