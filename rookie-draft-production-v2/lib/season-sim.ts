@@ -25,9 +25,9 @@ export type SimTeam = {
 export type SimGame = { week: number; a: string; b: string };
 
 export type PlayoffSpec =
-  /** Fixed single-elimination bracket, Sleeper style (no reseeding). roundWeeks[i] = NFL weeks in round i (1 or 2). */
-  | { kind: "standard"; teams: number; startWeek: number; roundWeeks: number[] }
-  /** Niskayuna custom 8-team format (see buildPlayoffPicture in in-season.ts). */
+  /** Single-elimination bracket, Sleeper style. roundWeeks[i] = NFL weeks in round i (1 or 2). */
+  | { kind: "standard"; teams: number; startWeek: number; roundWeeks: number[]; /** Sleeper "re-seed": after each round the best seed left plays the worst seed left. */ reseed?: boolean }
+  /** Niskayuna custom 8-team format (rules are in the simulation below). */
   | { kind: "niskayuna"; startWeek: number };
 
 export type SimInput = {
@@ -69,7 +69,22 @@ export type TeamOdds = {
   ifLose: { playoffs: number; bye: number } | null;
 };
 
-export type SimResult = { runs: number; teams: TeamOdds[] };
+export type BracketGame = {
+  id: string;
+  /** 0 = first playoff round. */
+  round: number;
+  /** NFL weeks the game covers. */
+  weeks: number[];
+  title: string;
+  /** bye = no opponent; bonus = both teams already advanced; pool = more than two teams, top score wins; bowl = outside the title bracket. */
+  kind: "game" | "bye" | "bonus" | "pool" | "bowl";
+  /** Every team that can be in the game. reach = chance to be in it; win = chance to be in it and win it. side 0 is listed first. */
+  teams: { rosterId: string; side: 0 | 1; reach: number; win: number }[];
+  /** Possible pairings, most likely first. p = chance the pairing happens; aWin = a's chance to win if it does. */
+  pairs: { a: string; b: string; p: number; aWin: number }[];
+};
+
+export type SimResult = { runs: number; teams: TeamOdds[]; games: BracketGame[] };
 
 /* ---------- random numbers (seeded so the same inputs give the same odds on every refresh) ---------- */
 
@@ -168,6 +183,56 @@ export function formatOdds(p: number | null | undefined): string {
   return pct.toFixed(1) + "%";
 }
 
+/** "Championship", "Semifinals", "Quarterfinals", then "Round n" counting from the end of the bracket. */
+export function roundName(round: number, rounds: number): string {
+  return ["Championship", "Semifinals", "Quarterfinals"][rounds - 1 - round] || `Round ${round + 1}`;
+}
+
+/** Counts who reaches each bracket game, who wins it and every pairing, across all runs. */
+class BracketCounter {
+  private games = new Map<string, Omit<BracketGame, "teams" | "pairs"> & { reach: [Float64Array, Float64Array]; win: Float64Array; met: Float64Array; beat: Float64Array }>();
+  private n: number;
+  constructor(n: number) { this.n = n; }
+  private get(id: string, round: number, weeks: number[], title: string, kind: BracketGame["kind"]) {
+    let g = this.games.get(id);
+    if (!g) {
+      const n = this.n;
+      g = { id, round, weeks, title, kind, reach: [new Float64Array(n), new Float64Array(n)], win: new Float64Array(n), met: new Float64Array(n * n), beat: new Float64Array(n * n) };
+      this.games.set(id, g);
+    }
+    return g;
+  }
+  duel(id: string, round: number, weeks: number[], title: string, kind: BracketGame["kind"], a: number, b: number, aWon: boolean) {
+    const g = this.get(id, round, weeks, title, kind), k = a * this.n + b;
+    g.reach[0][a]++; g.reach[1][b]++; g.win[aWon ? a : b]++; g.met[k]++;
+    if (aWon) g.beat[k]++;
+  }
+  solo(id: string, round: number, weeks: number[], title: string, kind: BracketGame["kind"], teams: number[], winner: number) {
+    const g = this.get(id, round, weeks, title, kind);
+    for (const i of teams) g.reach[0][i]++;
+    g.win[winner]++;
+  }
+  result(runs: number, ids: string[]): BracketGame[] {
+    const n = this.n;
+    return [...this.games.values()].sort((a, b) => a.round - b.round).map(({ reach, win, met, beat, ...g }) => {
+      const teams: BracketGame["teams"] = [];
+      for (const side of [0, 1] as const) {
+        const list: BracketGame["teams"] = [];
+        for (let i = 0; i < n; i++) if (reach[side][i]) {
+          // A team can land on either side of a game before seeds are set, so split its wins by side.
+          let won = win[i];
+          if (reach[0][i] && reach[1][i]) { won = 0; for (let j = 0; j < n; j++) won += side === 0 ? beat[i * n + j] : met[j * n + i] - beat[j * n + i]; }
+          list.push({ rosterId: ids[i], side, reach: reach[side][i] / runs, win: won / runs });
+        }
+        teams.push(...list.sort((a, b) => b.reach - a.reach || b.win - a.win));
+      }
+      const pairs: BracketGame["pairs"] = [];
+      for (let k = 0; k < n * n; k++) if (met[k]) pairs.push({ a: ids[Math.floor(k / n)], b: ids[k % n], p: met[k] / runs, aWin: beat[k] / met[k] });
+      return { ...g, teams, pairs: pairs.sort((a, b) => b.p - a.p) };
+    });
+  }
+}
+
 /* ---------- the simulation ---------- */
 
 export function simulateSeason(input: SimInput): SimResult {
@@ -208,6 +273,8 @@ export function simulateSeason(input: SimInput): SimResult {
 
   const w = new Float64Array(N), l = new Float64Array(N), t = new Float64Array(N), pf = new Float64Array(N), wk = new Float64Array(N);
   const order = Array.from({ length: N }, (_, i) => i);
+  const bracket = new BracketCounter(N);
+  const seedOf = new Int32Array(N);
   const curWon = new Int8Array(N); // 1 won, -1 lost, 0 no game, for the week in progress
 
   for (let run = 0; run < runs; run++) {
@@ -242,23 +309,36 @@ export function simulateSeason(input: SimInput): SimResult {
       else if (curWon[i] === -1) { cond.loseN[i]++; if (inPo) cond.losePo[i]++; if (hasBye) cond.loseBye[i]++; }
     }
     if (!spec || field < 2) continue;
+    for (let r = 0; r < N; r++) seedOf[order[r]] = r + 1;
 
     if (spec.kind === "standard") {
       const size = 2 ** Math.ceil(Math.log2(field));
       let alive: (number | null)[] = bracketOrder(size).map((s) => (s <= field ? order[s - 1] : null));
       let week = spec.startWeek;
+      const rounds = Math.log2(size);
       for (let round = 0; alive.length > 1; round++) {
         const weeks = spec.roundWeeks[round] || 1;
+        const played = Array.from({ length: weeks }, (_, x) => week + x), name = roundName(round, rounds);
         const next: (number | null)[] = [];
         for (let k = 0; k < alive.length; k += 2) {
-          const a = alive[k], b = alive[k + 1];
-          if (a == null || b == null) { next.push(a ?? b); continue; }
+          const a = alive[k], b = alive[k + 1], id = `r${round}g${k / 2}`;
+          if (a == null || b == null) {
+            const through = a ?? b;
+            if (through != null) bracket.solo(id, round, played, name, "bye", [through], through);
+            next.push(through);
+            continue;
+          }
           let sa = 0, sb = 0;
           for (let x = 0; x < weeks; x++) { sa += score(a, week + x); sb += score(b, week + x); }
+          bracket.duel(id, round, played, name, "game", a, b, sa >= sb);
           next.push(sa >= sb ? a : b);
         }
         if (next.length === 2) { if (next[0] != null) final[next[0]]++; if (next[1] != null) final[next[1]]++; }
         alive = next;
+        if (spec.reseed && alive.length > 2) {
+          const left = (alive.filter((i) => i != null) as number[]).sort((x, y) => seedOf[x] - seedOf[y]);
+          alive = left.slice(0, left.length / 2).flatMap((i, k) => [i, left[left.length - 1 - k]]);
+        }
         week += weeks;
       }
       if (alive[0] != null) title[alive[0]]++;
@@ -269,20 +349,27 @@ export function simulateSeason(input: SimInput): SimResult {
       const s = (n: number) => order[n - 1];
       const w1 = spec.startWeek, w2 = w1 + 1, w3 = w1 + 2;
       const wins = (i: number) => w[i] + t[i] / 2;
-      const duel = (a: number, b: number, week: number) => { const sa = score(a, week) + winBoost(wins(a), wins(b)), sb = score(b, week) + winBoost(wins(b), wins(a)); return sa >= sb ? [a, b] : [b, a]; };
+      const duel = (id: string, title: string, kind: BracketGame["kind"], a: number, b: number, week: number) => { const sa = score(a, week) + winBoost(wins(a), wins(b)), sb = score(b, week) + winBoost(wins(b), wins(a)); bracket.duel(id, week - w1, [week], title, kind, a, b, sa >= sb); return sa >= sb ? [a, b] : [b, a]; };
       if (N < 8) continue;
-      const [u1, d1] = duel(s(1), s(4), w1), [u2, d2] = duel(s(2), s(3), w1), [l1] = duel(s(5), s(8), w1), [l2] = duel(s(6), s(7), w1);
-      const [bonusTeam] = duel(u1, u2, w2);
-      const [c1] = duel(d1, l1, w2), [c2] = duel(d2, l2, w2);
+      const [u1, d1] = duel("u1", "Upper bracket", "game", s(1), s(4), w1), [u2, d2] = duel("u2", "Upper bracket", "game", s(2), s(3), w1), [l1] = duel("l1", "Lower bracket", "game", s(5), s(8), w1), [l2] = duel("l2", "Lower bracket", "game", s(6), s(7), w1);
+      const [bonusTeam] = duel("bonus", "Bonus game", "bonus", u1, u2, w2);
+      const [c1] = duel("c1", "Last chance", "game", d1, l1, w2), [c2] = duel("c2", "Last chance", "game", d2, l2, w2);
       const finalists = [u1, u2, c1, c2];
       for (const f of finalists) final[f]++;
       const champ = finalists.map((i) => ({ i, p: score(i, w3) + (i === bonusTeam ? NISKAYUNA_FINAL_BONUS : 0) })).sort((a, b) => b.p - a.p)[0].i;
       title[champ]++;
+      bracket.solo("final", 2, [w3], "Final", "pool", finalists, champ);
+      if (N >= 10) {
+        const total = (i: number) => score(i, w1) + score(i, w2) + score(i, w3);
+        const a = s(9), b = s(10);
+        bracket.duel("bowl", 2, [w1, w2, w3], "Handelbowl", "bowl", a, b, total(a) >= total(b));
+      }
     }
   }
 
   return {
     runs,
+    games: bracket.result(runs, teams.map((team) => team.rosterId)),
     teams: teams.map((team, i) => ({
       rosterId: team.rosterId,
       name: team.name,
