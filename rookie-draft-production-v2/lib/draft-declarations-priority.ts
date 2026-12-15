@@ -132,7 +132,7 @@ export async function priorityMatches(draftClass:number,playerIds:number[],only?
               // Link labels like "Open source for Luke Hasz (new tab)" are followed by the NEXT row: ignore them.
               if(/source for\s*$/i.test(seg.text.slice(Math.max(0,m.index-20),m.index)))continue;
               if(firstAt<0)firstAt=m.index;
-              const fwd=seg.text.slice(m.index+m[0].length,m.index+m[0].length+70).split(/\(new tab\)|Open source for/i)[0];
+              const fwd=seg.text.slice(m.index+m[0].length,m.index+m[0].length+60).split(/\(new tab\)|Open source for|\.\s/i)[0]; // stays inside his row / sentence
               const t=/\b(Returning|Declared|All-Star Invite|Opting out|Undecided|Not announced|Transfer|Out \()/i.exec(fwd);
               if(t){const w=t[1].toLowerCase();if(w==="returning")calls.add("RETURNING");else if(w==="declared")calls.add("DECLARED");else calls.add("OTHER");continue}
               // Prose: only the sentence that names him.
