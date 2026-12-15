@@ -18,7 +18,7 @@ function WinChance({ p, label }: { p: number; label: string }) {
   return <> · <strong className={Math.round(p * 1000) >= 500 ? css.good : css.bad}>{formatOdds(p)} {label}</strong></>;
 }
 
-function WeekCard({ plan, rivals, versus, opponent }: { plan: PlayoffWeekPlan; rivals: string; versus: OpponentComparison | null; opponent: string }) {
+function WeekCard({ plan, rivals, versus, opponent, certain }: { plan: PlayoffWeekPlan; rivals: string; versus: OpponentComparison | null; opponent: string; /** My team is sure to play this week. */ certain: boolean }) {
   const ahead = plan.fieldMedian != null ? plan.total - plan.fieldMedian : null;
   return (
     <article className={css.week}>
@@ -34,7 +34,7 @@ function WeekCard({ plan, rivals, versus, opponent }: { plan: PlayoffWeekPlan; r
       {versus && <p className={css.versus}>
         {versus.kind === "bye" ? "First-round bye, so no opponent this week."
           : versus.kind === "pool" ? <>Strongest likely finalist: <b>{opponent}</b>, {versus.total.toFixed(1)} projected<WinChance p={versus.winP} label="to win the final" /></>
-          : <>{versus.p >= 1 - 1e-9 ? "Opponent" : `Most likely opponent (${formatOdds(versus.p)})`}: <b>{opponent}</b>, {versus.total.toFixed(1)} projected<WinChance p={versus.winP} label="to win" />{versus.boost ? ` · edge includes ${versus.boost > 0 ? "your" : "their"} +${Math.abs(versus.boost)} win boost` : ""}</>}
+          : <>{versus.p >= 1 - 1e-9 ? (certain ? "Opponent" : "Opponent if you get there") : `Most likely opponent (${formatOdds(versus.p)})`}: <b>{opponent}</b>, {versus.total.toFixed(1)} projected<WinChance p={versus.winP} label="to win" />{versus.boost ? ` · edge includes ${versus.boost > 0 ? "your" : "their"} +${Math.abs(versus.boost)} win boost` : ""}</>}
       </p>}
       <ul className={css.lineup}>
         {plan.lineup.map((row, index) => (
@@ -106,6 +106,7 @@ function TeamPanel({ league, plan, odds }: { league: LeagueData; plan: PlayoffTe
   // Niskayuna only: Weeks 15-16 add the difference in regular-season wins, known once seeds are locked.
   const boostFor = (id: string) => (odds?.custom && odds.regularSeasonOver ? Math.round(winsOf(myId) - winsOf(id)) : 0);
   const versus = plan.weeks.map((week) => (odds?.state === "live" ? compareWeek(week, odds.games, myId, boostFor) : null));
+  const reachOf = (week: number) => (odds?.games || []).filter((g) => g.weeks.includes(week)).flatMap((g) => g.teams).filter((t) => t.rosterId === myId).reduce((sum, t) => sum + t.reach, 0);
   const labelOf = (id: string) => teamLabel((league.teams || []).find((t) => t.rosterId === id));
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const tradesOpen = !plan.tradeDeadlineWeek || (league.week || 0) <= plan.tradeDeadlineWeek;
@@ -153,7 +154,7 @@ function TeamPanel({ league, plan, odds }: { league: LeagueData; plan: PlayoffTe
       )}
 
       <div className={css.weeks}>
-        {plan.weeks.map((week, i) => { const v = versus[i]; return <WeekCard key={week.week} plan={week} rivals={rivals} versus={v} opponent={v && v.kind !== "bye" ? labelOf(v.rosterId) : ""} />; })}
+        {plan.weeks.map((week, i) => { const v = versus[i]; return <WeekCard key={week.week} plan={week} rivals={rivals} versus={v} certain={reachOf(week.week) >= 1 - 1e-9} opponent={v && v.kind !== "bye" ? labelOf(v.rosterId) : ""} />; })}
       </div>
     </section>
   );
@@ -172,19 +173,19 @@ function inPicture(league: LeagueData, odds?: SeasonOdds) {
 type Projections = { payload: (PlayoffProjectionPayload & { missingWeeks?: number[] }) | null; loading: boolean; error: string };
 
 /** Playoff-week projections for every league at once, fetched the first time they are needed so switching leagues is instant. */
-export function usePlayoffProjections(leagues: LeagueData[], enabled: boolean): Projections {
+export function usePlayoffProjections(leagues: LeagueData[], enabled: boolean, refreshKey = 0): Projections {
   const [state, setState] = useState<Projections>({ payload: null, loading: false, error: "" });
   const weeksKey = useMemo(() => [...new Set(leagues.filter((l) => l.ok && !l.eliminated).flatMap((l) => playoffWeeks(l) || []))].sort((a, b) => a - b).join(","), [leagues]);
   useEffect(() => {
     if (!enabled || !weeksKey) return;
     let cancelled = false;
     setState((cur) => ({ ...cur, loading: true, error: "" }));
-    fetch(`/api/in-season/playoff-projections?weeks=${weeksKey}`)
+    fetch(`/api/in-season/playoff-projections?weeks=${weeksKey}${refreshKey ? `&fresh=${Date.now()}` : ""}`, { cache: "no-store" })
       .then((response) => { if (!response.ok) throw new Error(`Projections returned HTTP ${response.status}`); return response.json(); })
       .then((payload) => { if (!cancelled) setState({ payload, loading: false, error: "" }); })
       .catch((cause) => { if (!cancelled) setState((cur) => ({ ...cur, loading: false, error: cause instanceof Error ? cause.message : "Projections unavailable right now." })); });
     return () => { cancelled = true; };
-  }, [enabled, weeksKey]);
+  }, [enabled, weeksKey, refreshKey]);
   return state;
 }
 

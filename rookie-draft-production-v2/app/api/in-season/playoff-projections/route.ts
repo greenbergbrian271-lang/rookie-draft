@@ -13,6 +13,7 @@ export const maxDuration = 60;
  */
 export async function GET(request: Request) {
   const url = new URL(request.url);
+  const fresh = url.searchParams.has("fresh");
   const weeks = [...new Set((url.searchParams.get("weeks") || "").split(",").map(Number).filter((w) => Number.isInteger(w) && w >= 1 && w <= 18))].sort((a, b) => a - b);
   if (!weeks.length) return Response.json({ error: "Pass ?weeks=15,16,17" }, { status: 400 });
 
@@ -23,7 +24,7 @@ export async function GET(request: Request) {
   const fetchWeeks = [...new Set([...weeks, ...(fallbackWeek ? [fallbackWeek] : [])])];
 
   const [rows, scheduleRaw] = await Promise.all([
-    Promise.all(fetchWeeks.map(async (w) => [w, await getWeekProjections(season, w).catch(() => null)] as const)),
+    Promise.all(fetchWeeks.map(async (w) => [w, await getWeekProjections(season, w, fresh).catch(() => null)] as const)),
     getNflSchedule(season, weeks).catch(() => null),
   ]);
   const projections = new Map(rows);
@@ -45,7 +46,7 @@ export async function GET(request: Request) {
   const leagues: Record<string, PlayoffProjectionLeague> = {};
   await Promise.all(entries.map(async (entry) => {
     try {
-      const [league, rosters] = await Promise.all([sleeper<any>(`/league/${entry.id}`), sleeper<any[]>(`/league/${entry.id}/rosters`)]);
+      const [league, rosters] = await Promise.all([sleeper<any>(`/league/${entry.id}`, false), sleeper<any[]>(`/league/${entry.id}/rosters`, false)]);
       const scoring = league.scoring_settings as Record<string, number> | undefined;
       const points: PlayoffProjectionLeague["points"] = {};
       for (const roster of rosters) {
@@ -68,5 +69,5 @@ export async function GET(request: Request) {
 
   const missing = fetchWeeks.filter((w) => !projections.get(w));
   const payload: PlayoffProjectionPayload & { missingWeeks: number[] } = { season, week, weeks, fallbackWeek, schedule, leagues, fetchedAt: new Date().toISOString(), missingWeeks: missing };
-  return Response.json(payload, { headers: { "Cache-Control": "s-maxage=300, stale-while-revalidate=300" } });
+  return Response.json(payload, { headers: { "Cache-Control": "no-store" } });
 }

@@ -1,45 +1,48 @@
 import { classifyLeague, isMineRoster, loadLeagueEntries, nflPlayersCached, playerName, playersCache, sleeper } from "@/lib/in-season-leagues";
 import { leagueIntelMode } from "@/lib/dynasty-intelligence-core";
-import { NISKAYUNA_LEAGUE_ID, playoffFormat, regularSeasonRecords, sortLeagues } from "@/lib/in-season";
+import { bracketGames, NISKAYUNA_LEAGUE_ID, playoffFormat, regularSeasonRecords, sortLeagues } from "@/lib/in-season";
+import { roundWeeksFor } from "@/lib/season-sim";
 import { getWeekProjections, projectPoints } from "@/lib/sleeper-projections";
 
 export const maxDuration = 60;
 
-export async function GET() {
+// League data is read live from Sleeper on every load. Only weeks that were final before last week are cached, since they no longer change.
+export async function GET(request: Request) {
+  const fresh = new URL(request.url).searchParams.has("fresh");
   const leagueEntries = await loadLeagueEntries();
   const [nflState, nflPlayers] = await Promise.all([
-    sleeper<any>("/state/nfl").catch(() => null),
+    sleeper<any>("/state/nfl", false).catch(() => null),
     nflPlayersCached().catch(() => playersCache?.data || ({} as Record<string, any>)),
   ]);
   const stateWeek = Number(nflState?.week || 0);
   const stateSeason = String(nflState?.league_season || nflState?.season || new Date().getFullYear());
   let projectionError: string | undefined;
   const projectionRows = stateWeek > 0
-    ? await getWeekProjections(stateSeason, stateWeek).catch((error) => { projectionError = error instanceof Error ? error.message : "Projections unavailable"; return null; })
+    ? await getWeekProjections(stateSeason, stateWeek, fresh).catch((error) => { projectionError = error instanceof Error ? error.message : "Projections unavailable"; return null; })
     : null;
 
   const results = await Promise.all(leagueEntries.map(async (entry) => {
     try {
-      const league = await sleeper<any>(`/league/${entry.id}`);
+      const league = await sleeper<any>(`/league/${entry.id}`, false);
       const season = String(league.season || new Date().getFullYear());
       const week = Number(nflState?.week || league.settings?.leg || league.settings?.week || 0);
       const playoffWeekStart = Number(league.settings?.playoff_week_start || 0);
       const scheduleWeeks = playoffWeekStart > week ? Array.from({ length: playoffWeekStart - week }, (_, i) => week + i) : [week];
       const [rosters, users, matchupResponses, transactions] = await Promise.all([
-        sleeper<any[]>(`/league/${entry.id}/rosters`),
-        sleeper<any[]>(`/league/${entry.id}/users`),
+        sleeper<any[]>(`/league/${entry.id}/rosters`, false),
+        sleeper<any[]>(`/league/${entry.id}/users`, false),
         Promise.all([...new Set(scheduleWeeks.filter((w) => w > 0))].map(async (scheduleWeek) => ({
           week: scheduleWeek,
-          matchups: await sleeper<any[]>(`/league/${entry.id}/matchups/${scheduleWeek}`).catch(() => []),
+          matchups: await sleeper<any[]>(`/league/${entry.id}/matchups/${scheduleWeek}`, scheduleWeek > week).catch(() => []),
         }))),
-        week > 0 ? sleeper<any[]>(`/league/${entry.id}/transactions/${week}`).catch(() => []) : Promise.resolve([]),
+        week > 0 ? sleeper<any[]>(`/league/${entry.id}/transactions/${week}`, false).catch(() => []) : Promise.resolve([]),
       ]);
       // Completed weeks: gives season-to-date points per player and each team's weekly scores (used for averages and guillotine history).
       const lastScored = Number(league.settings?.last_scored_leg || 0) || Math.max(0, week - 1);
       const pastWeeks = week > 0 && league.status === "in_season" ? Array.from({ length: Math.min(lastScored, 18) }, (_, i) => i + 1) : [];
       const pastResponses = await Promise.all(pastWeeks.map(async (pastWeek) => ({
         week: pastWeek,
-        matchups: await sleeper<any[]>(`/league/${entry.id}/matchups/${pastWeek}`).catch(() => [] as any[]),
+        matchups: await sleeper<any[]>(`/league/${entry.id}/matchups/${pastWeek}`, pastWeek < lastScored).catch(() => [] as any[]),
       })));
       const ownerById = new Map(users.map((user: any) => [String(user.user_id), user.display_name || user.username || "Team"]));
       const teams = rosters.map((roster: any) => ({
@@ -87,7 +90,16 @@ export async function GET() {
         }
         else recordWarnings.push("Some regular-season weeks didn't load, so playoff seeds may include playoff results. Refresh to retry.");
       }
-      const matchups = matchupResponses.find((response) => response.week === week)?.matchups || [];
+      let matchups = matchupResponses.find((response) => response.week === week)?.matchups || [];
+      // Playoffs: take this week's games from Sleeper's bracket, not its weekly matchup feed. Niskayuna's bracket is set by hand in the feed.
+      if (league.status === "in_season" && playoffWeekStart && week >= playoffWeekStart && String(entry.id) !== NISKAYUNA_LEAGUE_ID) {
+        const roundWeeks = roundWeeksFor(Number(league.settings?.playoff_teams || 0), Number(league.settings?.playoff_round_type || 0));
+        const round = roundWeeks.flatMap((length, i) => Array.from({ length }, () => i + 1))[week - playoffWeekStart];
+        const [winners, losers] = await Promise.all(["winners_bracket", "losers_bracket"].map((name) => sleeper<any[]>(`/league/${entry.id}/${name}`, false).catch(() => null)));
+        const games = round ? bracketGames(winners, losers, round) : null;
+        if (games) matchups = matchups.map((match: any) => ({ ...match, matchup_id: games.get(String(match.roster_id)) ?? null }));
+        else if (round) recordWarnings.push("Sleeper hasn't filled in this playoff round yet, so this week's opponents may be wrong.");
+      }
       const weeklyScores: Record<string, number[]> = {};
       const playerSeason: Record<string, { pts: number; gp: number }> = {};
       const mineRoster = teams.find((team: any) => team.isMine);
@@ -198,6 +210,6 @@ export async function GET() {
     }
   }));
   return Response.json({ leagues: sortLeagues(results as any[]), fetchedAt: new Date().toISOString() }, {
-    headers: { "Cache-Control": "s-maxage=300, stale-while-revalidate=300" },
+    headers: { "Cache-Control": "no-store" },
   });
 }

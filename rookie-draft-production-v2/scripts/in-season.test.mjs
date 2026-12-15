@@ -3,7 +3,7 @@ import {assignLineup,buildWaiverPlan,suggestBid,simulateChop,teamSd} from "../li
 import {buildWeatherAlerts,weatherFlag,hasKickedOff,byeWeeks} from "../lib/in-season-schedule.ts";
 import {optimizeLineup,buildLineupAlerts} from "../lib/in-season-optimizer.ts";
 import {buildManagerCards} from "../lib/in-season-managers.ts";
-import {buildAlerts,buildLineup,buildRootingGuide,buildStandings,byeSlots,findMine,sortLeagues,playoffFormat,regularSeasonRecords,NISKAYUNA_LEAGUE_ID,weekKey,effectiveWindow,guillotineStatus,guillotineBoard,irEligible,livePlayerProjection,matchupProjected,projectedOutcome} from "../lib/in-season.ts";
+import {buildAlerts,buildLineup,buildRootingGuide,buildStandings,byeSlots,findMine,sortLeagues,playoffFormat,regularSeasonRecords,bracketGames,opponentMatchup,noGameText,inPlayoffs,NISKAYUNA_LEAGUE_ID,weekKey,effectiveWindow,guillotineStatus,guillotineBoard,irEligible,livePlayerProjection,matchupProjected,projectedOutcome} from "../lib/in-season.ts";
 
 const player=(id,position,over={})=>({id,name:"P"+id,position,team:"BUF",status:"Active",injuryStatus:"",...over});
 const team=(rosterId,wins,losses,pf,over={})=>({rosterId,owner:"owner"+rosterId,players:["1"],starters:[],points:pf,pointsAgainst:pf-10,maxPoints:pf+100,wins,losses,ties:0,waiverBudget:null,...over});
@@ -161,6 +161,23 @@ const stand=buildStandings(nisk);
 // rooting guide uses the 8-team / top-4 format: a bubble team (seed 8) pays attention to seeds 3-4 above and 9-10 below
 const nGuide=buildRootingGuide(nisk);
 assert.match(nGuide.detail,/8 teams make the playoffs/);assert.match(nGuide.detail,/double-elimination/);
+// ---- playoff weeks: opponents come from Sleeper's bracket, byes have none, and the rooting guide stops ----
+{
+  // One League, Week 15 2026, as Sleeper returned it
+  const win=[{m:1,r:1,t1:7,t2:6},{m:2,r:1,t1:5,t2:1},{m:3,r:2,t1:10,t2:null},{m:4,r:2,t1:4,t2:null},{p:5,m:5,r:2,t1:null,t2:null}],lose=[{m:1,r:1,t1:9,t2:3},{m:2,r:1,t1:2,t2:8}];
+  const g=bracketGames(win,lose,1);
+  assert.equal(g.get("7"),g.get("6"));assert.equal(g.get("9"),g.get("3"));assert.notEqual(g.get("7"),g.get("9"),"game 1 of each bracket stays separate");
+  assert.equal(g.has("4"),false,"seed 2 has a bye");assert.equal(g.has("10"),false);
+  assert.equal(bracketGames(win,lose,2),null,"not filled in yet");assert.equal(bracketGames(null,null,1),null);
+  const po={...league,id:"P",type:"Dynasty",week:15,playoffTeams:6,playoffWeekStart:15,settings:{},windows:undefined,
+    teams:[14,11,9,8,8,6,6,5,3,0].map((w,i)=>team(String(i+1),w,14-w,1000-i,{isMine:i===1})),
+    matchups:Array.from({length:10},(_,i)=>({rosterId:String(i+1),matchupId:i<2?null:Math.floor(i/2),points:0,projected:100}))};
+  assert.equal(opponentMatchup(po,"2"),undefined,"two bye teams are not each other's opponent");
+  assert.equal(projectedOutcome(po,"2").verdict,"none");assert.equal(opponentMatchup(po,"3").rosterId,"4");
+  assert.equal(noGameText(po,"2"),"First-round bye");assert.equal(noGameText(po,"9"),"Season over: no game this week");assert.equal(noGameText({...po,week:16},"4"),"No playoff game this week");
+  assert.equal(inPlayoffs(po),true);assert.equal(inPlayoffs({...po,week:14}),false);
+  const rg=buildRootingGuide(po);assert.equal(rg.items.length,0);assert.match(rg.headline,/seeds are locked/);assert.ok(buildRootingGuide({...po,week:14}).items.length>0);
+}
 // ---- lineup optimizer ----
 const NOW=new Date("2026-10-30T16:00:00Z");
 const mkP=(id,pos,extra={})=>({id,name:"P"+id,position:pos,team:"BUF",status:"Active",injuryStatus:"",...extra});

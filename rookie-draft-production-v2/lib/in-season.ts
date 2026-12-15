@@ -37,7 +37,8 @@ export type TeamData = {
 
 export type MatchupData = {
   rosterId: string;
-  matchupId: number;
+  /** Null when the team has no game this week, such as a playoff bye. */
+  matchupId: number | null;
   points: number;
   starters?: string[];
   startersPoints?: Record<string, number>;
@@ -109,7 +110,8 @@ export const isDynasty = (league: { type: string }) => league.type.toLowerCase()
 
 export function teamLabel(team: TeamData | undefined | null): string {
   if (!team) return "Team";
-  const custom = team.teamName && team.teamName.toLowerCase() !== team.owner.toLowerCase() ? team.teamName : "";
+  const name = team.teamName?.trim() || "";
+  const custom = name.toLowerCase() !== team.owner.toLowerCase() ? name : "";
   return custom || team.owner || `Roster ${team.rosterId}`;
 }
 
@@ -286,9 +288,45 @@ export type Verdict = "win" | "lose" | "toss-up" | "none";
 /** Toss-up when the projected margin is under this many points. */
 export const TOSS_UP_MARGIN = 2;
 
+/** The other side of a team's game this week, or undefined when it has none (a bye, or out of the playoffs). */
+export function opponentMatchup(league: LeagueData, rosterId: string): MatchupData | undefined {
+  const mine = league.matchups?.find((m) => m.rosterId === rosterId);
+  if (!mine || mine.matchupId == null) return undefined;
+  return league.matchups?.find((m) => m.matchupId === mine.matchupId && m.rosterId !== rosterId);
+}
+
+/** True once the league's regular season is over, so seeds are set. */
+export function inPlayoffs(league: LeagueData): boolean {
+  const last = playoffFormat(league).regularSeasonEnd || (league.playoffWeekStart ? league.playoffWeekStart - 1 : 0);
+  return Boolean(last) && (league.week || 0) > last;
+}
+
+/** Why a team has no opponent this week. */
+export function noGameText(league: LeagueData, rosterId: string): string {
+  if (!inPlayoffs(league) || isGuillotine(league)) return "No matchup this week";
+  const rank = buildStandings(league, rosterId).find((row) => row.team.rosterId === rosterId)?.rank || 99, format = playoffFormat(league);
+  if (rank > format.teams) return "Season over: no game this week";
+  return league.week === league.playoffWeekStart && rank <= format.topTier ? "First-round bye" : "No playoff game this week";
+}
+
+/**
+ * Who plays whom in a playoff round, from Sleeper's own brackets: roster id -> game id. Sleeper's weekly matchup feed can disagree with
+ * its bracket in the playoffs (it gives bye teams an opponent), so the bracket decides. Null when the round isn't filled in yet.
+ */
+export function bracketGames(winners: any[] | null, losers: any[] | null, round: number): Map<string, number> | null {
+  const out = new Map<string, number>();
+  const add = (games: any[] | null, offset: number) => {
+    for (const g of games || []) if (g.r === round && g.t1 != null && g.t2 != null) { out.set(String(g.t1), offset + Number(g.m)); out.set(String(g.t2), offset + Number(g.m)); }
+  };
+  add(winners, 0);
+  if (!out.size) return null;
+  add(losers, 1000);
+  return out;
+}
+
 export function projectedOutcome(league: LeagueData, rosterId: string, now: Date = new Date()) {
   const mine = league.matchups?.find((m) => m.rosterId === rosterId);
-  const theirs = mine && league.matchups?.find((m) => m.matchupId === mine.matchupId && m.rosterId !== rosterId);
+  const theirs = opponentMatchup(league, rosterId);
   const myProj = matchupProjected(league, mine, now), theirProj = matchupProjected(league, theirs, now);
   const spread = myProj != null && theirProj != null ? Math.round((myProj - theirProj) * 100) / 100 : null;
   const verdict: Verdict = spread == null ? "none" : Math.abs(spread) < TOSS_UP_MARGIN ? "toss-up" : spread > 0 ? "win" : "lose";
@@ -574,8 +612,9 @@ export function buildRootingGuide(league: LeagueData, intents: Intents = {}): Ro
   const format = playoffFormat(league);
   const playoffTeams = format.teams;
   const byes = format.topTier;
-  if (format.kind === "niskayuna" && format.regularSeasonEnd && (league.week || 0) > format.regularSeasonEnd) {
-    return { mode: "playoff-race", headline: "Playoffs are on: seeds are locked", detail: `You finished as seed ${mine.rank} of ${count}. The Playoffs page follows the league's own rules.`, items: [] };
+  // Results no longer move seeds or draft order, so there is nobody to root against.
+  if (inPlayoffs(league)) {
+    return { mode: "playoff-race", headline: "Playoffs are on: seeds are locked", detail: mine.rank <= playoffTeams ? `You finished ${mine.rank} of ${count} and made the playoffs. See the bracket for your matchups and odds.` : `You finished ${mine.rank} of ${count} and missed the playoffs.`, items: [] };
   }
   const byRoster = new Map(standings.map((row) => [row.team.rosterId, row]));
   const pairs = matchupPairs(league);

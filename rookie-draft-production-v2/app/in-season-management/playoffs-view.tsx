@@ -237,7 +237,7 @@ function Summary({ league, odds }: { league: LeagueData; odds: SeasonOdds }) {
 
 type View = "bracket" | "lineups";
 
-export default function PlayoffsView({ leagues, odds, error, onOpenManager }: { leagues: LeagueData[]; odds: Record<string, SeasonOdds>; error?: string; onOpenManager?: (id: string) => void }) {
+export default function PlayoffsView({ leagues, odds, error, refreshKey = 0, onOpenManager }: { leagues: LeagueData[]; odds: Record<string, SeasonOdds>; error?: string; refreshKey?: number; onOpenManager?: (id: string) => void }) {
   const [selected, setSelected] = useState("");
   const [view, setView] = useState<View>("bracket");
   useEffect(() => {
@@ -252,7 +252,7 @@ export default function PlayoffsView({ leagues, odds, error, onOpenManager }: { 
   };
   const shown = useMemo(() => sortLeagues(leagues).filter((l) => !isGuillotine(l)), [leagues]);
   const active = shown.find((l) => l.id === selected) || shown[0];
-  const projections = usePlayoffProjections(shown, view === "lineups");
+  const projections = usePlayoffProjections(shown, view === "lineups", refreshKey);
   const tabsRef = useRef<HTMLDivElement>(null);
   const activeId = active?.id;
   useEffect(() => {

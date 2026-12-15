@@ -47,22 +47,22 @@ const todayET = (now: Date) => {
 const memo = new Map<string, { at: number; value: SeasonOdds }>();
 
 /** `entry` is the league's config (Integrations / core leagues); its teamIdentity marks which roster is yours. */
-export async function loadSeasonOdds(leagueId: string, opts: { entry?: any; now?: Date } = {}): Promise<SeasonOdds> {
+export async function loadSeasonOdds(leagueId: string, opts: { entry?: any; now?: Date; fresh?: boolean } = {}): Promise<SeasonOdds> {
   const hit = memo.get(leagueId);
-  if (hit && Date.now() - hit.at < 5 * 60 * 1000) return hit.value;
-  const value = await compute(leagueId, opts.entry || { id: leagueId }, opts.now || new Date());
+  if (hit && !opts.fresh && Date.now() - hit.at < 60 * 1000) return hit.value;
+  const value = await compute(leagueId, opts.entry || { id: leagueId }, opts.now || new Date(), Boolean(opts.fresh));
   if (value.state !== "error") memo.set(leagueId, { at: Date.now(), value });
   return value;
 }
 
-async function compute(leagueId: string, entry: any, now: Date): Promise<SeasonOdds> {
+async function compute(leagueId: string, entry: any, now: Date, fresh: boolean): Promise<SeasonOdds> {
   const base = { leagueId, name: "", season: "", type: "", week: null, regularSeasonEnd: null, regularSeasonOver: false, runs: 0, playoffTeams: 0, byeLabel: "Bye", basis: "", warnings: [] as string[], games: [], playoffScores: {}, lastScored: 0, projected: null, reseed: false, custom: false, teams: [], asOf: now.toISOString() };
   try {
     const [league, rosters, users, state] = await Promise.all([
-      sleeper<any>(`/league/${leagueId}`),
-      sleeper<any[]>(`/league/${leagueId}/rosters`),
-      sleeper<any[]>(`/league/${leagueId}/users`),
-      sleeper<any>("/state/nfl").catch(() => null),
+      sleeper<any>(`/league/${leagueId}`, false),
+      sleeper<any[]>(`/league/${leagueId}/rosters`, false),
+      sleeper<any[]>(`/league/${leagueId}/users`, false),
+      sleeper<any>("/state/nfl", false).catch(() => null),
     ]);
     const type = classifyLeague({ id: leagueId, type: entry.type, name: entry.name }, league);
     const mineIds = new Set(rosters.filter((r: any) => isMineRoster(entry, r, users)).map((r: any) => String(r.roster_id)));
@@ -95,7 +95,7 @@ async function compute(leagueId: string, entry: any, now: Date): Promise<SeasonO
 
     // Every week from 1 to the end of the playoffs: real scores for weeks already scored, schedule for the rest.
     const weeks = Array.from({ length: lastPlayoffWeek }, (_, i) => i + 1);
-    const matchupsByWeek = new Map<number, any[]>(await Promise.all(weeks.map(async (week) => [week, await sleeper<any[]>(`/league/${leagueId}/matchups/${week}`).catch(() => [])] as [number, any[]])));
+    const matchupsByWeek = new Map<number, any[]>(await Promise.all(weeks.map(async (week) => [week, await sleeper<any[]>(`/league/${leagueId}/matchups/${week}`, week < lastScored || week > lastScored + 1).catch(() => [])] as [number, any[]])));
 
     const nameOf = new Map<string, string>(users.map((u: any) => [String(u.user_id), u.display_name || u.username || "Team"]));
     const regWeekly: Record<string, number[]> = {};
@@ -152,7 +152,7 @@ async function compute(leagueId: string, entry: any, now: Date): Promise<SeasonO
     const curWeek = lastScored + 1;
     if (curWeek <= lastPlayoffWeek && nflWeek >= curWeek) {
       try {
-        const rows = await getWeekProjections(season, curWeek);
+        const rows = await getWeekProjections(season, curWeek, fresh);
         const today = todayET(now);
         const mean: Record<string, number> = {}, sd: Record<string, number> = {};
         for (const m of matchupsByWeek.get(curWeek) || []) {
@@ -195,7 +195,7 @@ async function compute(leagueId: string, entry: any, now: Date): Promise<SeasonO
     const result = simulateSeason(input);
     // Sleeper publishes its own first-round pairings for standard leagues. Say so if ours ever differ (a commissioner can edit seeds).
     if (!niskayuna && lastScored >= regEnd && playoffs) {
-      const official = await sleeper<any[]>(`/league/${leagueId}/winners_bracket`).catch(() => null);
+      const official = await sleeper<any[]>(`/league/${leagueId}/winners_bracket`, false).catch(() => null);
       const key = (a: unknown, b: unknown) => [String(a), String(b)].sort().join("-");
       const theirs = (official || []).filter((g) => g.r === 1 && g.t1 != null && g.t2 != null).map((g) => key(g.t1, g.t2)).sort().join(",");
       const ours = result.games.filter((g) => g.round === 0 && g.kind === "game").map((g) => key(g.pairs[0].a, g.pairs[0].b)).sort().join(",");
