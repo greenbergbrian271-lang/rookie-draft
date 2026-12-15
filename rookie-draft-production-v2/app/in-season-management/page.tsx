@@ -70,13 +70,13 @@ export default function InSeasonManagementPage() {
     setError("");
     try {
       const [checkResponse, leagueResponse] = await Promise.all([
-        fetch("/api/integrations/sleeper-check", { cache: "no-store" }),
+        // Extra team matching only. It is owner-only on previews, so the page must still load without it.
+        fetch("/api/integrations/sleeper-check", { cache: "no-store" }).catch(() => null),
         fetch("/api/in-season/league-data", { cache: "no-store" }),
       ]);
-      if (!checkResponse.ok) throw new Error(`Sleeper check returned HTTP ${checkResponse.status}`);
       if (!leagueResponse.ok) throw new Error(`Sleeper league data returned HTTP ${leagueResponse.status}`);
       const [checkData, leaguePayload] = await Promise.all([
-        checkResponse.json() as Promise<CheckResponse>,
+        (checkResponse?.ok ? checkResponse.json().catch(() => ({})) : Promise.resolve({})) as Promise<CheckResponse>,
         leagueResponse.json() as Promise<LeagueDataResponse>,
       ]);
       setChecks(Array.isArray(checkData.checks) ? checkData.checks : []);
