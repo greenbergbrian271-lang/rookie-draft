@@ -32,6 +32,16 @@
 .note{margin:12px 0 0;color:#7890b1;font-size:10px;line-height:1.5}
 @media(max-width:900px){.rounds{grid-template-columns:1fr}}
 
+.team .scoreLine b{margin:0 5px 0 0;color:#fff;font-size:12px}
+.boost,.won{display:inline-block;margin-left:5px;padding:1px 6px;border-radius:999px;font-size:9px;font-style:normal;font-weight:900;white-space:nowrap}
+.scoreLine .boost:first-child{margin-left:0}
+.boost{background:rgba(32,226,221,.14);color:#7ff0ec}
+.won{background:rgba(66,224,134,.16);color:#8df5b4}
+.slots .entry{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.entry>span{min-width:0}
+.entry strong{color:#fff;font-size:12px}
+.handel{margin-top:12px}
+
 /* ---- standings markers ---- */
 .tag{padding:3px 8px;border-radius:999px;font-size:9px;font-weight:900;text-transform:uppercase;letter-spacing:.05em;white-space:nowrap}
 .tagUpper{background:rgba(66,224,134,.16);color:#8df5b4}

@@ -3,7 +3,7 @@ import {assignLineup,buildWaiverPlan,suggestBid,simulateChop,teamSd} from "../li
 import {buildWeatherAlerts,weatherFlag,hasKickedOff,byeWeeks} from "../lib/in-season-schedule.ts";
 import {optimizeLineup,buildLineupAlerts} from "../lib/in-season-optimizer.ts";
 import {buildManagerCards} from "../lib/in-season-managers.ts";
-import {buildAlerts,buildLineup,buildRootingGuide,buildStandings,byeSlots,findMine,sortLeagues,playoffFormat,buildPlayoffPicture,NISKAYUNA_LEAGUE_ID,weekKey,effectiveWindow,guillotineStatus,guillotineBoard,irEligible,livePlayerProjection,matchupProjected,projectedOutcome} from "../lib/in-season.ts";
+import {buildAlerts,buildLineup,buildRootingGuide,buildStandings,byeSlots,findMine,sortLeagues,playoffFormat,buildPlayoffPicture,playoffScores,regularSeasonRecords,NISKAYUNA_LEAGUE_ID,weekKey,effectiveWindow,guillotineStatus,guillotineBoard,irEligible,livePlayerProjection,matchupProjected,projectedOutcome} from "../lib/in-season.ts";
 
 const player=(id,position,over={})=>({id,name:"P"+id,position,team:"BUF",status:"Active",injuryStatus:"",...over});
 const team=(rosterId,wins,losses,pf,over={})=>({rosterId,owner:"owner"+rosterId,players:["1"],starters:[],points:pf,pointsAgainst:pf-10,maxPoints:pf+100,wins,losses,ties:0,waiverBudget:null,...over});
@@ -153,6 +153,40 @@ assert.equal(pic.mine.winsVsFirstOut,1);   // 3 wins vs 2 wins for the first tea
 assert.equal(pic.mine.winsVsTopTier,-1);   // 3 wins vs 4 wins for the last upper-bracket seed
 assert.deepEqual([1,4,5,8,9,10].map(pic.tierOf),["upper","upper","lower","lower","out","out"]);
 assert.equal(buildPlayoffPicture(stand,playoffFormat({...nisk,id:"x"})),null);
+// commissioner's bracket: seeds, boosts, Round 2 pairings, +5 final bonus and Handelbowl, on the real final 2026 standings
+{
+  // in seed order: Bear Down? is seed 1 although CSanbots (seed 2) has more points
+  const ids=["4","1","6","9","8","2","3","5","7","10"];
+  const real=[[10,4,1871.22],[10,4,1923.04],[9,5,1870.10],[8,6,1867.46],[8,6,1656.36],[7,7,1770.80],[7,7,1757.12],[5,9,1796.78],[4,10,1539.88],[2,12,1515.24]];
+  // Week 15: 4 outscores 1 by 1.5 raw but loses to the +2 boost; 3 beats 2 despite +1; 8 beats 5; 6 beats 7.
+  // Week 16: 1 beats 3 on the boost; 4 (+3 on wins) beats 8; 6 beats 2 despite +3.
+  const wk={15:[100,100,101.5,101.5,90,110,80,95,70,60],16:[119,120,119.5,90,0,125,0,92,50,75],17:[117,0,119,121,0,118,0,0,40,30]};
+  const mk=(last)=>({...nisk,week:last+1,lastScoredLeg:last,teams:real.map(([w,l,pf],i)=>team(ids[i],w,l,pf,{ownerId:"o"+ids[i],isMine:i===0})),matchups:[],
+    weeklyScores:Object.fromEntries(real.map((_,i)=>[ids[i],[...Array(14).fill(100),wk[15][i],wk[16][i],wk[17][i]].slice(0,last)]))});
+  const view=(last)=>buildPlayoffPicture(buildStandings(mk(last)),nf,playoffScores(mk(last)));
+  const r=(x)=>x.rank,g4=g=>[g.high.rank,g.highBoost,g.low.rank,g.lowBoost];
+  assert.deepEqual(buildStandings(mk(14)).map(x=>x.team.rosterId),ids);
+  assert.equal(buildStandings(mk(13))[0].team.rosterId,"1","before the season ends, points for breaks the tie");
+  const a0=view(14);
+  assert.deepEqual(a0.upper.map(g4),[[1,2,4,0],[2,1,3,0]]);
+  assert.deepEqual(a0.lower.map(g4),[[5,3,8,0],[6,0,7,0]]);
+  assert.equal(a0.mine.opponent.team.rosterId,"9");assert.equal(a0.winnersGame,null);assert.equal(a0.lastChance,null);assert.deepEqual(a0.handelbowl.map(h=>r(h.row)),[9,10]);
+  const a1=view(15);
+  assert.deepEqual([...a1.upper,...a1.lower].map(g=>r(g.winner)),[1,3,8,6],"boost decides 1 v 4");
+  assert.deepEqual(g4(a1.winnersGame),[1,1,3,0]);
+  assert.deepEqual(a1.lastChance.map(g4),[[4,3,8,0],[2,3,6,0]],"loser 1v4 v winner 5v8, loser 2v3 v winner 6v7");assert.equal(a1.finalists,null);
+  const a2=view(16);
+  assert.equal(r(a2.winnersGame.winner),1,"119+1 beats 119.5");
+  assert.deepEqual(a2.lastChance.map(g=>r(g.winner)),[4,6]);
+  assert.deepEqual(a2.finalists.map(e=>[r(e.row),e.bonus]),[[1,5],[3,0],[4,0],[6,0]]);assert.equal(a2.champion,null);
+  const a3=view(17);
+  assert.equal(r(a3.champion),1,"117+5 beats 121");
+  assert.deepEqual(a3.handelbowl.map(h=>[r(h.row),h.total]),[[10,165],[9,160]]);
+  assert.equal(buildStandings(mk(17))[0].weeks,14,"playoff weeks stay out of the regular-season average");
+  const weeks=[1,2].map(week=>({week,matchups:[{roster_id:1,matchup_id:1,points:100},{roster_id:2,matchup_id:1,points:week===1?90:110}]}));
+  assert.deepEqual(regularSeasonRecords(weeks,2,2).get("1"),{wins:1,losses:1,ties:0,pf:200,pa:200});
+  assert.equal(regularSeasonRecords(weeks,3,2),null,"a missing week is not guessed");
+}
 // rooting guide uses the 8-team / top-4 format: a bubble team (seed 8) pays attention to seeds 3-4 above and 9-10 below
 const nGuide=buildRootingGuide(nisk);
 assert.match(nGuide.detail,/8 teams make the playoffs/);assert.match(nGuide.detail,/double-elimination/);

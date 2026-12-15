@@ -13,6 +13,7 @@ import {
   isGuillotine,
   matchupPairs,
   playoffFormat,
+  playoffScores,
   sortLeagues,
   teamLabel,
   type Intent,
@@ -162,7 +163,7 @@ function LeagueBlock({ league, odds, intents, onIntent, onOpenManager, folded, o
   const mine = findMine(league);
   const standings = buildStandings(league, mine?.rosterId, intents);
   const guide = buildRootingGuide(league, intents);
-  const picture = buildPlayoffPicture(standings, playoffFormat(league));
+  const picture = buildPlayoffPicture(standings, playoffFormat(league), playoffScores(league));
   const computed = mine ? league.windows?.[mine.rosterId]?.classification : undefined;
   const declared = intents[league.id];
   const teams = league.teams || [];

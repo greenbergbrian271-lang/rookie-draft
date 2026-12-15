@@ -6,6 +6,8 @@
 // The week in progress uses Sleeper's live projection for that team's starters (actual points for games already played),
 // with less spread the more of the week is already in. Weeks that are already scored use the real scores.
 
+import { NISKAYUNA_FINAL_BONUS, winBoost } from "./in-season";
+
 export type SimTeam = {
   rosterId: string;
   name: string;
@@ -41,6 +43,8 @@ export type SimInput = {
   /** League plays every team against the weekly median as an extra game. */
   medianGame: boolean;
   playoffs: PlayoffSpec | null;
+  /** Official final seeds (roster ids, seed 1 first) when the regular season is over; otherwise seeds come from record, then points for. */
+  seeds?: string[] | null;
   /** Count next year's rookie draft slots: reverse final regular-season standings (win %, then points for). */
   draftOrder: boolean;
   runs: number;
@@ -225,6 +229,7 @@ export function simulateSeason(input: SimInput): SimResult {
     }
     const pct = (i: number) => { const g = w[i] + l[i] + t[i]; return g ? (w[i] + t[i] / 2) / g : 0; };
     order.sort((a, b) => pct(b) - pct(a) || pf[b] - pf[a] || (teams[a].rosterId < teams[b].rosterId ? -1 : 1));
+    if (input.seeds) input.seeds.forEach((id, r) => { order[r] = idx.get(id)!; });
     for (let r = 0; r < N; r++) {
       const i = order[r];
       seedCount[i][r]++;
@@ -259,16 +264,19 @@ export function simulateSeason(input: SimInput): SimResult {
       if (alive[0] != null) title[alive[0]]++;
     } else {
       // Niskayuna: 1v4, 2v3 (winners to the final, losers to Round 2); 5v8, 6v7 (winners to Round 2).
-      // Round 2: four teams, top two scorers reach the final. Final: four-team round robin = top scorer wins.
+      // Round 2: the upper winners play each other for +5 in the final; loser 1v4 plays winner 5v8, loser 2v3 plays winner 6v7.
+      // Head-to-head games add the difference in regular-season wins to the team with more wins. Final: top scorer wins.
       const s = (n: number) => order[n - 1];
       const w1 = spec.startWeek, w2 = w1 + 1, w3 = w1 + 2;
-      const duel = (a: number, b: number) => { const sa = score(a, w1), sb = score(b, w1); return sa >= sb ? [a, b] : [b, a]; };
+      const wins = (i: number) => w[i] + t[i] / 2;
+      const duel = (a: number, b: number, week: number) => { const sa = score(a, week) + winBoost(wins(a), wins(b)), sb = score(b, week) + winBoost(wins(b), wins(a)); return sa >= sb ? [a, b] : [b, a]; };
       if (N < 8) continue;
-      const [u1, d1] = duel(s(1), s(4)), [u2, d2] = duel(s(2), s(3)), [l1] = duel(s(5), s(8)), [l2] = duel(s(6), s(7));
-      const r2 = [d1, d2, l1, l2].map((i) => ({ i, p: score(i, w2) })).sort((a, b) => b.p - a.p);
-      const finalists = [u1, u2, r2[0].i, r2[1].i];
+      const [u1, d1] = duel(s(1), s(4), w1), [u2, d2] = duel(s(2), s(3), w1), [l1] = duel(s(5), s(8), w1), [l2] = duel(s(6), s(7), w1);
+      const [bonusTeam] = duel(u1, u2, w2);
+      const [c1] = duel(d1, l1, w2), [c2] = duel(d2, l2, w2);
+      const finalists = [u1, u2, c1, c2];
       for (const f of finalists) final[f]++;
-      const champ = finalists.map((i) => ({ i, p: score(i, w3) })).sort((a, b) => b.p - a.p)[0].i;
+      const champ = finalists.map((i) => ({ i, p: score(i, w3) + (i === bonusTeam ? NISKAYUNA_FINAL_BONUS : 0) })).sort((a, b) => b.p - a.p)[0].i;
       title[champ]++;
     }
   }

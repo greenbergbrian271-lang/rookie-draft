@@ -38,6 +38,14 @@ assert.equal(d["1"].seedDist[0],1);
 // niskayuna format
 const nk=simulateSeason({...base,playoffs:{kind:"niskayuna",startWeek:15},runs:5000});
 assert.ok(Math.abs(nk.teams.reduce((a,t)=>a+t.final,0)-4)<1e-9);assert.ok(Math.abs(nk.teams.reduce((a,t)=>a+t.bye,0)-4)<1e-9);
+// niskayuna rules with every playoff score known: seed 1 (10-3) beats seed 4 (7-6) on the +3 boost, wins the bonus game, and takes the final on +5
+const nd=simulateSeason({...base,games:[],remainingWeeks:[],playoffs:{kind:"niskayuna",startWeek:15},runs:10,actual:{
+  15:{"1":100,"4":102,"2":120,"3":90,"5":100,"8":80,"6":100,"7":80},16:{"1":110,"2":110.5,"4":130,"3":125,"5":90,"6":128},17:{"1":116,"2":120,"4":119,"6":118}}});
+const ndb=Object.fromEntries(nd.teams.map(t=>[t.rosterId,t]));
+assert.deepEqual(["1","2","3","4","6"].map(k=>ndb[k].final),[1,1,0,1,1],"last-chance games are head-to-head: 6 beats 3 even with the +2 boost");assert.equal(ndb["1"].title,1);
+// official seeds override record and points for
+const os=simulateSeason({...base,games:[],remainingWeeks:[],seeds:["2","1","3","4","5","6","7","8","9","10"],runs:50});
+assert.equal(os.teams.find(t=>t.rosterId==="2").seedDist[0],1);
 // median game adds a second result per week
 const med=simulateSeason({...base,medianGame:true,runs:2000});
 assert.ok(Math.abs(med.teams.reduce((a,t)=>a+t.expectedWins,0)-(teams.reduce((a,t)=>a+t.wins,0)+10))<1e-6);

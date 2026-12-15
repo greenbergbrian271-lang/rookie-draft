@@ -1,6 +1,6 @@
 import { classifyLeague, isMineRoster, loadLeagueEntries, nflPlayersCached, playerName, playersCache, sleeper } from "@/lib/in-season-leagues";
 import { leagueIntelMode } from "@/lib/dynasty-intelligence-core";
-import { sortLeagues } from "@/lib/in-season";
+import { NISKAYUNA_LEAGUE_ID, playoffFormat, regularSeasonRecords, sortLeagues } from "@/lib/in-season";
 import { getWeekProjections, projectPoints } from "@/lib/sleeper-projections";
 
 export const maxDuration = 60;
@@ -76,6 +76,17 @@ export async function GET() {
         waiverBudget: roster.settings?.waiver_budget ?? null,
         eliminated: Boolean(roster.settings?.eliminated),
       }));
+      // Niskayuna: keep seeds and records at their end-of-regular-season values once the playoffs have been scored.
+      const recordWarnings: string[] = [];
+      const regularEnd = String(entry.id) === NISKAYUNA_LEAGUE_ID ? playoffFormat({ id: NISKAYUNA_LEAGUE_ID } as any).regularSeasonEnd || 0 : 0;
+      if (regularEnd && lastScored > regularEnd) {
+        const records = regularSeasonRecords(pastResponses, regularEnd, teams.length);
+        if (records) for (const team of teams) {
+          const rec = records.get(team.rosterId);
+          if (rec) Object.assign(team, { wins: rec.wins, losses: rec.losses, ties: rec.ties, points: rec.pf, pointsAgainst: rec.pa });
+        }
+        else recordWarnings.push("Some regular-season weeks didn't load, so playoff seeds may include playoff results. Refresh to retry.");
+      }
       const matchups = matchupResponses.find((response) => response.week === week)?.matchups || [];
       const weeklyScores: Record<string, number[]> = {};
       const playerSeason: Record<string, { pts: number; gp: number }> = {};
@@ -116,7 +127,7 @@ export async function GET() {
           windowError = error instanceof Error ? error.message : "Team windows unavailable";
         }
       }
-      const warnings: string[] = [];
+      const warnings: string[] = [...recordWarnings];
       if (!teams.some((team: any) => team.isMine)) warnings.push("Your roster could not be matched in this league.");
       if (league.status === "in_season" && !matchups.length) warnings.push("Sleeper returned no matchups for this week.");
       if (type === "Dynasty" && !entry.key) warnings.push("This league is not in Integrations, so team windows are unavailable.");

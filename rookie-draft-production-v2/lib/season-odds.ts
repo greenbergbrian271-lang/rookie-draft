@@ -2,7 +2,7 @@
 // projections, builds the simulation input and runs it. Used by Draft Day (rookie draft slot odds) and In-Season
 // Management (playoff, bye and title odds). Read-only: nothing here writes to Sleeper.
 import { classifyLeague, isMineRoster, sleeper } from "@/lib/in-season-leagues";
-import { NISKAYUNA_LEAGUE_ID } from "@/lib/in-season";
+import { NISKAYUNA_LEAGUE_ID, lockedSeeds, regularSeasonRecords } from "@/lib/in-season";
 import { getWeekProjections, projectPoints } from "@/lib/sleeper-projections";
 import { hashSeed, roundWeeksFor, scoringModel, simulateSeason, type PlayoffSpec, type SimGame, type SimInput, type TeamOdds } from "@/lib/season-sim";
 
@@ -109,6 +109,13 @@ async function compute(leagueId: string, entry: any, now: Date): Promise<SeasonO
       };
     });
 
+    // Sleeper keeps counting Niskayuna wins during the playoffs, so lock records at the end of the regular season.
+    if (niskayuna && lastScored > regEnd) {
+      const records = regularSeasonRecords([...matchupsByWeek].map(([week, matchups]) => ({ week, matchups })), regEnd, rosters.length);
+      if (!records) throw new Error("Some regular-season weeks didn't load from Sleeper, so playoff seeds can't be confirmed.");
+      for (const team of teams) { const rec = records.get(team.rosterId); if (rec) Object.assign(team, { wins: rec.wins, losses: rec.losses, ties: rec.ties, pf: rec.pf }); }
+    }
+
     const remainingWeeks = weeks.filter((w) => w > lastScored && w <= regEnd);
     const games: SimGame[] = [];
     for (const week of remainingWeeks) {
@@ -160,8 +167,9 @@ async function compute(leagueId: string, entry: any, now: Date): Promise<SeasonO
       ? niskayuna ? { kind: "niskayuna", startWeek: playoffStart } : { kind: "standard", teams: playoffTeams, startWeek: playoffStart, roundWeeks }
       : null;
     const draftOrder = type === "Dynasty";
+    const seeds = lockedSeeds(leagueId, lastScored, teams.map((t: any) => t.rosterId));
     const input: SimInput = {
-      teams, games, remainingWeeks, actual, current, medianGame, playoffs, draftOrder, runs: SIM_RUNS,
+      teams, games, remainingWeeks, actual, current, medianGame, playoffs, seeds, draftOrder, runs: SIM_RUNS,
       seed: hashSeed(JSON.stringify([leagueId, lastScored, teams.map((t: any) => [t.wins, t.losses, Math.round(t.pf)]), current ? Object.entries(current.mean).map(([k, v]) => [k, Math.round(v * 10)]) : null])),
     };
     const result = simulateSeason(input);
@@ -169,11 +177,12 @@ async function compute(leagueId: string, entry: any, now: Date): Promise<SeasonO
     const pfOf = new Map(teams.map((t: any) => [t.rosterId, t.pf]));
     const regularSeasonOver = lastScored >= regEnd;
     const pieces = [
-      regularSeasonOver ? "Regular season is final; seeds are locked." : `Plays out the rest of the regular season (weeks ${remainingWeeks[0]}–${regEnd})`,
-      "and the playoffs " + SIM_RUNS.toLocaleString("en-US") + " times.",
+      regularSeasonOver ? "Regular season is final; seeds are locked. Plays out the rest of" : `Plays out the rest of the regular season (weeks ${remainingWeeks[0]}–${regEnd})`,
+      (regularSeasonOver ? "the playoffs " : "and the playoffs ") + SIM_RUNS.toLocaleString("en-US") + " times.",
       current ? `Week ${curWeek} uses Sleeper's live projections (actual points for games already played).` : "",
       "Other weeks use each team's scoring this season, blended with the league average.",
-      "Seeding: win %, then points for." + (medianGame ? " Includes the weekly median game." : ""),
+      seeds ? "Seeds are from the commissioner's bracket." : "Seeding: win %, then points for." + (medianGame ? " Includes the weekly median game." : ""),
+      niskayuna ? "Includes the win-difference boost in Weeks 15–16 and the +5 final bonus for a top-4 seed that wins both weeks." : "",
       draftOrder ? "Rookie draft slots follow reverse final regular-season standings, before traded picks." : "",
     ];
     return {

@@ -173,10 +173,11 @@ export type StandingRow = {
 
 export function buildStandings(league: LeagueData, mineId?: string, intents: Intents = {}): StandingRow[] {
   const guillotine = isGuillotine(league);
+  const regularSeasonEnd = playoffFormat(league).regularSeasonEnd;
   const rows = (league.teams || []).map((team) => {
     const max = team.maxPoints || 0;
     const eliminated = Boolean(team.eliminated) || (guillotine && team.players.length === 0);
-    const scored = (league.weeklyScores?.[team.rosterId] || []).filter((value) => value > 0).length;
+    const scored = (league.weeklyScores?.[team.rosterId] || []).slice(0, regularSeasonEnd).filter((value) => value > 0).length;
     const weeks = scored || team.wins + team.losses + (team.ties || 0) || 0;
     return {
       team,
@@ -202,6 +203,8 @@ export function buildStandings(league: LeagueData, mineId?: string, intents: Int
       ? Number(a.eliminated) - Number(b.eliminated) || b.pf - a.pf
       : pct(b) - pct(a) || b.pf - a.pf || a.team.rosterId.localeCompare(b.team.rosterId),
   );
+  const seeds = lockedSeeds(league.id, league.lastScoredLeg || 0, rows.map((row) => row.team.rosterId));
+  if (seeds) rows.sort((a, b) => seeds.indexOf(a.team.rosterId) - seeds.indexOf(b.team.rosterId));
   rows.forEach((row, index) => (row.rank = index + 1));
   return rows;
 }
@@ -231,6 +234,18 @@ export type PlayoffFormat = {
 };
 
 export const NISKAYUNA_LEAGUE_ID = "1389753161815707648";
+
+/**
+ * Final 2026 seeds (Sleeper roster ids, seed 1 first) from the commissioner's bracket. Entered by hand because the league's tiebreaker
+ * is not points for: Bear Down? is seed 1 over CSanbots at 10-4 each with fewer points. Tied to this season's league id.
+ */
+export const NISKAYUNA_FINAL_SEEDS = ["4", "1", "6", "9", "8", "2", "3", "5", "7", "10"];
+
+/** Official seeds once the regular season is scored, or null while the standings are still live. */
+export function lockedSeeds(leagueId: string, lastScoredWeek: number, rosterIds: string[]): string[] | null {
+  if (leagueId !== NISKAYUNA_LEAGUE_ID || lastScoredWeek < 14) return null;
+  return rosterIds.length === NISKAYUNA_FINAL_SEEDS.length && NISKAYUNA_FINAL_SEEDS.every((id) => rosterIds.includes(id)) ? NISKAYUNA_FINAL_SEEDS : null;
+}
 
 export function playoffFormat(league: LeagueData): PlayoffFormat {
   if (league.id === NISKAYUNA_LEAGUE_ID) return { kind: "niskayuna", teams: 8, topTier: 4, custom: true, weeks: { round1: 15, round2: 16, final: 17 }, regularSeasonEnd: 14 };
@@ -559,6 +574,9 @@ export function buildRootingGuide(league: LeagueData, intents: Intents = {}): Ro
   const format = playoffFormat(league);
   const playoffTeams = format.teams;
   const byes = format.topTier;
+  if (format.kind === "niskayuna" && format.regularSeasonEnd && (league.week || 0) > format.regularSeasonEnd) {
+    return { mode: "playoff-race", headline: "Playoffs are on: seeds are locked", detail: `You finished as seed ${mine.rank} of ${count}. The bracket below follows the league's own rules.`, items: [] };
+  }
   const byRoster = new Map(standings.map((row) => [row.team.rosterId, row]));
   const pairs = matchupPairs(league);
   const window = isDynasty(league) ? mine.window : undefined;
@@ -697,14 +715,54 @@ export function guillotineStatus(league: LeagueData, rosterId: string, now: Date
 
 /* ---------- Niskayuna playoff picture ---------- */
 
+/** Points the team that wins both Week 15 and Week 16 from a top-4 seed carries into the final. */
+export const NISKAYUNA_FINAL_BONUS = 5;
+
+/** Weeks 15-16 head-to-head boost: the team with more regular-season wins adds the difference to its score; the other adds nothing. */
+export const winBoost = (myWins: number, opponentWins: number) => Math.max(0, myWins - opponentWins);
+
+export type RegularRecord = { wins: number; losses: number; ties: number; pf: number; pa: number };
+/**
+ * Regular-season records rebuilt from weekly matchups. Niskayuna has no playoff start week in Sleeper, so Sleeper keeps adding wins and
+ * points during the playoffs, which would move the seeds and the win boosts. Returns null if any week is incomplete.
+ */
+export function regularSeasonRecords(weeks: { week: number; matchups: any[] }[], lastWeek: number, rosterCount: number): Map<string, RegularRecord> | null {
+  const out = new Map<string, RegularRecord>();
+  for (let week = 1; week <= lastWeek; week++) {
+    const matchups = weeks.find((item) => item.week === week)?.matchups || [];
+    if (!rosterCount || matchups.length !== rosterCount) return null;
+    const score = (m: any) => Number(m.custom_points ?? m.points ?? 0);
+    for (const m of matchups) {
+      const id = String(m.roster_id);
+      const rec = out.get(id) || { wins: 0, losses: 0, ties: 0, pf: 0, pa: 0 };
+      out.set(id, rec);
+      rec.pf = Math.round((rec.pf + score(m)) * 100) / 100;
+      const opp = m.matchup_id == null ? undefined : matchups.find((o) => o.matchup_id === m.matchup_id && o.roster_id !== m.roster_id);
+      if (!opp) return null;
+      rec.pa = Math.round((rec.pa + score(opp)) * 100) / 100;
+      if (score(m) > score(opp)) rec.wins++; else if (score(m) < score(opp)) rec.losses++; else rec.ties++;
+    }
+  }
+  return out;
+}
+
 export type PlayoffTier = "upper" | "lower" | "out";
-export type PlayoffPairing = { high: StandingRow; low: StandingRow; mine: boolean };
+/** Boosts are added to each side's score. Scores include the boost; null until that week has points. */
+export type PlayoffPairing = { high: StandingRow; low: StandingRow; mine: boolean; highBoost: number; lowBoost: number; highScore: number | null; lowScore: number | null; winner: StandingRow | null };
+export type PlayoffEntry = { row: StandingRow; bonus: number; score: number | null; advanced: boolean | null };
 export type PlayoffPicture = {
   format: PlayoffFormat;
-  /** "If the season ended today" first-round matchups. */
   upper: PlayoffPairing[];
   lower: PlayoffPairing[];
-  /** Teams that would be in position for the Round 2 scoring round, described by seed. */
+  /** Round 2, known once Round 1 is final. */
+  winnersGame: PlayoffPairing | null;
+  /** Loser of 1 v 4 vs winner of 5 v 8, and loser of 2 v 3 vs winner of 6 v 7. */
+  lastChance: PlayoffPairing[] | null;
+  /** Final, known once Round 2 is final. */
+  finalists: PlayoffEntry[] | null;
+  champion: StandingRow | null;
+  /** Seeds 9 and 10: cumulative points over the three playoff weeks. */
+  handelbowl: { row: StandingRow; weekly: (number | null)[]; total: number }[];
   tierOf: (rank: number) => PlayoffTier;
   mine?: {
     rank: number;
@@ -716,37 +774,86 @@ export type PlayoffPicture = {
     winsVsTopTier: number | null;
   };
 };
+/** Playoff-week scores: raw Sleeper points (null = not played) and whether the week is complete. */
+export type PlayoffScores = { score: (rosterId: string, week: number) => number | null; isFinal: (week: number) => boolean };
+
+/** Scores from the league data: completed weeks, then live points for the week in progress. */
+export function playoffScores(league: LeagueData): PlayoffScores {
+  const last = league.lastScoredLeg || 0;
+  return {
+    isFinal: (week) => week <= last,
+    score: (rosterId, week) => {
+      if (week <= last) return league.weeklyScores?.[rosterId]?.[week - 1] ?? null;
+      const points = week === league.week ? league.matchups?.find((m) => m.rosterId === rosterId)?.points : undefined;
+      return points ? points : null;
+    },
+  };
+}
+
+const NO_SCORES: PlayoffScores = { score: () => null, isFinal: () => false };
+const cents = (n: number) => Math.round(n * 100) / 100;
 
 /**
- * Niskayuna bracket: 8 teams. Seeds 1-4 are the double-elimination bracket (1 v 4, 2 v 3); winners go straight to the final and losers drop to Round 2.
- * Seeds 5-8 are single elimination (5 v 8, 6 v 7); winners move to Round 2 and losers are out. Round 2 is a four-team scoring round
- * (the two upper-bracket losers and the two lower-bracket winners): the top two scorers reach the final and the bottom two are out.
- * The final is a four-team round robin.
+ * Niskayuna bracket, from the league rules and the commissioner's bracket (2026-12-15).
+ * Week 15: 1 v 4 and 2 v 3 (double elimination), 5 v 8 and 6 v 7 (single elimination).
+ * Week 16: the two upper winners play each other for a +5 bonus in the final (both are already through). The loser of 1 v 4
+ *   plays the winner of 5 v 8 and the loser of 2 v 3 plays the winner of 6 v 7; those two winners also reach the final.
+ * Week 17: four-team final, highest score wins.
+ * Head-to-head games in Weeks 15-16 add the difference in regular-season wins to the team with more wins.
+ * Handelbowl: seeds 9 and 10, cumulative points over Weeks 15-17.
  */
-export function buildPlayoffPicture(standings: StandingRow[], format: PlayoffFormat): PlayoffPicture | null {
-  if (format.kind !== "niskayuna") return null;
+export function buildPlayoffPicture(standings: StandingRow[], format: PlayoffFormat, scores: PlayoffScores = NO_SCORES): PlayoffPicture | null {
+  if (format.kind !== "niskayuna" || !format.weeks) return null;
+  const { round1, round2, final } = format.weeks;
   const seed = (n: number) => standings[n - 1];
-  const pair = (high: number, low: number): PlayoffPairing | null => {
-    const a = seed(high), b = seed(low);
-    return a && b ? { high: a, low: b, mine: a.isMine || b.isMine } : null;
+  const winsOf = (row: StandingRow) => row.wins + row.ties / 2;
+  const game = (a: StandingRow | undefined, b: StandingRow | undefined, week: number): PlayoffPairing | null => {
+    if (!a || !b) return null;
+    const [high, low] = a.rank < b.rank ? [a, b] : [b, a];
+    const highBoost = winBoost(winsOf(high), winsOf(low)), lowBoost = winBoost(winsOf(low), winsOf(high));
+    const rawHigh = scores.score(high.team.rosterId, week), rawLow = scores.score(low.team.rosterId, week);
+    const highScore = rawHigh == null ? null : cents(rawHigh + highBoost), lowScore = rawLow == null ? null : cents(rawLow + lowBoost);
+    const winner = scores.isFinal(week) && highScore != null && lowScore != null ? (highScore >= lowScore ? high : low) : null;
+    return { high, low, mine: high.isMine || low.isMine, highBoost, lowBoost, highScore, lowScore, winner };
   };
-  const upper = [pair(1, 4), pair(2, 3)].filter(Boolean) as PlayoffPairing[];
-  const lower = [pair(5, 8), pair(6, 7)].filter(Boolean) as PlayoffPairing[];
+  const loserOf = (g: PlayoffPairing) => (g.winner === g.high ? g.low : g.high);
+  const ranked = (rows: { row: StandingRow; bonus: number }[], week: number, advance: number): PlayoffEntry[] => {
+    const list = rows.map(({ row, bonus }) => { const raw = scores.score(row.team.rosterId, week); return { row, bonus, score: raw == null ? null : cents(raw + bonus), advanced: null as boolean | null }; })
+      .sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || a.row.rank - b.row.rank);
+    const done = scores.isFinal(week) && list.every((item) => item.score != null);
+    return list.map((item, index) => ({ ...item, advanced: done ? index < advance : null }));
+  };
+  const upper = [game(seed(1), seed(4), round1), game(seed(2), seed(3), round1)].filter(Boolean) as PlayoffPairing[];
+  const lower = [game(seed(5), seed(8), round1), game(seed(6), seed(7), round1)].filter(Boolean) as PlayoffPairing[];
+  const round1Done = upper.length === 2 && lower.length === 2 && [...upper, ...lower].every((g) => g.winner);
+  const winnersGame = round1Done ? game(upper[0].winner!, upper[1].winner!, round2) : null;
+  const lastChance = round1Done ? upper.map((g, i) => game(loserOf(g), lower[i].winner!, round2)!) : null;
+  const finalists = winnersGame?.winner && lastChance?.every((g) => g.winner)
+    ? ranked([
+        { row: winnersGame.winner, bonus: NISKAYUNA_FINAL_BONUS },
+        { row: loserOf(winnersGame), bonus: 0 },
+        ...lastChance.map((g) => ({ row: g.winner!, bonus: 0 })),
+      ], final, 1)
+    : null;
+  const champion = finalists?.find((item) => item.advanced)?.row ?? null;
+  const handelbowl = [seed(9), seed(10)].filter(Boolean).map((row) => {
+    const weekly = [round1, round2, final].map((week) => scores.score(row.team.rosterId, week));
+    return { row, weekly, total: cents(weekly.reduce<number>((sum, value) => sum + (value ?? 0), 0)) };
+  }).sort((a, b) => b.total - a.total || a.row.rank - b.row.rank);
+
   const tierOf = (rank: number): PlayoffTier => (rank <= format.topTier ? "upper" : rank <= format.teams ? "lower" : "out");
   const mine = standings.find((row) => row.isMine);
   let summary: PlayoffPicture["mine"];
   if (mine) {
-    const all = [...upper, ...lower];
-    const game = all.find((item) => item.mine);
-    const opponent = game ? (game.high.isMine ? game.low : game.high) : undefined;
+    const myGame = [...upper, ...lower].find((item) => item.mine);
+    const opponent = myGame ? (myGame.high.isMine ? myGame.low : myGame.high) : undefined;
     const firstOut = seed(format.teams + 1), lastTop = seed(format.topTier), firstLower = seed(format.topTier + 1);
-    const wins = (row: StandingRow | undefined) => (row ? row.wins + row.ties / 2 : null);
     summary = {
       rank: mine.rank, tier: tierOf(mine.rank), opponent,
-      winsVsFirstOut: firstOut ? (wins(mine) as number) - (wins(firstOut) as number) : null,
+      winsVsFirstOut: firstOut ? winsOf(mine) - winsOf(firstOut) : null,
       // Inside the protected tier: compare with the first team outside it. Outside: compare with the last protected seed.
-      winsVsTopTier: mine.rank <= format.topTier ? (firstLower ? (wins(mine) as number) - (wins(firstLower) as number) : null) : (lastTop ? (wins(mine) as number) - (wins(lastTop) as number) : null),
+      winsVsTopTier: mine.rank <= format.topTier ? (firstLower ? winsOf(mine) - winsOf(firstLower) : null) : (lastTop ? winsOf(mine) - winsOf(lastTop) : null),
     };
   }
-  return { format, upper, lower, tierOf, mine: summary };
+  return { format, upper, lower, winnersGame, lastChance, finalists, champion, handelbowl, tierOf, mine: summary };
 }
