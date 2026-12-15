@@ -38,10 +38,13 @@ export async function savePrioritySources(c:any,list:PrioritySource[]){
 
 const RETURN_RE=/\b(return(s|ing)? (to|for) (school|college|campus|[a-z.&' ]{2,30}for)|will return|is returning|(he'?s|i'?m) returning|returning for (his|a|another|one|the)|run(ning)? it back|one more (year|season|ride)|another (year|season) (at|in|with)|coming back (to|for|in)|back for (his|a|another|one)|staying (in school|at|with|in)|stay(s)? in school|withdraw(s|n|ing)? from the|will not (declare|enter)|won'?t (declare|enter)|not (declaring|entering)|bypass(es|ing)? the)\b/i;
 const DECLARE_RE=/\b(declar(e|es|ed|ing) (for )?the (20\d\d )?(nfl )?draft|declares for|has declared|enter(s|ing|ed)? the (20\d\d )?nfl draft|(intends?|intention|plans?) to enter|forgo(es|ing)? (his )?(remaining|final|senior|last)|turn(s|ing)? pro|going pro|headed to the nfl|accepted (an|his) invit)/i;
-const PORTAL_RE=/\b(transfer portal|the portal|commit(s|ted)? to)\b/i;
+// Entering the transfer portal counts as RETURNING (he stays in college, at a new school). Brian fixes the rare
+// portal player who later declares by hand. Returning calls always wait for review.
+const PORTAL_RE=/\b(enter(s|ing|ed)?( his name)?( in| into)? the (ncaa )?(transfer )?portal|plans? to (enter|hit) the (ncaa )?(transfer )?portal|(in|into|to) the (ncaa )?transfer portal|transfer portal entry|entering the portal|hit(s|ting)? the portal)\b/i;
+export function isPortalEntry(text:string){return PORTAL_RE.test(text)}
 
 export function classifyDecision(text:string):"DECLARED"|"RETURNING"|null{
-  const r=RETURN_RE.test(text),d=DECLARE_RE.test(text);
+  const r=RETURN_RE.test(text)||PORTAL_RE.test(text),d=DECLARE_RE.test(text);
   if(r&&!d)return "RETURNING";
   if(d&&!r)return "DECLARED";
   return null; // both or neither: not clear enough to call
@@ -134,7 +137,7 @@ export async function priorityMatches(draftClass:number,playerIds:number[],only?
               if(firstAt<0)firstAt=m.index;
               const fwd=seg.text.slice(m.index+m[0].length,m.index+m[0].length+60).split(/\(new tab\)|Open source for|\.\s/i)[0]; // stays inside his row / sentence
               const t=/\b(Returning|Declared|All-Star Invite|Opting out|Undecided|Not announced|Transfer|Out \()/i.exec(fwd);
-              if(t){const w=t[1].toLowerCase();if(w==="returning")calls.add("RETURNING");else if(w==="declared")calls.add("DECLARED");else calls.add("OTHER");continue}
+              if(t){const w=t[1].toLowerCase();if(w==="returning"||w==="transfer")calls.add("RETURNING");else if(w==="declared")calls.add("DECLARED");else calls.add("OTHER");continue}
               // Prose: only the sentence that names him.
               const a=Math.max(seg.text.lastIndexOf(". ",m.index),seg.text.lastIndexOf("\n",m.index))+1;
               let b=seg.text.indexOf(". ",m.index+m[0].length);if(b<0||b-m.index>400)b=m.index+300;
@@ -150,14 +153,14 @@ export async function priorityMatches(draftClass:number,playerIds:number[],only?
             decision=classifyDecision(window||seg.text.slice(0,800));
           }
           if(!decision)continue;
-          if(PORTAL_RE.test(window)&&decision==="RETURNING"&&!/\b(return(ing)? to|staying|stay(s)? in school|run(ning)? it back)\b/i.test(window))continue; // a transfer isn't a return-to-school call by itself
+          const portal=decision==="RETURNING"&&PORTAL_RE.test(window)&&!RETURN_RE.test(window);
           const schoolNamed=namesSchool(p.college,window);
           const confidence=decision==="DECLARED"?(schoolNamed?"High":"Low"):(schoolNamed?"High":"Medium");
           const snippet=window.replace(/\s+/g," ").trim().slice(0,220);
           const prev=results.get(Number(p.id));
           if(prev&&(prev.confidence==="High"||prev.decision!==decision))continue; // keep the first clear call; conflicting calls stay with the first
           results.set(Number(p.id),{playerId:Number(p.id),decision,confidence,
-            summary:`${src.label}${seg.when?" ("+seg.when+")":""}: "${snippet}"`,
+            summary:`${portal?"Transfer portal (counts as Returning) · ":""}${src.label}${seg.when?" ("+seg.when+")":""}: "${snippet}"`,
             evidence:[{outlet:src.kind==="x"?src.label+" on X":hostOf(src.url)||src.label,url:seg.url,headline:snippet.slice(0,140),date:"",claim:snippet,kind:"priority",grounded:true}],via:"priority"});
           matched++;
         }

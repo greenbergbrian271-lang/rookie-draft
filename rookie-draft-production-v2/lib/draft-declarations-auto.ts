@@ -190,9 +190,42 @@ export async function chainNext(origin:string,hop:number,trigger:"schedule"|"man
   try{await fetch(`${origin}/api/cron/draft-declarations?hop=${hop}&trigger=${trigger}`,{headers,cache:"no-store",signal:AbortSignal.timeout(4000)})}catch{} // the next run keeps going after we stop listening
 }
 
+
+// One-time: transfer-portal reports found in a manual look-back on Dec 15, 2026 (Hayes Fawcett / On3 and portal trackers).
+// Queued for review as Returning (portal = stays in college). Runs once; skips anyone already decided or already queued.
+const PORTAL_SEED_KEY="draft_declarations_seed_portal_2026_12_15";
+const PORTAL_SEED=[
+  {name:"Jayce Brown",college:"LSU",date:"2026-12-09",outlet:"Tiger Rag (Hayes Fawcett, On3)",url:"https://www.tigerrag.com/senior-lsu-wide-receiver-expected-to-enter-the-transfer-portal/",quote:"LSU WR Jayce Brown plans to enter the NCAA transfer portal, @Hayesfawcett3 reports."},
+  {name:"Avery Johnson",college:"Kansas State",date:"2026-12-13",outlet:"Yahoo Sports (Hayes Fawcett, On3)",url:"https://sports.yahoo.com/college-football/live/college-football-transfer-portal-live-updates-qb-avery-johnson-enters-portal-after-4-seasons-at-kansas-state-023157790.html",quote:"Kansas State senior quarterback Avery Johnson plans to enter the Transfer Portal, On3's Hayes Fawcett reports."},
+  {name:"DJ Lagway",college:"Baylor",date:"2026-12-10",outlet:"Sports Illustrated QB tracker",url:"https://www.si.com/fannation/college/cfb-hq/transfer-portal/2027-college-football-qb-tracker-staying-leaving-undecided",quote:"DJ Lagway | Baylor | Transfer portal | Announced Dec. 10"},
+  {name:"Drake Lindsey",college:"Minnesota",date:"2026-11-30",outlet:"Sports Illustrated QB tracker",url:"https://www.si.com/fannation/college/cfb-hq/transfer-portal/2027-college-football-qb-tracker-staying-leaving-undecided",quote:"Drake Lindsey | Minnesota | Transfer portal | Announced Nov. 30"},
+  {name:"Marcus Stokes",college:"Memphis",date:"2026-12-02",outlet:"Sports Illustrated QB tracker (Pete Nakos, On3)",url:"https://www.si.com/fannation/college/cfb-hq/transfer-portal/2027-college-football-qb-tracker-staying-leaving-undecided",quote:"Marcus Stokes | Memphis | Transfer portal | On3's Pete Nakos, Dec. 2 (plans to enter)"},
+  {name:"Sam Leavitt",college:"LSU",date:"2026-12-13",outlet:"SportsBrackets portal tracker",url:"https://sportsbrackets.net/2026/12/13/2027-college-football-transfer-portal-tracker/",quote:"LSU's Sam Leavitt … is reportedly headed back in [to the portal] after one season in Baton Rouge."},
+  {name:"Bryson Washington",college:"Auburn",date:"2026-12-03",outlet:"we-draft portal tracker",url:"https://we-draft.com/portal",quote:"Bryson Washington · RB · Entered from Auburn · Dec 3"},
+];
+async function seedPortalOnce(c:any,draftClass:number){
+  if(draftClass!==2027)return;
+  const done=rows(await c.execute({sql:"select 1 from settings where key=?",args:[PORTAL_SEED_KEY]}));
+  if(done.length)return;
+  const now=new Date().toISOString();
+  const players=rows(await c.execute({sql:"select id,name,college from players where draft_class=? and id not in (select player_id from workflow_tags where tag in ('DECLARES','ALL_STAR'))",args:[draftClass]})) as any[];
+  const norm=(x:string)=>String(x||"").toLowerCase().replace(/[^a-z]/g,"");
+  for(const sd of PORTAL_SEED){
+    const p=players.find(x=>norm(x.name)===norm(sd.name)&&norm(x.college).includes(norm(sd.college).slice(0,5)));
+    if(!p)continue;
+    const exists=rows(await c.execute({sql:"select 1 from draft_declaration_pending where player_id=? and draft_class=?",args:[Number(p.id),draftClass]}));
+    if(exists.length)continue;
+    const evidence=[{outlet:sd.outlet,url:sd.url,headline:sd.quote.slice(0,140),date:sd.date,claim:sd.quote,kind:"news",grounded:true}];
+    await c.execute({sql:"insert into draft_declaration_pending(player_id,draft_class,decision,confidence,summary,evidence,via,found_at,status) values(?,?,?,?,?,?,?,?,'pending')",
+      args:[Number(p.id),draftClass,"RETURNING","Medium",`Transfer portal (counts as Returning) · ${sd.outlet}, ${sd.date}: "${sd.quote}"`,JSON.stringify(evidence),"lookback",now]});
+  }
+  await c.execute({sql:"insert into settings(key,value,updated_at) values(?,?,?) on conflict(key) do nothing",args:[PORTAL_SEED_KEY,now,now]});
+}
+
 export type PendingRow={playerId:number;name:string;position:string;college:string;decision:"DECLARED"|"RETURNING";confidence:string;summary:string;evidence:any[];via:string;foundAt:string};
 export async function loadPending(c:any,draftClass:number):Promise<PendingRow[]>{
   await ensureAutoTables(c);
+  try{await seedPortalOnce(c,draftClass)}catch{}
   // Only players still in this class and still undecided; anything you've since decided drops off on its own.
   const r=rows(await c.execute({sql:"select d.player_id,d.decision,d.confidence,d.summary,d.evidence,d.via,d.found_at,p.name,p.position,p.college from draft_declaration_pending d join players p on p.id=d.player_id and p.draft_class=d.draft_class where d.draft_class=? and d.status='pending' and d.player_id not in (select player_id from workflow_tags where tag in ('DECLARES','ALL_STAR')) order by d.found_at desc,p.position,p.name",args:[draftClass]})) as any[];
   return r.map(x=>{let ev:any[]=[];try{ev=JSON.parse(String(x.evidence||"[]"))}catch{}return {playerId:Number(x.player_id),name:String(x.name),position:String(x.position),college:String(x.college||""),decision:x.decision,confidence:String(x.confidence||""),summary:String(x.summary||""),evidence:Array.isArray(ev)?ev:[],via:String(x.via||""),foundAt:String(x.found_at)}});

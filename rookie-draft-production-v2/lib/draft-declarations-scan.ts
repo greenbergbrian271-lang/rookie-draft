@@ -14,7 +14,7 @@ export type Result={playerId:number;decision:"DECLARED"|"RETURNING"|"UNDECIDED";
 function prompt(players:any[],learned:string[],priority:string[]=[]){
   const today=new Date().toISOString().slice(0,10),cls=players[0]?.draft_class;
   return `Today is ${today}. You are researching college football players who are eligible for the ${cls} NFL Draft (held in April ${cls}).
-For each player below, use Google Search to find out whether he has publicly announced a decision to (a) DECLARE for the NFL Draft or (b) RETURN to school / withdraw from the draft for another college season.
+For each player below, use Google Search to find out whether he has publicly announced a decision to (a) DECLARE for the NFL Draft or (b) RETURN to school / withdraw from the draft (entering the transfer portal counts as RETURNING, since he stays in college) for another college season.
 
 Rules:
 - Only treat a decision as made if a trusted source reports a concrete announcement by the player (or official confirmation by his school/agent). Mock drafts, speculation, "expected to", "considering", rankings and old-year news do NOT count; those are UNDECIDED.
@@ -159,7 +159,7 @@ export async function searchBackSource(src:{kind:"x"|"web";value:string;url:stri
   const text=`Today is ${new Date().toISOString().slice(0,10)}. Using Google Search, find ${where}, published between ${from} and ${to}, in which a college football player announced either (a) he is RETURNING to school / staying in college for another season instead of entering the ${draftClass} NFL Draft, or (b) he is DECLARING for the ${draftClass} NFL Draft.
 Rules:
 - Only include announcements you actually found, each with its real URL (the post itself if you found it, otherwise the article quoting it). Never guess.
-- A transfer-portal move is NOT a return unless the post says he is staying at / returning to his school.
+- Entering the transfer portal counts as RETURNING (he stays in college at a new school); say "transfer portal" in the quote.
 - Ignore coaches, recruits, and news from earlier years.
 Return ONLY a JSON array (no markdown), as many items as you found, in this shape:
 [{"name":"Full Name","school":"School","position":"QB","decision":"RETURNING"|"DECLARED","date":"YYYY-MM-DD","url":"https://...","quote":"short quote of the post"}]`;
