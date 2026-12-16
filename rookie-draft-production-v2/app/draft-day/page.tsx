@@ -27,6 +27,7 @@ type Pick={
 };
 type OddsRow={rosterId:number;team:string;record:string;firstOwner:string|null;isMine:boolean;firstIsMine:boolean;dist:number[]};
 type LeagueResult={
+  noDraft?:string|null;
   projection?:{season:number;basis:string;picks:Pick[];oddsTable?:OddsRow[]|null}|null;
   league:string;
   slug:string;
@@ -330,7 +331,7 @@ export default function DraftDayPage(){
       </div>
       <div className="dd-inline-status">
         <span>{showProjection?"projected "+active!.projection!.season+" order":active?.status||(historical?"Historical draft unavailable":"Waiting for Sleeper")}</span>
-        <b>{showProjection?feedPicks.length+" projected picks":madeCount+" / "+(totalPicks||"—")+" picks"}</b>
+        <b>{showProjection?feedPicks.length+" projected picks":active?.noDraft?"Not held":madeCount+" / "+(totalPicks||"—")+" picks"}</b>
       </div>
     </section>
 
@@ -404,7 +405,7 @@ export default function DraftDayPage(){
                 {!p.player&&(p.isMine?<span className="dd-own-pick">YOUR PICK</span>:<button type="button" onClick={()=>openTradeIdeas(p)}>Trade ideas</button>)}
               </div>
             </div>;
-          }):<div className="dd-empty">{active?.picks?.length?"No picks match this search.":historical?(active?.status||"No archived draft results are available for this league."):"No Sleeper draft slots are available yet."}</div>}
+          }):<div className="dd-empty">{active?.picks?.length?"No picks match this search.":active?.noDraft?active.noDraft:historical?(active?.status||"No archived draft results are available for this league."):"No Sleeper draft slots are available yet."}</div>}
         </div>
         {showProjection&&active!.projection!.oddsTable&&active!.projection!.oddsTable.length>0&&<details className="dd-odds">
           <summary>Round 1 slot odds by team</summary>

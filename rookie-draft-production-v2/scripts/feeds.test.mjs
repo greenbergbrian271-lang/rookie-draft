@@ -1,7 +1,7 @@
 // Unit tests for the KTC value feed, draft slot owners, and the free news search.
 import assert from "node:assert/strict";
 import {parseKtcFeed,standardFromTePlus,tePremiumValue} from "../lib/ktc-feed.ts";
-import {projectedOrder,showsProjection,slotOwner,withSlotOwners} from "../lib/draft-slots.ts";
+import {noRookieDraft,projectedOrder,showsProjection,slotOwner,withSlotOwners} from "../lib/draft-slots.ts";
 import {callFor,classifyHeadline,headlineNames,judgeNews,parseNewsFeed} from "../lib/draft-declarations-news.ts";
 
 // --- KTC feed ---
@@ -32,6 +32,12 @@ assert.equal(slotOwner(await withSlotOwners(listed,async()=>{throw new Error("do
 const team=(roster_id,wins,losses,fpts)=>({roster_id,settings:{wins,losses,fpts}});
 assert.deepEqual(projectedOrder([team(1,9,5,10),team(2,3,11,10),team(3,6,8,20),team(4,6,8,10)]).map(x=>x.rosterId),[2,4,3,1]);
 assert.equal(showsProjection(listed,{season:"2026"}),true);assert.equal(showsProjection({season:"2027",status:"pre_draft"},{season:"2027"}),false);
+
+const restarted={season:"2026",status:"pre_draft"};
+assert.equal(showsProjection(restarted,{season:"2026"},"drew-ross"),true,"D+R held no 2026 draft, so it shows the 2027 projection");
+assert.equal(showsProjection(restarted,{season:"2026"},"one-league"),false);
+assert.equal(showsProjection({season:"2027",status:"pre_draft"},{season:"2027"},"drew-ross"),false,"D+R's real 2027 draft takes over once the league rolls over");
+assert.equal(noRookieDraft("drew-ross",2025),null);
 
 // --- Headlines ---
 const cases={

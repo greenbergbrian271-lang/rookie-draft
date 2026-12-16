@@ -1,3 +1,4 @@
+import { noRookieDraft } from "./draft-slots";
 // League history for a dynasty league, across every Sleeper season back to the league's first:
 // trade trees (what each side turned a trade into), the full path of every traded rookie pick, and all-time manager
 // history (eras, trade partners, FAAB, where each current roster came from, future picks).
