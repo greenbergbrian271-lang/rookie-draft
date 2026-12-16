@@ -40,15 +40,15 @@ export default function ReturningPlayerModal({open,onClose,onDone}:{open:boolean
   }
 
   if(!open)return null;
-  return <div role="dialog" aria-modal="true" aria-label="Returning Player" onMouseDown={e=>e.target===e.currentTarget&&!busy&&onClose()} style={{position:"fixed",inset:0,zIndex:1500,display:"grid",placeItems:"center",padding:18,background:"rgba(2,8,18,.78)",backdropFilter:"blur(4px)"}}>
-    <div onMouseDown={e=>e.stopPropagation()} style={{width:"min(720px,96vw)",maxHeight:"90vh",overflow:"auto",background:"#071426",border:"1px solid #31527f",borderRadius:16,boxShadow:"0 28px 80px rgba(0,0,0,.58)",padding:24}}>
+  return <div role="dialog" aria-modal="true" aria-label="Returning Player" onMouseDown={e=>e.target===e.currentTarget&&!busy&&onClose()} className="dialog-backdrop">
+    <div onMouseDown={e=>e.stopPropagation()} className="dialog-panel">
       <div className="page-head"><div><div className="ey">GM Tools · Draft Class Management</div><h2>Returning Player</h2><p className="muted">Move a prospect forward one draft class without losing the scouting work already attached to him.</p></div><button className="small ghost" disabled={busy} onClick={onClose}>Close</button></div>
       {result?<div>
         <div className="notice" style={{borderColor:"#2b7652",background:"rgba(32,139,91,.1)"}}><b>{result.player?.name} moved to {result.toDraftClass}.</b><br/>{result.hiddenFilmGrades||0} prior film grade{result.hiddenFilmGrades===1?"":"s"} saved behind the prior-year toggle · {result.preservedScoutingNotes||0} scouting note{result.preservedScoutingNotes===1?"":"s"} preserved.</div>
         <div style={{display:"flex",gap:10,justifyContent:"flex-end",marginTop:16,flexWrap:"wrap"}}><button className="ghost" onClick={onClose}>Stay in {draftClass}</button><button className="success" onClick={()=>{setDraftClass(result.toDraftClass);onClose()}}>Switch to {result.toDraftClass}</button></div>
       </div>:<div>
-        <div style={{display:"grid",gridTemplateColumns:"1fr auto 1fr",alignItems:"center",gap:12,padding:14,border:"1px solid #25456f",borderRadius:12,background:"#0a1b31",marginBottom:16}}>
-          <div><small className="muted">Current class</small><div style={{fontSize:26,fontWeight:950}}>{draftClass}</div></div><div style={{fontSize:24,color:"#67e8f9"}}>→</div><div style={{textAlign:"right"}}><small className="muted">Returning to school</small><div style={{fontSize:26,fontWeight:950}}>{target}</div></div>
+        <div style={{display:"grid",gridTemplateColumns:"1fr auto 1fr",alignItems:"center",gap:12,padding:14,border:"1px solid var(--line)",borderRadius:12,background:"var(--panel)",marginBottom:16}}>
+          <div><small className="muted">Current class</small><div style={{fontSize:26,fontWeight:950}}>{draftClass}</div></div><div style={{fontSize:24,color:"var(--cyan)"}}>→</div><div style={{textAlign:"right"}}><small className="muted">Returning to school</small><div style={{fontSize:26,fontWeight:950}}>{target}</div></div>
         </div>
         <div className="notice" style={{marginBottom:14}}><b>What moves:</b> the same player profile, ESPN/headshot overrides, scouting commentary, game notes and player identity. Prior film grades are snapshotted, removed from the active grading inputs, and available only behind a read-only toggle in {target}.</div>
         {hiddenCount>0&&<div className="muted" style={{marginBottom:10,fontSize:12}}>{hiddenCount} player{hiddenCount===1?" is":"s are"} already on Declares and hidden from this list.</div>}

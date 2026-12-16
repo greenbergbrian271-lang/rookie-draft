@@ -127,7 +127,7 @@ Workbook styling must be scoped to its grid container. It must not leak into sur
 4. **Avoid !important.** Prefer a clear component class and predictable cascade. Allow exceptions only for tightly scoped workbook compatibility rules that cannot reasonably be expressed otherwise.
 5. **Avoid duplicate override layers.** When a rule needs to change, edit the canonical rule rather than appending another version later in the stylesheet.
 6. **Avoid static inline styles.** Put fixed colors, spacing, borders, and typography in CSS. Inline styles are acceptable for genuinely dynamic values such as a calculated width or team-specific value.
-7. **Mirror tokens in the standalone NFL page.** The NFL Draft War Room runs in its own HTML document, so it cannot automatically inherit the Next.js app's CSS. Its shared palette and component standards must be kept in sync explicitly; NFL team colors remain a documented exception.
+7. **No standalone pages.** The NFL Draft War Room used to be its own HTML document. Since December 2026 it is a normal page (`app/nfl-draft-war-room/`) using the shared tokens; NFL team colors are its only exception.
 8. **Keep the workbook variant explicit.** Name and scope workbook styling clearly so its white cells and position-colored headers do not become a second general-purpose UI palette.
 
 ## 7. Existing UI deviation audit
@@ -136,7 +136,7 @@ Workbook styling must be scoped to its grid container. It must not leak into sur
 
 | Page / area | Priority | Evidence in the current code | Recommended alignment |
 |---|---|---|---|
-| NFL Draft War Room — /nfl-draft-war-room and public/nfl-draft.html | **High** | The route wraps a standalone HTML app in an iframe; the wrapper has its own background and negative page margins. The HTML document defines a separate token block and contains 237 distinct hex literals, including NFL team branding. | Bring shared surfaces, typography, controls, tabs, and player-profile patterns into parity with the main app. Keep NFL team colors, but document them as semantic exceptions and mirror the base tokens. |
+| NFL Draft War Room — /nfl-draft-war-room | **Done (Dec 2026)** | Rebuilt as a native page; the iframe and `public/nfl-draft.html` are gone. The scoring lives in `lib/war-room/model.ts` and is checked against results recorded from the old page. | Keep NFL team colors limited to card headers. |
 | Draft Day — /draft-day | **High** | Page-local style block in the React file; 97 distinct hex literals and 26 uses of !important. | Move page styles into a module; use shared tokens for generic UI. Preserve workbook/data-specific colors only where they encode meaning. |
 | Historical Rankings — /historical | **High** | Three embedded style blocks, 92 distinct hex literals, and 17 uses of !important. | Consolidate the style blocks, replace general-purpose colors with tokens, and standardize cards, filters, tabs, and tables. |
 | Dynasty Rosters — /dynasty-rosters | **High** | Page-local style block with 80 distinct hex literals, plus a separate trade-calculator stylesheet with 76 distinct hex literals. | Normalize the page and trade calculator to shared surfaces, controls, and status colors. Keep any specialized trade visualization as a documented component variant. |
@@ -172,3 +172,11 @@ Workbook styling must be scoped to its grid container. It must not leak into sur
 - Page-specific CSS is scoped, duplicate overrides are removed, and the major routes have been checked at desktop and mobile widths.
 
 **Scope note:** This document establishes the standard and records code-level deviations. It does not itself change page styling or deploy a visual refactor.
+
+## December 2026 cleanup
+
+- **Shared building blocks** in `app/globals.css`: `.segmented` (tabs), `.chips` (filters), `.data-table`, `.pos-pill`, `.stat-grid` / `.stat-tile`, `.side-by-side`, `.list-row`, `.dialog-backdrop` / `.dialog-panel`. Use these before writing page-local versions.
+- **One selected state:** `--surface-hover` background, `--cyan` border, `--text` label. Position-colored tabs (Scouting, Player Data) are the exception. Green means success or completion, never "selected".
+- **Colors:** copies and near-copies of the shared colors now use the tokens. `scripts/brand-tokens.test.mjs` fails the build if a stylesheet copies a token's value.
+- **Corners** use `--radius-sm/md/lg`. **Smallest text** is 10px (9px in the tightest table labels).
+- **Not yet done:** In-Season Management text sizes, and the remaining inline layout styles in Draft Declarations.

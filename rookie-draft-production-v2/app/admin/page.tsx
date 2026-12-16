@@ -29,7 +29,7 @@ export default function AdminPage(){
     <div className="card admin-card">
       <div className={"admin-shield "+(authenticated?"unlocked":"locked")}>{authenticated?<ShieldCheck size={34}/>:<ShieldX size={34}/>}</div>
       <div><span className="ey">Owner session</span><h2>{authenticated?"Unlocked on this browser":"Sign in required"}</h2><p className="muted">{authenticated?"Your secure owner session stays active for up to 30 days.":"Sign in to open the scouting app or manage read-only share links."}</p></div>
-      {authenticated?<div className="admin-actions"><Link className="success" href="/">Open app</Link><button className="ghost" disabled={busy} onClick={logout}>Lock session</button></div>:<form onSubmit={login}><input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Owner password" disabled={!configured||busy}/><button className="success" disabled={!configured||busy||!password}>{busy?"Signing in…":"Sign in"}</button></form>}
+      {authenticated?<div className="admin-actions"><Link className="button" href="/">Open app</Link><button className="ghost" disabled={busy} onClick={logout}>Lock session</button></div>:<form onSubmit={login}><input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Owner password" disabled={!configured||busy}/><button className="success" disabled={!configured||busy||!password}>{busy?"Signing in…":"Sign in"}</button></form>}
       {!configured&&<div className="notice">Owner authentication has not been configured in the deployment environment.</div>}
       {message&&<div className="notice">{message}</div>}
     </div>

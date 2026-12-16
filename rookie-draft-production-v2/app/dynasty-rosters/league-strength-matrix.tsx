@@ -99,21 +99,21 @@ export default function LeagueStrengthMatrix({leagueKey,refreshToken=0}:{leagueK
       .strength-panel{margin-bottom:14px}
       .strength-table-wrap{overflow:auto}
       .strength-table{width:100%;border-collapse:separate;border-spacing:5px 5px;padding:5px;font-family:Calibri,Arial,sans-serif}
-      .strength-table th{color:#8fa7c8;font-size:10px;letter-spacing:.07em;text-transform:uppercase;text-align:center;padding:4px 8px}
+      .strength-table th{color:var(--muted);font-size:10px;letter-spacing:.07em;text-transform:uppercase;text-align:center;padding:4px 8px}
       .strength-table th:nth-child(2){text-align:left;min-width:210px}
       .strength-table td{padding:0}
-      .strength-team{background:#0e2039;border:1px solid #20395f;border-radius:7px;padding:8px 10px!important;white-space:nowrap}
-      .strength-team strong{font-size:13px;color:#eef5ff}
-      .strength-team span{margin-left:7px;padding:2px 6px;border-radius:999px;background:#163d69;color:#9ec9ff;font-size:9px;font-weight:900;text-transform:uppercase}
-      .strength-team small{display:block;margin-top:2px;color:#a9896d;font-size:9px}
+      .strength-team{background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius-sm);padding:8px 10px!important;white-space:nowrap}
+      .strength-team strong{font-size:13px;color:var(--text)}
+      .strength-team span{margin-left:7px;padding:2px 6px;border-radius:999px;background:#163d69;color:#9ec9ff;font-size:10px;font-weight:900;text-transform:uppercase}
+      .strength-team small{display:block;margin-top:2px;color:#a9896d;font-size:10px}
       .strength-table tr.mine .strength-team{box-shadow:0 0 0 1px #4f8ccf inset}
-      .strength-rank{min-width:58px;height:38px;display:grid;place-items:center;border-radius:7px;font-size:16px;font-weight:950;color:#fff;border:1px solid rgba(255,255,255,.08);font-variant-numeric:tabular-nums}
+      .strength-rank{min-width:58px;height:38px;display:grid;place-items:center;border-radius:var(--radius-sm);font-size:16px;font-weight:950;color:#fff;border:1px solid rgba(255,255,255,.08);font-variant-numeric:tabular-nums}
       .strength-rank.elite{background:#167aa1}
       .strength-rank.good{background:#4d739b}
       .strength-rank.mid{background:#707c9e}
       .strength-rank.thin{background:#907f9b}
       .strength-rank.weak{background:#b77d91}
-      .strength-footnote{padding:6px 10px 11px;color:#8fa7c8;font-size:10px}
+      .strength-footnote{padding:6px 10px 11px;color:var(--muted);font-size:10px}
       @media(max-width:780px){
         .strength-table{min-width:740px}
       }

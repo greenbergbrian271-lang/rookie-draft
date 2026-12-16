@@ -169,19 +169,19 @@ export default function GlobalPlayerSearch(){
     </div>
     <style>{`
       .gps-backdrop{position:fixed;inset:0;z-index:9000;background:rgba(2,8,18,.72);display:flex;justify-content:center;align-items:flex-start;padding:min(12vh,96px) 16px 16px}
-      .gps-sheet{width:min(620px,100%);max-height:min(70vh,620px);display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line-strong,#31527f);border-radius:14px;box-shadow:0 24px 60px rgba(0,0,0,.5);overflow:hidden}
+      .gps-sheet{width:min(620px,100%);max-height:min(70vh,620px);display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line-strong,var(--line-strong));border-radius:var(--radius-lg);box-shadow:0 24px 60px rgba(0,0,0,.5);overflow:hidden}
       .gps-input-row{display:flex;align-items:center;gap:8px;padding:10px;border-bottom:1px solid var(--line)}
-      .gps-input-row input{flex:1;min-width:0;font-size:16px;padding:11px 12px;border-radius:10px}
-      .gps-close{display:grid;place-items:center;width:40px;height:40px;flex:0 0 40px;padding:0;border-radius:10px;background:transparent;border:1px solid var(--line);color:var(--muted)}
+      .gps-input-row input{flex:1;min-width:0;font-size:16px;padding:11px 12px;border-radius:var(--radius-sm)}
+      .gps-close{display:grid;place-items:center;width:40px;height:40px;flex:0 0 40px;padding:0;border-radius:var(--radius-sm);background:transparent;border:1px solid var(--line);color:var(--muted)}
       .gps-results{overflow-y:auto;padding:6px;-webkit-overflow-scrolling:touch}
-      .gps-row{width:100%;display:flex;align-items:center;gap:11px;padding:8px 10px;border:0;border-radius:10px;background:transparent;color:var(--text);text-align:left;min-height:52px}
-      .gps-row.active{background:var(--surface-hover,#142844)}
-      .gps-photo{width:38px;height:38px;flex:0 0 38px;border-radius:9px;object-fit:cover;object-position:center top;background:var(--panel2)}
+      .gps-row{width:100%;display:flex;align-items:center;gap:11px;padding:8px 10px;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--text);text-align:left;min-height:52px}
+      .gps-row.active{background:var(--surface-hover)}
+      .gps-photo{width:38px;height:38px;flex:0 0 38px;border-radius:var(--radius-sm);object-fit:cover;object-position:center top;background:var(--panel2)}
       .gps-initials{display:grid;place-items:center;font-size:12px;font-weight:900;color:var(--muted)}
       .gps-text{flex:1;min-width:0}.gps-text strong{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .gps-text small{display:block;margin-top:2px;color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .gps-tag{flex:0 0 auto;font-size:9px;font-weight:950;letter-spacing:.06em;padding:3px 7px;border-radius:6px;border:1px solid var(--line)}
-      .gps-tag.ncaa{color:var(--cyan)}.gps-tag.nfl{color:#ffd166}
+      .gps-tag{flex:0 0 auto;font-size:10px;font-weight:950;letter-spacing:.06em;padding:3px 7px;border-radius:6px;border:1px solid var(--line)}
+      .gps-tag.ncaa{color:var(--cyan)}.gps-tag.nfl{color:var(--yellow)}
       .gps-empty{padding:22px 14px;color:var(--muted);font-size:13px;text-align:center;line-height:1.5}
       .gps-hint{display:block;margin-top:6px;font-size:11px;opacity:.75}
       @media(max-width:640px){.gps-backdrop{padding:10px 8px;align-items:stretch}.gps-sheet{max-height:none;height:min(100%,560px)}.gps-hint{display:none}}

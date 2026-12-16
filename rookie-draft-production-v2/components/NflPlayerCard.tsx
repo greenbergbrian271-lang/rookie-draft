@@ -35,17 +35,11 @@ export function NflPlayerCardProvider({children}:{children:React.ReactNode}){
 
   const openNflPlayer=useCallback((r:NflPlayerRef)=>{setRef(r);setTab("Summary")},[]);
 
-  // open from anywhere: window event (React pages, college card toggle) or postMessage (War Room iframe)
+  // open from anywhere: window event (React pages, college card toggle)
   useEffect(()=>{
     const onEvent=(e:Event)=>{const d=(e as CustomEvent).detail;if(d?.name||d?.sleeperId)openNflPlayer(d)};
-    const onMessage=(e:MessageEvent)=>{
-      if(e.origin!==window.location.origin)return;
-      const m=e.data;
-      if(m&&m.type==="nfl-card:open"&&(m.name||m.sleeperId))openNflPlayer({name:m.name,position:m.position,team:m.team,sleeperId:m.sleeperId});
-    };
     window.addEventListener("nfl-card:open",onEvent);
-    window.addEventListener("message",onMessage);
-    return()=>{window.removeEventListener("nfl-card:open",onEvent);window.removeEventListener("message",onMessage)};
+    return()=>{window.removeEventListener("nfl-card:open",onEvent)};
   },[openNflPlayer]);
 
   useEffect(()=>{
@@ -344,41 +338,41 @@ function Ideas({data}:{data:any}){
 function NflCardStyles(){
   return <style jsx global>{`
     .nfc-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.68);z-index:520;display:grid;place-items:center;padding:24px}
-    .nfc-modal{position:relative;width:min(1000px,96vw);height:min(860px,92vh);overflow:auto;background:#071426;border:1px solid #29476e;border-radius:18px;color:#e6eefb}
+    .nfc-modal{position:relative;width:min(1000px,96vw);height:min(860px,92vh);overflow:auto;background:var(--sidebar);border:1px solid var(--line-strong);border-radius:var(--radius-lg);color:#e6eefb}
     .nfc-close{position:absolute;right:14px;top:12px;z-index:4;width:38px;height:38px;border-radius:50%;font-size:25px}
     .nfc-hero{display:flex;gap:18px;align-items:center;padding:16px 22px 12px}
-    .nfc-photo{position:relative;width:104px;height:104px;border-radius:50%;background:#0d2443;border:2px solid #29476e;flex:none}
+    .nfc-photo{position:relative;width:104px;height:104px;border-radius:50%;background:var(--panel2);border:2px solid var(--line-strong);flex:none}
     .nfc-photo>img:first-child{width:100%;height:100%;border-radius:50%;object-fit:cover;object-position:top}
-    .nfc-teamlogo{position:absolute;right:-6px;bottom:-4px;width:38px;height:38px;object-fit:contain;background:#071426;border-radius:50%;padding:3px;border:1px solid #29476e}
-    .nfc-ey{color:#20e2dd;font-size:12px;font-weight:800;letter-spacing:.04em}
+    .nfc-teamlogo{position:absolute;right:-6px;bottom:-4px;width:38px;height:38px;object-fit:contain;background:var(--sidebar);border-radius:50%;padding:3px;border:1px solid var(--line-strong)}
+    .nfc-ey{color:var(--cyan);font-size:12px;font-weight:800;letter-spacing:.04em}
     .nfc-id h1{margin:3px 0 4px;font-size:30px}
-    .nfc-sub{color:#8aa3c4;font-size:12px;display:flex;gap:10px;align-items:center}
+    .nfc-sub{color:var(--muted);font-size:12px;display:flex;gap:10px;align-items:center}
     .nfc-injury{background:#4a1f26;color:#ff9aa6;border:1px solid #7a2f3b;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:700}
-    .nfc-tabs{display:flex;gap:6px;padding:0 22px;border-bottom:1px solid #20395f;position:sticky;top:0;background:#071426;z-index:3}
-    .nfc-tabs button{background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0;color:#8aa3c4;padding:11px 14px;font-weight:700}
-    .nfc-tabs button.active{color:#fff;border-bottom-color:#20e2dd}
+    .nfc-tabs{display:flex;gap:6px;padding:0 22px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--sidebar);z-index:3}
+    .nfc-tabs button{background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--muted);padding:11px 14px;font-weight:700}
+    .nfc-tabs button.active{color:#fff;border-bottom-color:var(--cyan)}
     .nfc-pane{padding:18px 22px 26px}
     .nfc-paneh{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
     .nfc-paneh h2{margin:0;font-size:18px}
     .nfc-pills{display:flex;gap:6px;flex-wrap:wrap}
-    .nfc-pills button{padding:6px 11px;font-size:11px;border-radius:999px;background:#0a1c33;border:1px solid #29476e;color:#9bb2d1;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .nfc-pills button.active{background:#173253;border-color:#31577f;color:#fff;box-shadow:inset 0 0 0 1px rgba(32,226,221,.18)}
+    .nfc-pills button{padding:6px 11px;font-size:11px;border-radius:999px;background:var(--panel);border:1px solid var(--line-strong);color:var(--muted);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .nfc-pills button.active{background:var(--surface-hover);border:1px solid var(--cyan);color:var(--text);box-shadow:none}
     .nfc-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px}.nfc-tiles.four{grid-template-columns:repeat(4,1fr)}
-    .nfc-tile{background:#0a1c33;border:1px solid #20395f;border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:4px}
-    .nfc-tile span{color:#8aa3c4;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+    .nfc-tile{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+    .nfc-tile span{color:var(--muted);font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
     .nfc-tile strong{font-size:30px;line-height:1.05;color:#fff}.nfc-tile small{color:#7890b1;font-size:11px}
     .nfc-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-    .nfc-card{background:#0a1c33;border:1px solid #20395f;border-radius:14px;padding:14px 16px;margin-bottom:12px}
-    .nfc-card h3,.nfc-h3{margin:0 0 10px;font-size:13px;letter-spacing:.05em;text-transform:uppercase;color:#9bb2d1}
+    .nfc-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);padding:14px 16px;margin-bottom:12px}
+    .nfc-card h3,.nfc-h3{margin:0 0 10px;font-size:13px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
     .nfc-h3{margin:20px 0 8px}.nfc-h3 small{text-transform:none;letter-spacing:0;color:#6f88aa;font-weight:500}
     .nfc-next{display:flex;align-items:center;gap:14px}.nfc-next img{width:54px;height:54px;object-fit:contain}
-    .nfc-next strong{display:block;font-size:22px}.nfc-next span{color:#8aa3c4;font-size:12px}.nfc-next em{display:block;color:#f5c26b;font-size:11px;font-style:normal;margin-top:3px}
-    .nfc-line{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid #132b4a;font-size:13px}.nfc-line:last-child{border:0}.nfc-line span{color:#8aa3c4}
+    .nfc-next strong{display:block;font-size:22px}.nfc-next span{color:var(--muted);font-size:12px}.nfc-next em{display:block;color:var(--yellow);font-size:11px;font-style:normal;margin-top:3px}
+    .nfc-line{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--surface-hover);font-size:13px}.nfc-line:last-child{border:0}.nfc-line span{color:var(--muted)}
     .nfc-muted{color:#7890b1;font-size:13px}.nfc-note{color:#7890b1;font-size:12px;margin:0 0 10px}
-    .nfc-empty{padding:28px 22px;color:#8aa3c4}.nfc-err{color:#ff9aa6}
+    .nfc-empty{padding:28px 22px;color:var(--muted)}.nfc-err{color:#ff9aa6}
     .nfc-table{width:100%;border-collapse:collapse;font-size:13px}
-    .nfc-table th{text-align:left;color:#7890b1;font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:6px 8px;border-bottom:1px solid #20395f}
-    .nfc-table td{padding:7px 8px;border-bottom:1px solid #132b4a}.nfc-table tr.sel td{background:#10294a}.nfc-table tr.dim td{color:#6b83a5}
+    .nfc-table th{text-align:left;color:#7890b1;font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:6px 8px;border-bottom:1px solid var(--line)}
+    .nfc-table td{padding:7px 8px;border-bottom:1px solid var(--surface-hover)}.nfc-table tr.sel td{background:var(--surface-hover)}.nfc-table tr.dim td{color:#6b83a5}
     .nfc-scroll{overflow-x:auto}
     .nfc-link{background:transparent;border:0;padding:0;color:#7fd7ff;font-weight:700;cursor:pointer;text-align:left}.nfc-link:hover{text-decoration:underline}
     .nfc-inj{margin-left:8px;font-size:10px;color:#ff9aa6}
@@ -386,40 +380,40 @@ function NflCardStyles(){
     .nfc-pos.QB{background:#c2354a}.nfc-pos.RB{background:#1f9d6b}.nfc-pos.WR{background:#2a7ad1}.nfc-pos.TE{background:#c77d1e}
     .nfc-league{margin-left:auto;display:flex;flex-direction:column;gap:4px;align-self:flex-start;margin-top:30px;margin-right:46px}
     .nfc-league span{color:#7890b1;font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
-    .nfc-league select{background:#0a1c33;color:#fff;border:1px solid #31577f;border-radius:10px;padding:8px 12px;font-size:13px;font-weight:700;min-width:220px;max-width:300px}
+    .nfc-league select{background:var(--panel);color:#fff;border:1px solid var(--line-strong);border-radius:var(--radius-sm);padding:8px 12px;font-size:13px;font-weight:700;min-width:220px;max-width:300px}
     .nfc-h3row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:20px 0 8px}.nfc-h3row .nfc-h3{margin:0}
-    .nfc-check{display:flex;align-items:center;gap:7px;color:#9bb2d1;font-size:12px;font-weight:700;cursor:pointer}
+    .nfc-check{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:12px;font-weight:700;cursor:pointer}
     .nfc-teamranks{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
-    .nfc-rankcard{background:#0a1c33;border:1px solid #20395f;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:3px}
-    .nfc-rankcard span{color:#8aa3c4;font-size:10px;font-weight:800;letter-spacing:.05em;text-transform:uppercase}.nfc-rankcard strong{font-size:22px}.nfc-rankcard small{color:#6f88aa;font-size:11px}
-    .nfh-list{display:flex;flex-direction:column;border-top:1px solid #132b4a}
-    .nfh-row{display:grid;grid-template-columns:120px 1fr;gap:14px;padding:14px 12px;border-bottom:1px solid #132b4a}.nfh-row:nth-child(odd){background:#0b1d35}
-    .nfh-kind{display:flex;align-items:flex-start;gap:8px;color:#9bb2d1;font-size:12px;font-weight:900;letter-spacing:.07em;text-transform:uppercase;padding-top:2px}
+    .nfc-rankcard{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-md);padding:10px 12px;display:flex;flex-direction:column;gap:3px}
+    .nfc-rankcard span{color:var(--muted);font-size:10px;font-weight:800;letter-spacing:.05em;text-transform:uppercase}.nfc-rankcard strong{font-size:22px}.nfc-rankcard small{color:#6f88aa;font-size:11px}
+    .nfh-list{display:flex;flex-direction:column;border-top:1px solid var(--surface-hover)}
+    .nfh-row{display:grid;grid-template-columns:120px 1fr;gap:14px;padding:14px 12px;border-bottom:1px solid var(--surface-hover)}.nfh-row:nth-child(odd){background:var(--panel)}
+    .nfh-kind{display:flex;align-items:flex-start;gap:8px;color:var(--muted);font-size:12px;font-weight:900;letter-spacing:.07em;text-transform:uppercase;padding-top:2px}
     .nfh-kind i{font-style:normal;color:#4aa3ff;font-size:14px;line-height:1;width:14px;text-align:center}
-    .nfh-row.trade .nfh-kind i{color:#4aa3ff}.nfh-row.add .nfh-kind i{color:#37c58d}.nfh-row.drop .nfh-kind i{color:#ff7a8a}.nfh-row.draft .nfh-kind i{color:#a98bff}
+    .nfh-row.trade .nfh-kind i{color:#4aa3ff}.nfh-row.add .nfh-kind i{color:#37c58d}.nfh-row.drop .nfh-kind i{color:var(--red)}.nfh-row.draft .nfh-kind i{color:#a98bff}
     .nfh-head{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-size:14px;color:#cfe0f6}
-    .nfh-head b{color:#fff;font-weight:800}.nfh-head b.me{color:#20e2dd}.nfh-head time{color:#8aa3c4;font-size:12px;white-space:nowrap}
+    .nfh-head b{color:#fff;font-weight:800}.nfh-head b.me{color:var(--cyan)}.nfh-head time{color:var(--muted);font-size:12px;white-space:nowrap}
     .nfh-cols{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;margin-top:6px}
     .nfh-it{display:flex;gap:8px;align-items:flex-start;font-size:13px;color:#cfe0f6;padding:2px 0}
     .nfh-it em{font-style:normal;font-weight:900;width:10px;flex:none}.nfh-it em.plus{color:#37c58d}.nfh-it em.minus{color:#ff5f7a}
     .nfh-it .subj{color:#fff;font-weight:800}
     .nfh-name{background:transparent;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;text-align:left}.nfh-name:hover{color:#7fd7ff;text-decoration:underline}
     .nfh-sel{display:block;color:#7fd7ff;font-size:12px;margin-top:1px}.nfh-sel .nfh-name{color:#7fd7ff;font-weight:700}
-    .nfh-side{margin-top:6px}.nfh-sidename{font-size:12px;color:#8aa3c4;margin-bottom:2px}.nfh-sidename b{color:#fff}.nfh-sidename b.me{color:#20e2dd}
-    .nfh-detail{margin:4px 0 0;color:#9bb2d1;font-size:12px}
+    .nfh-side{margin-top:6px}.nfh-sidename{font-size:12px;color:var(--muted);margin-bottom:2px}.nfh-sidename b{color:#fff}.nfh-sidename b.me{color:var(--cyan)}
+    .nfh-detail{margin:4px 0 0;color:var(--muted);font-size:12px}
     @media(max-width:560px){.nfh-row{grid-template-columns:1fr;gap:6px;padding:12px 10px}.nfh-cols{gap:2px 10px}.nfh-it{font-size:12.5px}}
     .nfc-timeline{display:flex;flex-direction:column;gap:2px}
-    .nfc-tl{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid #132b4a}.nfc-tl i{width:10px;height:10px;border-radius:50%;background:#4a6a97;margin-top:5px;flex:none}
-    .nfc-tl.trade i{background:#f5c26b}.nfc-tl.add i{background:#37c58d}.nfc-tl.drop i{background:#ff7a8a}.nfc-tl.draft i{background:#7fd7ff}.nfc-tl.mine b{color:#20e2dd}
-    .nfc-when{display:block;color:#7890b1;font-size:11px}.nfc-tl b{display:block;font-size:14px;margin:2px 0}.nfc-tl p{margin:2px 0 0;color:#9bb2d1;font-size:12px}
+    .nfc-tl{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--surface-hover)}.nfc-tl i{width:10px;height:10px;border-radius:50%;background:#4a6a97;margin-top:5px;flex:none}
+    .nfc-tl.trade i{background:var(--yellow)}.nfc-tl.add i{background:#37c58d}.nfc-tl.drop i{background:var(--red)}.nfc-tl.draft i{background:#7fd7ff}.nfc-tl.mine b{color:var(--cyan)}
+    .nfc-when{display:block;color:#7890b1;font-size:11px}.nfc-tl b{display:block;font-size:14px;margin:2px 0}.nfc-tl p{margin:2px 0 0;color:var(--muted);font-size:12px}
     .nfc-avail-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.nfc-avail strong{display:block;font-size:15px;margin-bottom:5px}.nfc-avail small{display:block;color:#6f88aa;margin-top:4px}
-    .nfc-status{display:inline-block;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;background:#132b4a;color:#cfe0f6}
-    .nfc-status.mine{background:#0f3b36;color:#5fe3c0}.nfc-status.other{background:#3a2d12;color:#f5c26b}.nfc-status.free{background:#13324f;color:#7fd7ff}
-    .nfc-btn{background:#173253;border:1px solid #31577f;color:#fff;border-radius:10px;padding:8px 14px;font-weight:800}.nfc-btn:disabled{opacity:.6}
+    .nfc-status{display:inline-block;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;background:var(--surface-hover);color:#cfe0f6}
+    .nfc-status.mine{background:#0f3b36;color:#5fe3c0}.nfc-status.other{background:#3a2d12;color:var(--yellow)}.nfc-status.free{background:#13324f;color:#7fd7ff}
+    .nfc-btn{background:#173253;border:1px solid var(--line-strong);color:#fff;border-radius:var(--radius-sm);padding:8px 14px;font-weight:800}.nfc-btn:disabled{opacity:.6}
     .nfc-ideas{margin-top:12px;display:grid;gap:10px}
-    .nfc-idea{background:#071426;border:1px solid #20395f;border-radius:12px;padding:12px 14px}
+    .nfc-idea{background:var(--sidebar);border:1px solid var(--line);border-radius:var(--radius-md);padding:12px 14px}
     .nfc-idea-head{display:flex;justify-content:space-between;margin-bottom:8px}.nfc-idea-head span{font-size:11px;font-weight:800;border-radius:999px;padding:2px 9px}
-    .nfc-idea-head .good{background:#0f3b36;color:#5fe3c0}.nfc-idea-head .mid{background:#3a2d12;color:#f5c26b}.nfc-idea-head .warn{background:#4a1f26;color:#ff9aa6}
+    .nfc-idea-head .good{background:#0f3b36;color:#5fe3c0}.nfc-idea-head .mid{background:#3a2d12;color:var(--yellow)}.nfc-idea-head .warn{background:#4a1f26;color:#ff9aa6}
     .nfc-idea-cols{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:start}.nfc-idea-cols .arrow{color:#4a6a97;font-size:20px;align-self:center}
     .nfc-idea-cols span{display:block;color:#7890b1;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px}.nfc-idea-cols p{margin:2px 0;font-size:13px}.nfc-idea-cols small{color:#6f88aa}
     .nfc-idea-foot{margin-top:8px;color:#6f88aa;font-size:11px}
@@ -430,7 +424,7 @@ function NflCardStyles(){
     .nfc-card{overflow-x:auto}
     @media(max-width:760px){
       .nfc-backdrop{padding:8px;grid-template-columns:minmax(0,1fr);place-items:stretch}
-      .nfc-modal{width:100%;height:calc(100vh - 16px);height:calc(100dvh - 16px);border-radius:14px}
+      .nfc-modal{width:100%;height:calc(100vh - 16px);height:calc(100dvh - 16px);border-radius:var(--radius-lg)}
       .nfc-tiles,.nfc-tiles.four,.nfc-teamranks{grid-template-columns:1fr 1fr}.nfc-two{grid-template-columns:1fr}
       .nfc-hero{flex-direction:column;align-items:flex-start;padding:12px 14px 10px;gap:10px}
       .nfc-photo{width:84px;height:84px}.nfc-teamlogo{width:32px;height:32px}

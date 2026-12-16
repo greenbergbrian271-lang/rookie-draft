@@ -31,7 +31,7 @@ export default function ShopPlayerButton({leagueKey,asset}:{leagueKey:string;ass
       </section>
     </div>}
     <style jsx global>{`
-      .shop-player-row-button{margin-left:6px;padding:5px 7px!important;background:#18395d!important;border:1px solid #315f95!important;color:#a9d2ff!important;border-radius:6px!important;font-size:9px!important;font-weight:900!important}
+      .shop-player-row-button{margin-left:6px;padding:5px 7px!important;background:var(--line)!important;border:1px solid #315f95!important;color:#a9d2ff!important;border-radius:6px!important;font-size:10px!important;font-weight:900!important}
       .shop-player-row-button:hover{background:#214d7c!important;color:#fff!important}
     `}</style>
   </>;

@@ -81,7 +81,7 @@ return <><div className="tool-menubar" onMouseLeave={()=>setOpen(null)}>
   >
     <span className="tool-menu-label-wrap">
       <span aria-hidden="true" className="tool-menu-icon">{groupIndex===0?<Briefcase size={17} strokeWidth={2.2}/>:groupIndex===1?<Search size={17} strokeWidth={2.2}/>:<Table2 size={17} strokeWidth={2.2}/>}</span>
-      <strong className="tool-menu-label">{g.label.replace(/ Tools$/,"")}<span className="tool-menu-label-suffix"> Tools</span>{groupIndex===0&&declPending>0&&<span className="tool-menu-badge" aria-label={declPending+" new draft decisions"} style={{marginLeft:6,minWidth:18,height:18,padding:"0 5px",borderRadius:9,background:"#34d399",color:"#04210f",fontSize:11,fontWeight:800,display:"inline-grid",placeItems:"center",verticalAlign:"middle"}}>{declPending}</span>}</strong>
+      <strong className="tool-menu-label">{g.label.replace(/ Tools$/,"")}<span className="tool-menu-label-suffix"> Tools</span>{groupIndex===0&&declPending>0&&<span className="tool-menu-badge" aria-label={declPending+" new draft decisions"} style={{marginLeft:6,minWidth:18,height:18,padding:"0 5px",borderRadius:9,background:"var(--green)",color:"#04210f",fontSize:11,fontWeight:800,display:"inline-grid",placeItems:"center",verticalAlign:"middle"}}>{declPending}</span>}</strong>
     </span>
     <span className="tool-menu-caret">▾</span>
   </button>
@@ -104,7 +104,7 @@ return <><div className="tool-menubar" onMouseLeave={()=>setOpen(null)}>
       else if(i.id==="mock-draft"){setMockOpen(true);setTool(null)}
       else setTool(i);
       setOpen(null)
-    }}><span>{i.label}{i.id==="declarations"&&declPending>0&&<span style={{marginLeft:8,padding:"1px 7px",borderRadius:9,background:"#34d399",color:"#04210f",fontSize:11,fontWeight:800}}>{declPending} new</span>}</span><span aria-hidden="true" className="tool-dropdown-arrow">›</span></button>)}</div>
+    }}><span>{i.label}{i.id==="declarations"&&declPending>0&&<span style={{marginLeft:8,padding:"1px 7px",borderRadius:9,background:"var(--green)",color:"#04210f",fontSize:11,fontWeight:800}}>{declPending} new</span>}</span><span aria-hidden="true" className="tool-dropdown-arrow">›</span></button>)}</div>
   </div>}
 </div>)}
 </div>

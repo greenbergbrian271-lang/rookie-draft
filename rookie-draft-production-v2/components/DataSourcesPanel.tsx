@@ -38,7 +38,7 @@ export default function DataSourcesPanel({draftClass}:{draftClass:number}){
     </div>
     <style>{`
       .ds-list{display:grid;gap:6px;margin-top:10px}
-      .ds-row{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.3fr) auto;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)}
+      .ds-row{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.3fr) auto;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--panel2)}
       .ds-main strong{display:block;font-size:13px}.ds-main small,.ds-when small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
       .ds-when{font-size:12px}.ds-error{color:#ff8fa3!important}
       .ds-pill{font-size:10px;font-weight:900;letter-spacing:.04em;padding:4px 8px;border:1px solid;border-radius:999px;white-space:nowrap}
