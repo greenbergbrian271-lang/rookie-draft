@@ -56,7 +56,7 @@ For status badges, use the status color for the text and/or a subtle tinted back
 
 ## 3. Typography
 
-Use one application-wide sans-serif stack: system-ui, -apple-system, Segoe UI, sans-serif.
+Use two fonts, set in `app/fonts.css`: Big Shoulders for headings, tabs and short labels, and Archivo for everything else.
 
 | Element | Standard |
 |---|---|
@@ -180,4 +180,4 @@ Workbook styling must be scoped to its grid container. It must not leak into sur
 - **Colors:** copies and near-copies of the shared colors now use the tokens. `scripts/brand-tokens.test.mjs` fails the build if a stylesheet copies a token's value.
 - **Corners** use `--radius-sm/md/lg`. **Smallest text** is 10px (9px in the tightest table labels).
 - **Buttons:** blue for the main action, including confirm buttons in dialogs. Green is kept for Watch Now, Game Finished and New Player Watched.
-- **Fonts:** `app/fonts.css` defines `--font-body` and `--font-display`. Four candidate sets can be tried with the "Aa Fonts" button, which only appears on preview deployments; production keeps the system font until one is chosen. Then delete the other sets, their packages and `components/FontPicker.tsx`.
+- **Fonts:** Big Shoulders (`--font-display`) for headings, tabs and short labels; Archivo (`--font-body`) for everything else. Both are self-hosted and set in `app/fonts.css`.

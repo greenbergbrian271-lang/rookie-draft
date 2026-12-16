@@ -1,27 +1,14 @@
-/* Type choices. Each set changes two variables: --font-body for reading and tables, --font-display for headings, tabs and big numbers. */
-@import "@fontsource/barlow/latin-400.css";
-@import "@fontsource/barlow/latin-600.css";
-@import "@fontsource/barlow/latin-700.css";
-@import "@fontsource/barlow/latin-800.css";
-@import "@fontsource/barlow-condensed/latin-700.css";
-@import "@fontsource/barlow-condensed/latin-800.css";
+/* --font-body is for reading and tables; --font-display is for headings, tabs and other short labels. */
 @import "@fontsource-variable/big-shoulders/index.css";
 @import "@fontsource-variable/archivo/index.css";
-@import "@fontsource/graduate/latin-400.css";
-@import "@fontsource-variable/bricolage-grotesque/index.css";
-@import "@fontsource-variable/dm-sans/index.css";
 
-:root,[data-font="current"]{--font-body:system-ui,-apple-system,"Segoe UI",sans-serif;--font-display:var(--font-body)}
-[data-font="broadcast"]{--font-body:"Barlow",system-ui,sans-serif;--font-display:"Barlow Condensed","Barlow",sans-serif;--display-size:.6}
-[data-font="stadium"]{--font-body:"Archivo Variable",system-ui,sans-serif;--font-display:"Big Shoulders Variable","Archivo Variable",sans-serif;--display-size:.66}
-[data-font="varsity"]{--font-body:"DM Sans Variable",system-ui,sans-serif;--font-display:"Graduate","DM Sans Variable",serif;--display-size:.52}
-[data-font="playful"]{--font-body:"DM Sans Variable",system-ui,sans-serif;--font-display:"Bricolage Grotesque Variable","DM Sans Variable",sans-serif;--display-size:.54}
+:root{--font-body:"Archivo Variable",system-ui,-apple-system,"Segoe UI",sans-serif;--font-display:"Big Shoulders Variable","Archivo Variable",system-ui,sans-serif}
 
 /* Browsers don't pass the page font to form controls on their own. */
 :where(button,input,select,textarea){font-family:inherit}
 :where(button){gap:6px}
 :where(h1,h2,h3,.ey,.brand,.segmented button,.stat-tile strong,.profile-tabs button,.board-view-tabs button,.dynasty-tabs button,.li-tabs button,.scouting-position-tab){font-family:var(--font-display)}
-[data-font] :where(h1,h2,h3){font-size-adjust:var(--display-size);font-synthesis-weight:none;letter-spacing:normal}
-[data-font="broadcast"] :where(h1,h2),[data-font="stadium"] :where(h1,h2){text-transform:uppercase}
-[data-font="varsity"] :where(h1,h2,h3){font-synthesis-weight:auto;font-weight:700}
+/* The display font is narrow, so headings are scaled up to read at the same size. */
+h1,h2,h3{font-size-adjust:.66;letter-spacing:normal}
+h1,h2{text-transform:uppercase}
 .brand select,.brand small{font-family:var(--font-body)}
