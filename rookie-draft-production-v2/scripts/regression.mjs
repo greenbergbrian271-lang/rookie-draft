@@ -8,6 +8,8 @@ const checks=[
   ["app/api/draft-declarations/scan/route.ts",/priorityMatches\(/,"popup scan reads the user's priority sources before the web search"],
   ["vercel.json",/"\/api\/cron\/all-star-invites",\s*"schedule": "30 7 \* 12,1,2 \*"/,"nightly all-star invite check scheduled Dec–Feb, before declarations"],
   ["app/api/all-star-games/check/route.ts",/runAllStarCheck/,"button and nightly all-star check share one implementation"],
+  ["lib/all-star-check.ts",/parseInviteTables/,"invite check reads the bowl's player table row by row"],
+  ["lib/all-star-check.ts",/if\(!dryRun\)await saveInvite/,"invite dry run never writes"],
   ["vercel.json",/"\/api\/cron\/draft-declarations",\s*"schedule": "0 8 \* 12,1 \*"/,"overnight declarations check scheduled nightly Dec–Jan"],
   ["app/api/draft-declarations/scan/route.ts",/draft-declarations-scan/,"popup scan and overnight check share one rule set"],
   ["lib/draft-declarations-auto.ts",/draft_declaration_pending/,"overnight findings are queued for review"],

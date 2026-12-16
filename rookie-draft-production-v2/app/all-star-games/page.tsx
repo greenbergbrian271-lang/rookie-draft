@@ -8,11 +8,13 @@ import {useDraftClass} from "@/lib/use-draft-class";
 
 const POSITIONS=["QB","RB","WR","TE"];
 const isOut=(p:any)=>String(p.participation_status||"ACTIVE")==="OPTED_OUT";
+const summaryLine=(game:any)=>{const s=(game.lastScan?.sourceSummary||[]).find((x:any)=>x.kind==="website");if(!s)return null;if(!s.ok)return {warn:true,text:"The website couldn't be read on the last check."};if(s.listed==null)return null;if(!s.listed)return {warn:false,text:"The website has no readable player list yet, so only X and page mentions are checked."};return {warn:false,text:s.listed+(s.listed===1?" player":" players")+" on the website, "+s.skill+" of them QB/RB/WR/TE."}};
 const sourceLabel=(kind:string)=>kind==="twitter"?"X":kind==="roster_a"?"Roster A":kind==="roster_b"?"Roster B":kind==="legacy"?"Legacy":"Website";
 
 export default function AllStarGamesPage(){
   const draftClass=useDraftClass(),historical=draftClass<2027;
   const [data,setData]=useState<any>(null),[loading,setLoading]=useState(true),[scanning,setScanning]=useState(false),[message,setMessage]=useState<any>(null),[editing,setEditing]=useState<any>(null),[form,setForm]=useState<any>(null),[saving,setSaving]=useState(false),[rosterView,setRosterView]=useState<any>(null),[participationBusy,setParticipationBusy]=useState<number|null>(null);
+  const [offBusy,setOffBusy]=useState("");
   const [seenOvernight,setSeenOvernight]=useState("");
   useEffect(()=>{try{setSeenOvernight(localStorage.getItem("all_star_overnight_seen")||"")}catch{}},[]);
 
@@ -62,6 +64,15 @@ export default function AllStarGamesPage(){
     }catch(e:any){setMessage({type:"error",text:e?.message||"Invite scan failed."})}
     finally{setScanning(false)}
   }
+  async function decideOffList(gameKey:string,row:any,action:"add"|"link"|"dismiss",position?:string){
+    setOffBusy(gameKey+row.name_key);
+    try{
+      const r=await fetch("/api/all-star-games/offlist",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({gameKey,nameKey:row.name_key,action,position})}),j=await r.json();
+      if(!r.ok)throw new Error(j.error||"Could not update that invitee.");
+      setMessage({type:"success",text:j.message});await load();
+    }catch(e:any){setMessage({type:"error",text:e?.message||"Could not update that invitee."})}
+    finally{setOffBusy("")}
+  }
   async function setParticipation(gameKey:string,player:any,status:"ACTIVE"|"OPTED_OUT"){
     setParticipationBusy(Number(player.player_id));
     try{
@@ -91,9 +102,9 @@ export default function AllStarGamesPage(){
       const show=run.totalAdded>0&&seenOvernight!==run.checkedAt;
       if(!show)return <p className="muted" style={{fontSize:12,margin:"0 0 12px"}}>Checked automatically every night Dec 1 – Feb 5 (about 2:30 AM ET). Last overnight check {when}: {run.totalAdded>0?run.totalAdded+" new invite"+(run.totalAdded===1?"":"s"):"no new invites"}{run.failures?.length?" · couldn't read "+run.failures.join(", "):""}.</p>;
       const byGame:Record<string,any[]>={};for(const p of run.added||[])(byGame[p.game]||=[]).push(p);
-      return <div className={styles.successNotice}><Moon size={18}/><div><strong>Overnight check ({when}) added {run.totalAdded} invite{run.totalAdded===1?"":"s"}</strong><ul className={styles.addedList}>{Object.entries(byGame).map(([g,ps])=><li key={g}><b>{g}</b><span>{ps.map((p:any)=>p.position+" "+p.name+(p.college?" ("+p.college+")":"")+(p.rosterName?" — "+p.rosterName:"")).join(", ")}</span></li>)}</ul><span>If one is wrong, mark it opted out on its game card.</span> <button className="small ghost" onClick={()=>{try{localStorage.setItem("all_star_overnight_seen",run.checkedAt)}catch{}setSeenOvernight(run.checkedAt)}}>Got it</button></div></div>;
+      return <div className={styles.successNotice}><Moon size={18}/><div><strong>Overnight check ({when}) added {run.totalAdded} invite{run.totalAdded===1?"":"s"}</strong><ul className={styles.addedList}>{Object.entries(byGame).map(([g,ps])=><li key={g}><b>{g}</b><span>{ps.map((p:any)=>p.position+" "+p.name+(p.college?" ("+p.college+")":"")+(p.rosterName?" — "+p.rosterName:"")+(p.newToList?" · new to your list":"")).join(", ")}</span></li>)}</ul><span>If one is wrong, mark it opted out on its game card.</span> <button className="small ghost" onClick={()=>{try{localStorage.setItem("all_star_overnight_seen",run.checkedAt)}catch{}setSeenOvernight(run.checkedAt)}}>Got it</button></div></div>;
     })()}
-    {message&&<div className={message.type==="error"?styles.error:message.type==="warn"?styles.warning:styles.successNotice}>{message.type==="error"?<AlertTriangle size={18}/>:<CheckCircle2 size={18}/>}<div><strong>{message.text}</strong>{message.addedByGame?.length>0&&<ul className={styles.addedList}>{message.addedByGame.map((g:any)=><li key={g.game}><b>{g.game}</b><span>{g.players.map((p:any)=>p.position+" "+p.name+(p.college?" ("+p.college+")":"")+(p.rosterName?" — "+p.rosterName:"")).join(", ")}</span></li>)}</ul>}{message.detail&&<span>{message.detail}</span>}</div></div>}
+    {message&&<div className={message.type==="error"?styles.error:message.type==="warn"?styles.warning:styles.successNotice}>{message.type==="error"?<AlertTriangle size={18}/>:<CheckCircle2 size={18}/>}<div><strong>{message.text}</strong>{message.addedByGame?.length>0&&<ul className={styles.addedList}>{message.addedByGame.map((g:any)=><li key={g.game}><b>{g.game}</b><span>{g.players.map((p:any)=>p.position+" "+p.name+(p.college?" ("+p.college+")":"")+(p.rosterName?" — "+p.rosterName:"")+(p.newToList?" · new to your list":"")).join(", ")}</span></li>)}</ul>}{message.detail&&<span>{message.detail}</span>}</div></div>}
     {loading&&<div className="card muted">Loading all-star game tracker…</div>}
 
     <div className={styles.gameGrid}>{data?.games?.map((game:any)=>{
@@ -125,6 +136,7 @@ export default function AllStarGamesPage(){
           const ps=active.filter((p:any)=>p.position===pos);
           return <div className={styles.positionCol} key={pos}><div className={styles.positionHead+" "+styles["pos"+pos]}><span>{pos}</span><b>{ps.length}</b></div><div className={styles.playerList}>{ps.length?ps.map((p:any)=><button key={p.player_id} data-player-id={p.player_id} className={styles.player} style={schoolStyle(p.college)} title={p.source_excerpt||"Tracked all-star invite"}><span className={styles.playerName}>{p.name}</span><span className={styles.playerMeta}>{p.college||"College TBD"}</span><span className={styles.sourceBadge}>{p.roster_key==="A"?cfg.rosterAName:p.roster_key==="B"?cfg.rosterBName:sourceLabel(p.source_kind)}</span></button>):<div className={styles.emptyPos}>No active invites yet</div>}</div></div>
         })}</div>
+        {!historical&&<OffList game={game} busy={offBusy} decide={decideOffList}/>}
       </section>
     })}</div>
 
@@ -148,8 +160,29 @@ export default function AllStarGamesPage(){
           <div className={styles.rosterEditor}><label>Roster A name<input value={form.rosterAName} onChange={e=>setForm({...form,rosterAName:e.target.value})}/></label><label>Roster A link<input value={form.rosterAUrl} onChange={e=>setForm({...form,rosterAUrl:e.target.value})} placeholder="Optional until roster is published"/></label></div>
           <div className={styles.rosterEditor}><label>Roster B name<input value={form.rosterBName} onChange={e=>setForm({...form,rosterBName:e.target.value})}/></label><label>Roster B link<input value={form.rosterBUrl} onChange={e=>setForm({...form,rosterBUrl:e.target.value})} placeholder="Optional until roster is published"/></label></div>
         </div>
+        <div className={styles.policy}><strong>Invitees who aren&apos;t on Players to Scout</strong><div className={styles.policyOptions}>{[["ADD","Add them to my list"],["SKIP","Don\u2019t add, just show them"]].map(([v,label])=><button type="button" key={v} aria-pressed={form.offListPolicy===v} className={form.offListPolicy===v?styles.policyOn:styles.policyOff} onClick={()=>setForm({...form,offListPolicy:v})}>{label}</button>)}</div><span>QB, RB, WR and TE only. Applies from the next check.</span></div>
         <div className={styles.modalFoot}><p><strong>How it works:</strong> the main webpage and X feed find accepted invitations. Roster A/B pages also assign matched players directly to that side. Manual opt-outs are preserved when the sources are scanned again.</p><div><button className="ghost" onClick={()=>setEditing(null)}>Cancel</button><button onClick={saveSettings} disabled={saving}>{saving?"Saving…":"Save Sources"}</button></div></div>
       </div>
     </div>}
+  </div>;
+}
+
+const OFF_POSITIONS=["QB","RB","WR","TE"];
+function OffList({game,busy,decide}:{game:any;busy:string;decide:(gameKey:string,row:any,action:"add"|"link"|"dismiss",position?:string)=>void}){
+  const rows=game.offList||[],review=rows.filter((r:any)=>r.status==="REVIEW"),skipped=rows.filter((r:any)=>r.status==="SKIP"),left=rows.filter((r:any)=>r.status==="DISMISSED"),line=summaryLine(game);
+  if(!rows.length&&!line)return null;
+  const item=(r:any)=>{
+    const off=busy===game.key+r.name_key;
+    return <li key={r.name_key}><div><strong>{r.name}</strong><span>{[r.position||"Position?",r.college||"School TBD"].join(" · ")}{r.status==="REVIEW"&&r.reason?" — "+r.reason:""}</span></div><div className={styles.offActions}>
+      {r.status==="REVIEW"&&r.match_name&&<button className="small" disabled={off} onClick={()=>decide(game.key,r,"link")}>It&apos;s {r.match_name}</button>}
+      {r.position?<button className="small" disabled={off} onClick={()=>decide(game.key,r,"add")}>Add to my list</button>:OFF_POSITIONS.map(p=><button className="small" key={p} disabled={off} onClick={()=>decide(game.key,r,"add",p)}>Add as {p}</button>)}
+      {r.status!=="DISMISSED"&&<button className="small ghost" disabled={off} onClick={()=>decide(game.key,r,"dismiss")}>Leave off</button>}
+    </div></li>;
+  };
+  return <div className={styles.offList}>
+    {line&&<p className={line.warn?styles.offWarn:styles.offLine}>{line.text}</p>}
+    {review.length>0&&<><h3>Not on your list: your call ({review.length})</h3><ul>{review.map(item)}</ul></>}
+    {skipped.length>0&&<><h3>Invited, not on your list ({skipped.length})</h3><ul>{skipped.map(item)}</ul></>}
+    {left.length>0&&<details><summary>Left off by you ({left.length})</summary><ul>{left.map(item)}</ul></details>}
   </div>;
 }
