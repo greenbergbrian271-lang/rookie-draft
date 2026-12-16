@@ -1,1 +1,0 @@
-export async function POST(){return Response.json({error:"Legacy Neon migration is disabled. This application is rebuilt directly on Turso."},{status:410})}

@@ -36,7 +36,6 @@ export function proxy(req:NextRequest){
         path==="/api/settings"||
         path.startsWith("/api/auth/share")||
         path.startsWith("/api/cron/")||
-        path.startsWith("/api/migrate/")||
         path.startsWith("/api/rebuild")||
         path.startsWith("/api/nfl-player-grades/export");
       if(!path.startsWith("/api/"))return NextResponse.next();

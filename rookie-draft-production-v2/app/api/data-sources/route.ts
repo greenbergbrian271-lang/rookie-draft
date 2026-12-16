@@ -49,7 +49,7 @@ export async function GET(req:Request){
     let backup:any=null;try{backup=backupRow?JSON.parse(String(backupRow.value)):null}catch{}
 
     const backupSource=scheduled("backup","Daily backup","Every day ~4 AM ET",runs.backup,36*HOUR,{lastSuccessAt:toIso(backup?.createdAt),
-      detail:backup?`${backup.counts?.players??"?"} players · ${backup.counts?.gameNotes??"?"} game notes · ${backup.counts?.scoutingSessions??"?"} scouting notes`:null});
+      detail:backup?`${backup.counts?.players??"?"} players · ${backup.counts?.game_notes??backup.counts?.gameNotes??"?"} game notes · ${backup.counts?.scouting_sessions??backup.counts?.scoutingSessions??"?"} scouting notes`:null});
     if(backup&&!backup.remotePath&&backupSource.status==="ok"){backupSource.status="warning";backupSource.error="Saved in the database only. Remote backup storage (Upstash Blob) is not configured, so there is no off-site copy."}
 
     const sources:Source[]=[
