@@ -3,7 +3,7 @@ import {assignLineup,buildWaiverPlan,suggestBid,simulateChop,teamSd} from "../li
 import {buildWeatherAlerts,weatherFlag,hasKickedOff,byeWeeks} from "../lib/in-season-schedule.ts";
 import {optimizeLineup,buildLineupAlerts} from "../lib/in-season-optimizer.ts";
 import {buildManagerCards} from "../lib/in-season-managers.ts";
-import {buildAlerts,buildLineup,buildRootingGuide,buildStandings,byeSlots,findMine,sortLeagues,playoffFormat,buildPlayoffPicture,NISKAYUNA_LEAGUE_ID,weekKey,effectiveWindow,guillotineStatus,guillotineBoard,irEligible,livePlayerProjection,matchupProjected,projectedOutcome} from "../lib/in-season.ts";
+import {buildAlerts,buildLineup,buildRootingGuide,buildStandings,byeSlots,findMine,sortLeagues,playoffFormat,regularSeasonRecords,bracketGames,opponentMatchup,noGameText,inPlayoffs,NISKAYUNA_LEAGUE_ID,weekKey,effectiveWindow,guillotineStatus,guillotineBoard,irEligible,livePlayerProjection,matchupProjected,projectedOutcome} from "../lib/in-season.ts";
 
 const player=(id,position,over={})=>({id,name:"P"+id,position,team:"BUF",status:"Active",injuryStatus:"",...over});
 const team=(rosterId,wins,losses,pf,over={})=>({rosterId,owner:"owner"+rosterId,players:["1"],starters:[],points:pf,pointsAgainst:pf-10,maxPoints:pf+100,wins,losses,ties:0,waiverBudget:null,...over});
@@ -143,19 +143,41 @@ assert.deepEqual([nf.teams,nf.topTier,nf.kind,nf.custom],[8,4,"niskayuna",true],
 assert.equal(playoffFormat({...nisk,id:"other"}).teams,4);
 assert.deepEqual(nf.weeks,{round1:15,round2:16,final:17});assert.equal(nf.regularSeasonEnd,14);
 const stand=buildStandings(nisk);
-const pic=buildPlayoffPicture(stand,nf);
-const seeds=(p)=>[p.high.rank,p.low.rank];
-assert.deepEqual(pic.upper.map(seeds),[[1,4],[2,3]]);
-assert.deepEqual(pic.lower.map(seeds),[[5,8],[6,7]]);
-assert.equal(pic.mine.rank,8);assert.equal(pic.mine.tier,"lower");
-assert.equal(pic.mine.opponent.rank,5);
-assert.equal(pic.mine.winsVsFirstOut,1);   // 3 wins vs 2 wins for the first team out
-assert.equal(pic.mine.winsVsTopTier,-1);   // 3 wins vs 4 wins for the last upper-bracket seed
-assert.deepEqual([1,4,5,8,9,10].map(pic.tierOf),["upper","upper","lower","lower","out","out"]);
-assert.equal(buildPlayoffPicture(stand,playoffFormat({...nisk,id:"x"})),null);
+// commissioner's seeds on the real final 2026 standings
+{
+  // in seed order: Bear Down? is seed 1 although CSanbots (seed 2) has more points
+  const ids=["4","1","6","9","8","2","3","5","7","10"];
+  const real=[[10,4,1871.22],[10,4,1923.04],[9,5,1870.10],[8,6,1867.46],[8,6,1656.36],[7,7,1770.80],[7,7,1757.12],[5,9,1796.78],[4,10,1539.88],[2,12,1515.24]];
+  const wk={15:[100,100,101.5,101.5,90,110,80,95,70,60],16:[119,120,119.5,90,0,125,0,92,50,75],17:[117,0,119,121,0,118,0,0,40,30]};
+  const mk=(last)=>({...nisk,week:last+1,lastScoredLeg:last,teams:real.map(([w,l,pf],i)=>team(ids[i],w,l,pf,{ownerId:"o"+ids[i],isMine:i===0})),matchups:[],
+    weeklyScores:Object.fromEntries(real.map((_,i)=>[ids[i],[...Array(14).fill(100),wk[15][i],wk[16][i],wk[17][i]].slice(0,last)]))});
+  assert.deepEqual(buildStandings(mk(14)).map(x=>x.team.rosterId),ids);
+  assert.equal(buildStandings(mk(13))[0].team.rosterId,"1","before the season ends, points for breaks the tie");
+  assert.equal(buildStandings(mk(17))[0].weeks,14,"playoff weeks stay out of the regular-season average");
+  const weeks=[1,2].map(week=>({week,matchups:[{roster_id:1,matchup_id:1,points:100},{roster_id:2,matchup_id:1,points:week===1?90:110}]}));
+  assert.deepEqual(regularSeasonRecords(weeks,2,2).get("1"),{wins:1,losses:1,ties:0,pf:200,pa:200});
+  assert.equal(regularSeasonRecords(weeks,3,2),null,"a missing week is not guessed");
+}
 // rooting guide uses the 8-team / top-4 format: a bubble team (seed 8) pays attention to seeds 3-4 above and 9-10 below
 const nGuide=buildRootingGuide(nisk);
 assert.match(nGuide.detail,/8 teams make the playoffs/);assert.match(nGuide.detail,/double-elimination/);
+// ---- playoff weeks: opponents come from Sleeper's bracket, byes have none, and the rooting guide stops ----
+{
+  // One League, Week 15 2026, as Sleeper returned it
+  const win=[{m:1,r:1,t1:7,t2:6},{m:2,r:1,t1:5,t2:1},{m:3,r:2,t1:10,t2:null},{m:4,r:2,t1:4,t2:null},{p:5,m:5,r:2,t1:null,t2:null}],lose=[{m:1,r:1,t1:9,t2:3},{m:2,r:1,t1:2,t2:8}];
+  const g=bracketGames(win,lose,1);
+  assert.equal(g.get("7"),g.get("6"));assert.equal(g.get("9"),g.get("3"));assert.notEqual(g.get("7"),g.get("9"),"game 1 of each bracket stays separate");
+  assert.equal(g.has("4"),false,"seed 2 has a bye");assert.equal(g.has("10"),false);
+  assert.equal(bracketGames(win,lose,2),null,"not filled in yet");assert.equal(bracketGames(null,null,1),null);
+  const po={...league,id:"P",type:"Dynasty",week:15,playoffTeams:6,playoffWeekStart:15,settings:{},windows:undefined,
+    teams:[14,11,9,8,8,6,6,5,3,0].map((w,i)=>team(String(i+1),w,14-w,1000-i,{isMine:i===1})),
+    matchups:Array.from({length:10},(_,i)=>({rosterId:String(i+1),matchupId:i<2?null:Math.floor(i/2),points:0,projected:100}))};
+  assert.equal(opponentMatchup(po,"2"),undefined,"two bye teams are not each other's opponent");
+  assert.equal(projectedOutcome(po,"2").verdict,"none");assert.equal(opponentMatchup(po,"3").rosterId,"4");
+  assert.equal(noGameText(po,"2"),"First-round bye");assert.equal(noGameText(po,"9"),"Season over: no game this week");assert.equal(noGameText({...po,week:16},"4"),"No playoff game this week");
+  assert.equal(inPlayoffs(po),true);assert.equal(inPlayoffs({...po,week:14}),false);
+  const rg=buildRootingGuide(po);assert.equal(rg.items.length,0);assert.match(rg.headline,/seeds are locked/);assert.ok(buildRootingGuide({...po,week:14}).items.length>0);
+}
 // ---- lineup optimizer ----
 const NOW=new Date("2026-10-30T16:00:00Z");
 const mkP=(id,pos,extra={})=>({id,name:"P"+id,position:pos,team:"BUF",status:"Active",injuryStatus:"",...extra});
@@ -289,7 +311,7 @@ import {buildClaimSheet,orderedPairs,buildMatrix,winAt,reachableClaims,OPEN} fro
   assert.equal(Math.round(edited.rows.find(r=>r.add==="a"&&r.drop==="r3").win*100),Math.round(winAt(curve,81)*100));
 }
 
-// ---- Playoff Lineup Builder ----
+// ---- Playoffs page, your lineups ----
 {
   const {playoffWeeks,optimalLineup,weekValue,buildPlayoffPlan,qualification}=await import("../lib/in-season-playoffs.ts");
   const mk=(over)=>({id:"L",type:"Dynasty",eliminated:false,ok:true,name:"L",status:"in_season",week:13,fetchedAt:"",playoffWeekStart:15,settings:{playoff_round_type:0,trade_deadline:12},...over});
@@ -349,9 +371,9 @@ import {buildClaimSheet,orderedPairs,buildMatrix,winAt,reachableClaims,OPEN} fro
   assert.equal(none.weeks[0].total,0);assert.ok(none.dataNotes.length>0);
 }
 
-// ---- Playoff Lineup Builder: injuries, IR, bubble teams, position group detail ----
+// ---- Playoffs page, your lineups: injuries, IR, bubble teams, position group detail ----
 {
-  const {buildPlayoffPlan,longTermFlag}=await import("../lib/in-season-playoffs.ts");
+  const {compareWeek,groupVsOpponents,projectedOpponent,buildPlayoffPlan,longTermFlag}=await import("../lib/in-season-playoffs.ts");
   const pl=(id,position,over={})=>({id,name:"P"+id,position,team:"BUF",status:"Active",injuryStatus:"",...over});
   // only long-term statuses count
   assert.equal(longTermFlag(pl("a","RB",{injuryStatus:"Questionable"})),null);
@@ -384,4 +406,26 @@ import {buildClaimSheet,orderedPairs,buildMatrix,winAt,reachableClaims,OPEN} fro
   assert.equal(rbGroup.teams[1].isMine,true);
   assert.deepEqual(rbGroup.teams[0].players.map(p=>p.name),["Par1","Par2"]);
   assert.equal(plan.weeks[0].fieldSize,3);
+  // Projected opponent: the most likely one that week, given I am still playing; byes and multi-team finals are handled
+  const G=(o)=>({id:"g",round:0,title:"",kind:"game",...o}),T=(rosterId,reach,side=0)=>({rosterId,side,reach,win:0});
+  const gs=[G({weeks:[15],kind:"bye",teams:[T("1",1)],pairs:[]}),
+    G({weeks:[16],teams:[T("1",1),T("2",.3,1),T("3",.7,1)],pairs:[{a:"1",b:"3",p:.7,aWin:.6},{a:"1",b:"2",p:.3,aWin:.5}]}),
+    G({weeks:[17],teams:[T("2",.5),T("4",.5),T("1",.5,1)],pairs:[{a:"2",b:"1",p:.4,aWin:.75},{a:"4",b:"1",p:.1,aWin:.5},{a:"2",b:"4",p:.5,aWin:.5}]}),
+    G({weeks:[18],kind:"pool",teams:[T("3",.2),T("2",.9),{...T("1",.8),win:.2},T("4",.6),T("5",.5)],pairs:[]})];
+  assert.deepEqual(projectedOpponent(gs,"1",15),{kind:"bye"});
+  assert.deepEqual(projectedOpponent(gs,"1",16),{kind:"opponent",rosterId:"3",p:.7,winP:.6});
+  assert.deepEqual(projectedOpponent(gs,"1",17),{kind:"opponent",rosterId:"2",p:.8,winP:.25});
+  assert.deepEqual(projectedOpponent(gs,"1",18),{kind:"pool",winP:.25,rosterIds:["2","4","5"]});
+  assert.equal(projectedOpponent(gs,"9",16),null);
+  // Week 16 best lineups: me 20+15+10=45, team 2 22+16+14=52, team 3 10+6+5=21
+  const w16=plan.weeks[1];
+  assert.equal(compareWeek(w16,gs,"1").diff,24);
+  assert.equal(compareWeek(w16,gs,"1",()=>-2).diff,22,"a win boost for the opponent is subtracted");
+  assert.deepEqual(compareWeek({...w16,week:18},gs,"1"),{kind:"pool",rosterId:"2",p:1,winP:.25,total:52,boost:0,diff:-7});
+  // RB: week 16 25 vs 11; the bye week is left out of the average
+  assert.equal(groupVsOpponents({...rbGroup,weeks:rbGroup.weeks.slice(0,2)},plan.weeks.slice(0,2),plan.weeks.slice(0,2).map(w=>compareWeek(w,gs,"1"))),14);
+  // Once the regular season is scored, the bubble team is out: compare only with teams that made it
+  const locked=buildPlayoffPlan({...lg,week:15,lastScoredLeg:14},pay);
+  assert.equal(plan.seedsLocked,false);assert.equal(locked.seedsLocked,true);
+  assert.deepEqual(locked.groups.find(g=>g.group==="RB").teams.map(t=>t.rosterId),["2","1"]);assert.equal(locked.weeks[0].fieldSize,2);
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { ArrowDown, ArrowUp, RefreshCw } from "lucide-react";
 import {
   buildRootingGuide,
@@ -9,7 +10,6 @@ import {
   guillotineBoard,
   isDynasty,
   matchupProjected,
-  buildPlayoffPicture,
   isGuillotine,
   matchupPairs,
   playoffFormat,
@@ -24,7 +24,6 @@ import { formatOdds, mostLikely } from "@/lib/season-sim";
 import type { SeasonOdds } from "@/lib/season-odds";
 import { LeagueHeader, LeagueNav, ManagerLink } from "./league-nav";
 import { useCollapsible } from "./use-collapsible";
-import PlayoffPicture from "./playoff-picture";
 import pcss from "./playoff-picture.module.css";
 import styles from "./in-season-management.module.css";
 
@@ -162,7 +161,6 @@ function LeagueBlock({ league, odds, intents, onIntent, onOpenManager, folded, o
   const mine = findMine(league);
   const standings = buildStandings(league, mine?.rosterId, intents);
   const guide = buildRootingGuide(league, intents);
-  const picture = buildPlayoffPicture(standings, playoffFormat(league));
   const computed = mine ? league.windows?.[mine.rosterId]?.classification : undefined;
   const declared = intents[league.id];
   const teams = league.teams || [];
@@ -213,7 +211,7 @@ function LeagueBlock({ league, odds, intents, onIntent, onOpenManager, folded, o
         </ul>
       )}
 
-      {picture && <PlayoffPicture picture={picture} week={league.week} onOpenManager={onOpenManager} />}
+      {!guillotine && <p className={pcss.bracketLink}><Link href={`/in-season-management/playoffs?league=${league.id}`}>See the playoff bracket and matchup odds →</Link></p>}
 
       <StandingsTable league={league} rows={standings} weekRank={weekRank} onOpenManager={onOpenManager} odds={odds} />
 

@@ -1,6 +1,7 @@
 import {ensureTursoSchema,rows} from "@/lib/turso";
 import {ALL_STAR_GAMES,basicPlayerError,normalizeName,resolveSchoolName,sanitizePlayerInput} from "@/lib/player-add";
 import {syncCombineStatusForPlayer} from "@/lib/combine-invites";
+import {insertPlayerToScout} from "@/lib/player-insert";
 
 async function setAllStar(q:any,playerId:number,game:string){
   if(!game||game==="None")return;
@@ -31,13 +32,9 @@ export async function POST(req:Request){
         exact.position=player.position;exact.college=college;
         continue;
       }
-      const now=new Date().toISOString();
       try{
-        await q.execute({sql:"insert into players(name,position,college,draft_class,scouting_status,watch_order,updated_at) values(?,?,?,?,?,(select coalesce(max(watch_order),0)+1 from players),?)",args:[player.name,player.position,college,2027,"TO_SCOUT",now]});
-        const inserted=rows(await q.execute({sql:"select * from players where name=? and draft_class=2027 order by id desc limit 1",args:[player.name]}))[0] as any;
-        if(!inserted)throw new Error("Player was inserted but could not be reloaded.");
+        const inserted=await insertPlayerToScout(q,{name:player.name,position:player.position,college:String(college)},2027);
         await setAllStar(q,Number(inserted.id),String(player.allStarGame||"None"));
-        await syncCombineStatusForPlayer(q,inserted);
         successful.push({name:player.name,id:Number(inserted.id),action:"added"});
         existing.push(inserted);
       }catch(e:unknown){

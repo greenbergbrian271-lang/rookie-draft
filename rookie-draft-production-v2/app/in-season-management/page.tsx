@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { AlertTriangle, RefreshCw, ShieldCheck, Sparkles, TrendingUp, WalletCards } from "lucide-react";
 import { buildAlerts, sortLeagues, type LeagueData, type InSeasonAlert } from "@/lib/in-season";
@@ -12,7 +12,7 @@ import { useInSeasonState } from "./use-in-season-state";
 import LeagueOverviewView from "./league-overview-view";
 import LineupView, { type LineupOutlook } from "./lineup-view";
 import ManagersView from "./managers-view";
-import PlayoffLineupsView from "./playoff-lineups-view";
+import PlayoffsView from "./playoffs-view";
 import ManagerModal from "./manager-modal";
 import GuillotineWaivers from "./guillotine-waivers";
 import OverviewSnapshot from "./overview-snapshot";
@@ -21,7 +21,7 @@ import type { LeagueTransactions } from "@/lib/in-season-managers";
 import type { SeasonOdds } from "@/lib/season-odds";
 import styles from "./in-season-management.module.css";
 
-type Section = "overview" | "lineups" | "playoff-lineups" | "league-overview" | "waivers" | "guillotine" | "players" | "managers";
+type Section = "overview" | "lineups" | "playoffs" | "league-overview" | "waivers" | "guillotine" | "players" | "managers";
 type SleeperCheck = {
   key: string;
   configuredName: string;
@@ -49,7 +49,7 @@ function displayDate(value: string | null) {
 
 export default function InSeasonManagementPage() {
   const pathname = usePathname();
-  const section: Section = pathname.endsWith("/playoff-lineups") ? "playoff-lineups" : pathname.endsWith("/lineups") ? "lineups" : pathname.endsWith("/league-overview") ? "league-overview" : pathname.endsWith("/waivers") ? "waivers" : pathname.endsWith("/guillotine") ? "guillotine" : pathname.endsWith("/players") ? "players" : pathname.endsWith("/managers") ? "managers" : "overview";
+  const section: Section = pathname.endsWith("/playoffs") ? "playoffs" : pathname.endsWith("/lineups") ? "lineups" : pathname.endsWith("/league-overview") ? "league-overview" : pathname.endsWith("/waivers") ? "waivers" : pathname.endsWith("/guillotine") ? "guillotine" : pathname.endsWith("/players") ? "players" : pathname.endsWith("/managers") ? "managers" : "overview";
   const [checks, setChecks] = useState<SleeperCheck[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -62,36 +62,74 @@ export default function InSeasonManagementPage() {
   const [managerId, setManagerId] = useState<string | null>(null);
   const [outlook, setOutlook] = useState<OutlookPayload | null>(null);
   const [seasonOdds, setSeasonOdds] = useState<Record<string, SeasonOdds>>({});
+  const [oddsError, setOddsError] = useState("");
   const { intents, dismissed, saveError, setIntent, dismiss, restore } = useInSeasonState();
 
-  const refresh = useCallback(async (manual = false) => {
-    if (manual) setRefreshing(true);
-    else setLoading(true);
-    setError("");
+  // Each load has a number, so a slow older response can never overwrite a newer one.
+  const loadIds = useRef({ league: 0, odds: 0, outlook: 0 });
+  const [refreshKey, setRefreshKey] = useState(0);
+  const oddsShown = section === "league-overview" || section === "playoffs";
+  const url = (path: string, manual: boolean) => (manual ? `${path}${path.includes("?") ? "&" : "?"}fresh=${Date.now()}` : path);
+
+  const loadLeagues = useCallback(async (manual: boolean) => {
+    const id = ++loadIds.current.league;
+    const [checkResponse, leagueResponse] = await Promise.all([
+      // Extra team matching only. It is owner-only on previews, so the page must still load without it.
+      fetch("/api/integrations/sleeper-check", { cache: "no-store" }).catch(() => null),
+      fetch(url("/api/in-season/league-data", manual), { cache: "no-store" }),
+    ]);
+    if (!leagueResponse.ok) throw new Error(`Sleeper league data returned HTTP ${leagueResponse.status}`);
+    const payload = (await leagueResponse.json()) as LeagueDataResponse;
+    const checkData = (checkResponse?.ok ? await checkResponse.json().catch(() => null) : null) as CheckResponse | null;
+    if (id !== loadIds.current.league) return;
+    if (!Array.isArray(payload.leagues) || !payload.leagues.length) throw new Error("Sleeper returned no leagues");
+    const failed = payload.leagues.filter((league) => !league.ok).map((league) => league.name);
+    const at = new Date().toISOString();
+    // If one league fails, keep showing its last good data.
+    setLeagueData((current) => {
+      const next = sortLeagues(payload.leagues!.map((league) => (league.ok ? league : current.find((old) => old.id === league.id && old.ok) || league)));
+      try { window.sessionStorage.setItem("ism-league-data", JSON.stringify({ leagues: next, checks: checkData?.checks || [], at })); } catch { /* cache is optional */ }
+      return next;
+    });
+    if (Array.isArray(checkData?.checks)) setChecks(checkData.checks);
+    setLastChecked(at);
+    if (failed.length) throw new Error(`Sleeper didn't return ${failed.join(", ")}`);
+  }, []);
+
+  const loadOdds = useCallback(async (manual: boolean) => {
+    const id = ++loadIds.current.odds;
+    setOddsError("");
     try {
-      const [checkResponse, leagueResponse] = await Promise.all([
-        fetch("/api/integrations/sleeper-check", { cache: "no-store" }),
-        fetch("/api/in-season/league-data", { cache: "no-store" }),
-      ]);
-      if (!checkResponse.ok) throw new Error(`Sleeper check returned HTTP ${checkResponse.status}`);
-      if (!leagueResponse.ok) throw new Error(`Sleeper league data returned HTTP ${leagueResponse.status}`);
-      const [checkData, leaguePayload] = await Promise.all([
-        checkResponse.json() as Promise<CheckResponse>,
-        leagueResponse.json() as Promise<LeagueDataResponse>,
-      ]);
-      setChecks(Array.isArray(checkData.checks) ? checkData.checks : []);
-      const fresh = Array.isArray(leaguePayload.leagues) ? sortLeagues(leaguePayload.leagues) : [];
-      const at = new Date().toISOString();
-      setLeagueData(fresh);
-      setLastChecked(at);
-      try { window.sessionStorage.setItem("ism-league-data", JSON.stringify({ leagues: fresh, checks: Array.isArray(checkData.checks) ? checkData.checks : [], at })); } catch { /* cache is optional */ }
+      const response = await fetch(url("/api/in-season/season-odds", manual), { cache: "no-store" });
+      if (!response.ok) throw new Error(`Playoff odds returned HTTP ${response.status}`);
+      const payload = await response.json();
+      if (id === loadIds.current.odds && payload?.leagues) setSeasonOdds((current) => Object.fromEntries(payload.leagues.map((odds: SeasonOdds) => [odds.leagueId, odds.state === "error" && current[odds.leagueId] ? current[odds.leagueId] : odds])));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Unable to refresh Sleeper league data right now.");
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
+      const message = cause instanceof Error ? cause.message : "Playoff odds are unavailable right now.";
+      if (id === loadIds.current.odds) setOddsError(message);
+      throw new Error(message);
     }
   }, []);
+
+  // The outlook (schedule, weather, projections) is heavy, so it loads after the league data and never blocks first paint.
+  const loadOutlook = useCallback(async (manual: boolean) => {
+    const id = ++loadIds.current.outlook;
+    const response = await fetch(url("/api/in-season/outlook", manual)).catch(() => null);
+    const payload = response?.ok ? await response.json().catch(() => null) : null;
+    // Alerts that need the outlook are simply left out when it fails.
+    if (id === loadIds.current.outlook && payload && !payload.error) setOutlook(payload as OutlookPayload);
+  }, []);
+
+  const refresh = useCallback(async (manual = false) => {
+    if (manual) { setRefreshing(true); setRefreshKey((key) => key + 1); } else setLoading(true);
+    setError("");
+    const results = await Promise.allSettled([loadLeagues(manual), ...(manual && oddsShown ? [loadOdds(true)] : [])]);
+    if (manual) void loadOutlook(true);
+    const problems = results.flatMap((result) => (result.status === "rejected" ? [result.reason instanceof Error ? result.reason.message : "Unable to refresh right now"] : []));
+    if (problems.length) setError(problems.join(". "));
+    setLoading(false);
+    setRefreshing(false);
+  }, [loadLeagues, loadOdds, loadOutlook, oddsShown]);
 
   // Show the last snapshot immediately, then refresh from Sleeper in the background.
   useEffect(() => {
@@ -104,28 +142,15 @@ export default function InSeasonManagementPage() {
       }
     } catch { /* cache is optional */ }
     void refresh();
-  }, [refresh]);
-
-  // The outlook (schedule, weather, projections) is heavy, so it loads after the league data and never blocks first paint.
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/in-season/outlook")
-      .then((response) => (response.ok ? response.json() : null))
-      .then((payload) => { if (!cancelled && payload && !payload.error) setOutlook(payload as OutlookPayload); })
-      .catch(() => { /* alerts that need the outlook are simply left out */ });
-    return () => { cancelled = true; };
+    void loadOutlook(false);
+    // Once per page load; the Refresh button handles the rest.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Playoff / title odds (season simulation) load only for the pages that show them.
   useEffect(() => {
-    if ((section !== "league-overview" && section !== "playoff-lineups") || Object.keys(seasonOdds).length) return;
-    let cancelled = false;
-    fetch("/api/in-season/season-odds")
-      .then((response) => (response.ok ? response.json() : null))
-      .then((payload) => { if (!cancelled && payload?.leagues) setSeasonOdds(Object.fromEntries(payload.leagues.map((odds: SeasonOdds) => [odds.leagueId, odds]))); })
-      .catch(() => { /* odds are an extra; the pages work without them */ });
-    return () => { cancelled = true; };
-  }, [section, seasonOdds]);
+    if (oddsShown) loadOdds(false).catch(() => { /* shown through oddsError */ });
+  }, [oddsShown, loadOdds]);
 
   // Trade and waiver history is only needed for Manager Cards, so it loads when that page opens.
   useEffect(() => {
@@ -160,10 +185,11 @@ export default function InSeasonManagementPage() {
         </div>
         <div className={styles.headerActions}>
           <span className={styles.advisory}><ShieldCheck size={15} /> Recommendations only</span>
-          <button type="button" className={styles.refreshButton} onClick={() => void refresh(true)} disabled={loading || refreshing}>
+          <button type="button" className={styles.refreshButton} onClick={() => void refresh(true)} disabled={refreshing}>
             <RefreshCw size={15} className={refreshing ? styles.spinning : ""} />
-            {refreshing ? "Checking…" : "Refresh Sleeper"}
+            {refreshing ? "Refreshing…" : "Refresh Sleeper"}
           </button>
+          <span className={styles.updated} role="status">{refreshing ? "Getting the latest from Sleeper" : lastChecked ? `Updated ${displayDate(lastChecked)}` : ""}</span>
         </div>
       </header>
 
@@ -181,7 +207,7 @@ export default function InSeasonManagementPage() {
       {section === "overview" && leagueData.length > 0 && <DataHealth leagues={leagueData} />}
       {section === "managers" && <ManagersView cards={managerCards} loaded={leagueData.length > 0} txLoading={txLoading} txError={txError} onOpenManager={openManager} />}
       {section === "lineups" && <LineupView leagues={leagueData} intents={intents} onOpenManager={openManager} outlook={outlook} />}
-      {section === "playoff-lineups" && <PlayoffLineupsView leagues={leagueData} odds={seasonOdds} />}
+      {section === "playoffs" && <PlayoffsView leagues={leagueData} odds={seasonOdds} error={oddsError} refreshKey={refreshKey} onOpenManager={openManager} />}
       {section === "league-overview" && <LeagueOverviewView leagues={leagueData} odds={seasonOdds} intents={intents} onIntent={setIntent} saveError={saveError} onOpenManager={openManager} />}
 
       {section === "guillotine" && <GuillotineWaivers onOpenManager={openManager} />}

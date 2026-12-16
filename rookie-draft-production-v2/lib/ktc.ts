@@ -1,5 +1,6 @@
 import {ensureTursoSchema} from "@/lib/turso";
 import {recordKtcSnapshot} from "@/lib/ktc-history";
+import {KTC_FEED_SOURCE,KTC_FEED_URL,parseKtcFeed} from "@/lib/ktc-feed";
 
 export type KtcPlayer={
   name:string;
@@ -22,7 +23,12 @@ export type KtcMatch={
   method:"exact"|"alias"|"first-last";
 };
 
-const CACHE_KEY="ktc_values_cache_v4";
+const CACHE_KEY="ktc_values_cache_v5";
+// The last dataset read from KTC itself (Nov 23, 2026). Never overwritten: it is the reference for KTC's player names.
+const REFERENCE_KEY="ktc_values_cache_v4";
+// Previews share the production database, so they read values but never save them.
+const CAN_WRITE=process.env.VERCEL_ENV!=="preview";
+let memory:KtcDataset|null=null;
 const SIX_HOURS=6*60*60*1000;
 
 const NAME_ALIASES:Record<string,string>={
@@ -54,46 +60,10 @@ function firstLast(value:string){
   return parts.length>=2?parts[0]+" "+parts[parts.length-1]:parts.join(" ");
 }
 
-function readNumeric(value:any){
-  const n=Number(value);
-  return Number.isFinite(n)&&n>=0?n:null;
-}
-
-function parseKtcPlayers(html:string):KtcPlayer[]{
-  const match=html.match(/<script[^>]*id=["']ktc-players["'][^>]*>([\s\S]*?)<\/script>/i);
-  if(!match?.[1])throw new Error("KTC player dataset was not found in the rankings page");
-
-  const raw=JSON.parse(match[1].trim());
-  if(!Array.isArray(raw))throw new Error("KTC player dataset had an unexpected format");
-
-  const players:KtcPlayer[]=[];
-  for(const p of raw){
-    if(!p?.playerName||!["QB","RB","WR","TE","PICK","RDP"].includes(String(p.position||"")))continue;
-    const sf=p?.superflexValues||{};
-    // KTC's current data model names the non-TE-premium bucket "tep".
-    // "tepp" is the next TE-premium tier used by the TEP leagues in this app.
-    const value=readNumeric(sf?.tep?.value??sf?.value);
-    const tepValue=readNumeric(sf?.tepp?.value??sf?.tep?.value??sf?.value);
-    if(value==null)continue;
-    const rawId=Number(p.playerID);
-    players.push({
-      name:String(p.playerName).trim(),
-      position:String(p.position),
-      team:String(p.team||""),
-      value,
-      tepValue:tepValue??value,
-      ktcId:Number.isFinite(rawId)&&rawId>0?rawId:undefined,
-      slug:String(p.slug||"").trim()||undefined,
-    });
-  }
-  if(!players.length)throw new Error("KTC rankings were fetched but no player values could be parsed");
-  return players;
-}
-
-async function readCache():Promise<KtcDataset|null>{
+async function readCache(key=CACHE_KEY):Promise<KtcDataset|null>{
   try{
     const c=await ensureTursoSchema();
-    const result=await c.execute({sql:"select value from settings where key=?",args:[CACHE_KEY]});
+    const result=await c.execute({sql:"select value from settings where key=?",args:[key]});
     if(!result.rows.length)return null;
     const parsed=JSON.parse(String(result.rows[0]?.value||"null"));
     if(!parsed?.players?.length||!parsed?.fetchedAt)return null;
@@ -102,6 +72,8 @@ async function readCache():Promise<KtcDataset|null>{
 }
 
 async function writeCache(dataset:KtcDataset){
+  memory=dataset;
+  if(!CAN_WRITE)return;
   const c=await ensureTursoSchema();
   await c.execute({
     sql:"insert into settings(key,value,updated_at) values(?,?,?) on conflict(key) do update set value=excluded.value,updated_at=excluded.updated_at",
@@ -113,30 +85,26 @@ async function writeCache(dataset:KtcDataset){
 export let lastKtcFetchError:string|null=null;
 
 export async function loadKtcDataset(force=false):Promise<KtcDataset>{
+  const fresh=(d:KtcDataset|null)=>!!d&&Date.now()-Date.parse(d.fetchedAt)<SIX_HOURS;
+  if(!force&&fresh(memory))return memory!;
   const cached=await readCache();
-  if(!force&&cached&&Date.now()-Date.parse(cached.fetchedAt)<SIX_HOURS){
-    await recordKtcSnapshot(cached.players).catch(()=>{});
-    return cached;
-  }
+  if(!force&&cached&&fresh(cached)){memory=cached;return cached}
 
+  // Only needed for a fetch or as the last resort, so it is not read on the normal path.
+  const reference=await readCache(REFERENCE_KEY);
   try{
-    const res=await fetch("https://keeptradecut.com/dynasty-rankings?page=0",{
-      cache:"no-store",
-      headers:{
-        "accept":"text/html,application/xhtml+xml",
-        "user-agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-      },
-    });
-    if(!res.ok)throw new Error("KTC returned HTTP "+res.status);
-    const players=parseKtcPlayers(await res.text());
-    const dataset:KtcDataset={players,fetchedAt:new Date().toISOString(),source:"KeepTradeCut"};
+    const res=await fetch(KTC_FEED_URL,{cache:"no-store",headers:{accept:"application/json","user-agent":"RookieDraft/1.0"},signal:AbortSignal.timeout(20000)});
+    if(!res.ok)throw new Error("The KTC value feed returned HTTP "+res.status);
+    const players=parseKtcFeed(await res.json(),reference);
+    const dataset:KtcDataset={players,fetchedAt:new Date().toISOString(),source:KTC_FEED_SOURCE};
     await writeCache(dataset);
-    await recordKtcSnapshot(dataset.players).catch(()=>{});
+    if(CAN_WRITE)await recordKtcSnapshot(dataset.players).catch(()=>{});
     lastKtcFetchError=null;
     return dataset;
   }catch(e){
     lastKtcFetchError=e instanceof Error?e.message:String(e);
-    if(cached)return cached;
+    const fallback=cached||memory||reference;
+    if(fallback)return fallback;
     throw e;
   }
 }

@@ -3,10 +3,11 @@ export type ProjectionRow = { stats: Record<string, number>; opponent: string | 
 
 const cache = new Map<string, { at: number; data: Map<string, ProjectionRow> }>();
 
-export async function getWeekProjections(season: string, week: number): Promise<Map<string, ProjectionRow>> {
+export async function getWeekProjections(season: string, week: number, fresh = false): Promise<Map<string, ProjectionRow>> {
   const key = `${season}:${week}`;
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < 15 * 60 * 1000) return hit.data;
+  // fresh = the person pressed Refresh; a 20-second floor lets the calls of one refresh share a download.
+  if (hit && Date.now() - hit.at < (fresh ? 20 * 1000 : 15 * 60 * 1000)) return hit.data;
   const positions = ["QB", "RB", "WR", "TE", "K", "DEF"].map((p) => `position[]=${p}`).join("&");
   const url = `https://api.sleeper.com/projections/nfl/${season}/${week}?season_type=regular&${positions}&order_by=pts_ppr`;
   // The response is several MB (over Next's 2 MB fetch-cache limit), so it is cached in memory instead.

@@ -29,7 +29,7 @@ export default function AdminPage(){
     <div className="card admin-card">
       <div className={"admin-shield "+(authenticated?"unlocked":"locked")}>{authenticated?<ShieldCheck size={34}/>:<ShieldX size={34}/>}</div>
       <div><span className="ey">Owner session</span><h2>{authenticated?"Unlocked on this browser":"Sign in required"}</h2><p className="muted">{authenticated?"Your secure owner session stays active for up to 30 days.":"Sign in to open the scouting app or manage read-only share links."}</p></div>
-      {authenticated?<div className="admin-actions"><Link className="success" href="/">Open app</Link><button className="ghost" disabled={busy} onClick={logout}>Lock session</button></div>:<form onSubmit={login}><input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Owner password" disabled={!configured||busy}/><button className="success" disabled={!configured||busy||!password}>{busy?"Signing in…":"Sign in"}</button></form>}
+      {authenticated?<div className="admin-actions"><Link className="button" href="/">Open app</Link><button className="ghost" disabled={busy} onClick={logout}>Lock session</button></div>:<form onSubmit={login}><input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Owner password" disabled={!configured||busy}/><button disabled={!configured||busy||!password}>{busy?"Signing in…":"Sign in"}</button></form>}
       {!configured&&<div className="notice">Owner authentication has not been configured in the deployment environment.</div>}
       {message&&<div className="notice">{message}</div>}
     </div>
@@ -39,7 +39,7 @@ export default function AdminPage(){
       <label className="share-label">Optional title<input value={shareTitle} onChange={e=>setShareTitle(e.target.value)} placeholder="e.g. 2026 Final Rookie Rankings"/></label>
       <div className="share-label">Allowed draft classes<div className="share-years">{YEARS.map(year=><button type="button" key={year} className={shareYears.includes(year)?"active":""} onClick={()=>toggleYear(year)} aria-pressed={shareYears.includes(year)}>{year}</button>)}</div></div>
       <label className="share-label">Link expires<select value={shareDays} onChange={e=>setShareDays(Number(e.target.value))}><option value={7}>7 days</option><option value={30}>30 days</option><option value={90}>90 days</option><option value={365}>1 year</option></select></label>
-      <button className="success" disabled={shareBusy||!shareYears.length} onClick={createShare}>{shareBusy?"Creating…":"Create read-only link"}</button>
+      <button disabled={shareBusy||!shareYears.length} onClick={createShare}>{shareBusy?"Creating…":"Create read-only link"}</button>
       {shareUrl&&<div className="share-result"><input readOnly value={shareUrl}/><button className="ghost" onClick={()=>copyUrl(shareUrl)}><Copy size={14}/> Copy</button><a className="ghost" href={shareUrl} target="_blank" rel="noreferrer"><ExternalLink size={14}/> Open</a></div>}
     </div>}
 

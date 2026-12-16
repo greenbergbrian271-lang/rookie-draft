@@ -46,8 +46,8 @@ export default function CombineStatusModal({open,onClose}:{open:boolean;onClose:
 
   if(!open)return null;
   const mismatch=preview&&preview.draftClass!==2027;
-  return <div role="dialog" aria-modal="true" aria-label="Combine Status" onMouseDown={e=>e.target===e.currentTarget&&!busy&&onClose()} style={{position:"fixed",inset:0,zIndex:1450,display:"grid",placeItems:"center",padding:18,background:"rgba(2,8,18,.78)",backdropFilter:"blur(3px)"}}>
-    <div onMouseDown={e=>e.stopPropagation()} style={{width:"min(760px,96vw)",maxHeight:"90vh",overflow:"auto",background:"#071426",border:"1px solid #31527f",borderRadius:16,boxShadow:"0 28px 80px rgba(0,0,0,.58)",padding:24}}>
+  return <div role="dialog" aria-modal="true" aria-label="Combine Status" onMouseDown={e=>e.target===e.currentTarget&&!busy&&onClose()} className="dialog-backdrop">
+    <div onMouseDown={e=>e.stopPropagation()} className="dialog-panel">
       <div className="page-head"><div><div className="ey">GM Tools</div><h2>Combine Status</h2><p className="muted">Paste the NFL article announcing the official combine invite list. Preview it first, then import once to update every current scouting card and save the invite registry in Turso.</p></div><button className="small ghost" disabled={busy} onClick={onClose}>Close</button></div>
 
       {status?.imported&&<div className="notice" style={{marginBottom:14}}>
@@ -61,7 +61,7 @@ export default function CombineStatusModal({open,onClose}:{open:boolean;onClose:
 
       <div style={{display:"flex",gap:10,marginTop:14,flexWrap:"wrap"}}>
         <button className="ghost" disabled={busy||!url.trim()} onClick={()=>run(false)}>{busy?"Working…":"Preview Article"}</button>
-        {preview&&<button className="success" disabled={busy} onClick={()=>run(true)}>Import {preview.draftClass} Invite List</button>}
+        {preview&&<button disabled={busy} onClick={()=>run(true)}>Import {preview.draftClass} Invite List</button>}
       </div>
 
       {preview&&<div style={{marginTop:16,display:"grid",gap:10}}>
@@ -80,7 +80,7 @@ export default function CombineStatusModal({open,onClose}:{open:boolean;onClose:
         {!!preview.inviteesNotOnBoard&&<div className="notice">{preview.inviteesNotOnBoard} invited QB/RB/WR/TE prospect{preview.inviteesNotOnBoard===1?" is":"s are"} not currently in Players to Scout. They will still be stored in Turso, so adding one later will automatically set Combine Invite? to Yes.</div>}
         {!!preview.inviteePreview?.length&&<div className="card" style={{padding:14,margin:0}}>
           <div className="ey" style={{marginBottom:9}}>Sample Parsed Invitees</div>
-          <div style={{display:"flex",gap:7,flexWrap:"wrap"}}>{preview.inviteePreview.map((p,i)=><span key={p.name+i} style={{padding:"6px 9px",borderRadius:999,border:"1px solid #29476e",background:"#0b1d35",fontSize:12,fontWeight:800}}>{p.position} · {p.name} · {p.school}</span>)}</div>
+          <div style={{display:"flex",gap:7,flexWrap:"wrap"}}>{preview.inviteePreview.map((p,i)=><span key={p.name+i} style={{padding:"6px 9px",borderRadius:999,border:"1px solid var(--line-strong)",background:"var(--panel)",fontSize:12,fontWeight:800}}>{p.position} · {p.name} · {p.school}</span>)}</div>
         </div>}
       </div>}
 

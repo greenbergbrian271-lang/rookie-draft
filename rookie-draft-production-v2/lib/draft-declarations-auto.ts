@@ -1,7 +1,8 @@
 import {ensureTursoSchema,rows} from "@/lib/turso";
-import {trackerMatches,searchDecisions,ScanConfigError} from "@/lib/draft-declarations-scan";
+import {trackerMatches,searchDecisions} from "@/lib/draft-declarations-scan";
 import {saveDecisionSources,decisionDates} from "@/lib/draft-declarations";
 import {recordAudit} from "@/lib/audit";
+import {priorityMatches} from "@/lib/draft-declarations-priority";
 
 // Overnight Draft Declarations check (Dec 1 – Jan 31).
 // Same rules as the "Scan for draft decisions" button: the master underclassmen tracker first, then a trusted-source
@@ -11,10 +12,10 @@ import {recordAudit} from "@/lib/audit";
 // draft_declaration_pending for review, because Returning moves the player and his scouting report to the next class.
 
 export const LAST_RUN_KEY="draft_declarations_auto_last_run";
-const BATCH=3;                 // players per web search (same as the popup)
-const GAP_MS=6000;             // spacing between web searches, to stay under the search service's per-minute limit
+const BATCH=8;                 // players per news-search round (same as the popup)
+const GAP_MS=2500;             // spacing between rounds, to stay polite to the news feed
 const NEW_BATCH_CUTOFF_MS=26000; // inside one 60s function run, don't start a new web search after this point
-const WEB_RECHECK_HOURS=44;    // each undecided player gets a web check about every other night (the tracker is read every night)
+const WEB_RECHECK_HOURS=18;    // the news search has no quota, so every undecided player is checked every night
 const MAX_WEB_CALLS_PER_NIGHT=45;
 export const MAX_HOPS=14;
 const MAX_BUSY_HITS=4;          // per pass: give up for the night after this many "busy / too many requests" refusals
@@ -22,8 +23,8 @@ const BUSY_PAUSE_MS=15000;      // after a refusal, the next short run waits thi
 
 export type AutoRunState={
   night:string;draftClass:number;startedAt:string;finishedAt?:string;hops:number;trigger:"schedule"|"manual";
-  tracker:{ok:boolean;url:string;count:number;matched:number;error?:string}|null;
-  undecided:number;newFindings:number;busyHits?:number;lastBusyAt?:string;lastError?:string;passes?:number;autoDeclared:number;autoDeclaredNames:string[];webSearched:number;webCalls:number;remaining:number;stopped?:string;errors:string[];
+  tracker:{ok:boolean;url:string;count:number;matched:number;error?:string;unmatched?:string[]}|null;
+  undecided:number;newFindings:number;priority?:{sources:number;read:number;found:number;failed:string[]};busyHits?:number;lastBusyAt?:string;lastError?:string;passes?:number;autoDeclared:number;autoDeclaredNames:string[];webSearched:number;webCalls:number;remaining:number;stopped?:string;errors:string[];
 };
 
 const ET="America/New_York";
@@ -116,11 +117,18 @@ export async function runAutoCheck(opts:{hop:number;trigger:"schedule"|"manual";
   if(!continuing){
     try{
       const tm=await trackerMatches(draftClass,ids);
-      state.tracker={ok:tm.tracker.ok,url:tm.tracker.url,count:tm.tracker.count,matched:tm.tracker.matched||0,error:tm.tracker.error};
+      state.tracker={ok:tm.tracker.ok,url:tm.tracker.url,count:tm.tracker.count,matched:tm.tracker.matched||0,error:tm.tracker.error,unmatched:(tm.tracker.unmatched||[]).slice(0,20)};
       for(const r of tm.results)await handleFinding(c,draftClass,r,"tracker",state,applied);
       await markChecked(c,draftClass,ids,"last_tracker_at",new Map(tm.results.map((r:any)=>[Number(r.playerId),"DECLARED (tracker)"])));
       if(!tm.tracker.ok)note("Tracker: "+(tm.tracker.error||"could not be read"));
     }catch(e:any){state.tracker={ok:false,url:"",count:0,matched:0,error:e?.message||"failed"};note("Tracker: "+(e?.message||"failed"))}
+    // Step 1b: "check these sources first" (X accounts / pages from the gear settings). Read directly, no search quota.
+    try{
+      const pr=await priorityMatches(draftClass,ids.filter(id=>!applied.has(id)));
+      for(const r of pr.results)await handleFinding(c,draftClass,r,"priority",state,applied);
+      state.priority={sources:pr.sources.length,read:pr.sources.filter(s=>s.ok).length,found:pr.results.length,failed:pr.sources.filter(s=>!s.ok).map(s=>s.label)};
+      if(state.priority.failed.length)note("Couldn't read: "+state.priority.failed.join(", "));
+    }catch(e:any){note("Priority sources: "+(e?.message||"failed"))}
   }
 
   // Step 2: web search only for players the tracker didn't cover, who aren't already waiting for review,
@@ -134,7 +142,6 @@ export async function runAutoCheck(opts:{hop:number;trigger:"schedule"|"manual";
     .map(p=>Number(p.id));
 
   let stop="";
-  if(!process.env.GEMINI_API_KEY)stop="Web search is not configured (GEMINI_API_KEY), so only the tracker was checked.";
   // If the last short run was refused as busy, pause before trying again (per-minute limits reset quickly).
   let paused=false;
   if(!stop&&state.lastBusyAt&&queue.length){const since=Date.now()-Date.parse(state.lastBusyAt);if(since<BUSY_PAUSE_MS){await new Promise(r=>setTimeout(r,BUSY_PAUSE_MS-since));paused=true}}
@@ -150,9 +157,7 @@ export async function runAutoCheck(opts:{hop:number;trigger:"schedule"|"manual";
     }catch(e:any){
       const msg=String(e?.message||"failed");
       state.lastError=msg.slice(0,300);
-      if(e instanceof ScanConfigError)stop=msg;
-      else if(/per ?day|PerDay|daily/i.test(msg))stop="The search service's daily limit is used up ("+msg.slice(0,160)+"). The rest roll to tomorrow night.";
-      else if(/RESOURCE_EXHAUSTED|\b429\b|\b50[234]\b|UNAVAILABLE|overloaded|try again/i.test(msg)){
+      if(/\b429\b|\b50[234]\b/.test(msg)){
         // Busy or too many requests: keep this batch, end this short run, and let the next one retry after a pause.
         state.busyHits=(state.busyHits||0)+1;state.lastBusyAt=new Date().toISOString();busy=true;
         if(state.busyHits>=MAX_BUSY_HITS)stop="The search service kept refusing requests ("+msg.slice(0,160)+"). The rest roll to the next run.";
@@ -182,9 +187,42 @@ export async function chainNext(origin:string,hop:number,trigger:"schedule"|"man
   try{await fetch(`${origin}/api/cron/draft-declarations?hop=${hop}&trigger=${trigger}`,{headers,cache:"no-store",signal:AbortSignal.timeout(4000)})}catch{} // the next run keeps going after we stop listening
 }
 
+
+// One-time: transfer-portal reports found in a manual look-back on Dec 15, 2026 (Hayes Fawcett / On3 and portal trackers).
+// Queued for review as Returning (portal = stays in college). Runs once; skips anyone already decided or already queued.
+const PORTAL_SEED_KEY="draft_declarations_seed_portal_2026_12_15";
+const PORTAL_SEED=[
+  {name:"Jayce Brown",college:"LSU",date:"2026-12-09",outlet:"Tiger Rag (Hayes Fawcett, On3)",url:"https://www.tigerrag.com/senior-lsu-wide-receiver-expected-to-enter-the-transfer-portal/",quote:"LSU WR Jayce Brown plans to enter the NCAA transfer portal, @Hayesfawcett3 reports."},
+  {name:"Avery Johnson",college:"Kansas State",date:"2026-12-13",outlet:"Yahoo Sports (Hayes Fawcett, On3)",url:"https://sports.yahoo.com/college-football/live/college-football-transfer-portal-live-updates-qb-avery-johnson-enters-portal-after-4-seasons-at-kansas-state-023157790.html",quote:"Kansas State senior quarterback Avery Johnson plans to enter the Transfer Portal, On3's Hayes Fawcett reports."},
+  {name:"DJ Lagway",college:"Baylor",date:"2026-12-10",outlet:"Sports Illustrated QB tracker",url:"https://www.si.com/fannation/college/cfb-hq/transfer-portal/2027-college-football-qb-tracker-staying-leaving-undecided",quote:"DJ Lagway | Baylor | Transfer portal | Announced Dec. 10"},
+  {name:"Drake Lindsey",college:"Minnesota",date:"2026-11-30",outlet:"Sports Illustrated QB tracker",url:"https://www.si.com/fannation/college/cfb-hq/transfer-portal/2027-college-football-qb-tracker-staying-leaving-undecided",quote:"Drake Lindsey | Minnesota | Transfer portal | Announced Nov. 30"},
+  {name:"Marcus Stokes",college:"Memphis",date:"2026-12-02",outlet:"Sports Illustrated QB tracker (Pete Nakos, On3)",url:"https://www.si.com/fannation/college/cfb-hq/transfer-portal/2027-college-football-qb-tracker-staying-leaving-undecided",quote:"Marcus Stokes | Memphis | Transfer portal | On3's Pete Nakos, Dec. 2 (plans to enter)"},
+  {name:"Sam Leavitt",college:"LSU",date:"2026-12-13",outlet:"SportsBrackets portal tracker",url:"https://sportsbrackets.net/2026/12/13/2027-college-football-transfer-portal-tracker/",quote:"LSU's Sam Leavitt … is reportedly headed back in [to the portal] after one season in Baton Rouge."},
+  {name:"Bryson Washington",college:"Auburn",date:"2026-12-03",outlet:"we-draft portal tracker",url:"https://we-draft.com/portal",quote:"Bryson Washington · RB · Entered from Auburn · Dec 3"},
+];
+async function seedPortalOnce(c:any,draftClass:number){
+  if(draftClass!==2027)return;
+  const done=rows(await c.execute({sql:"select 1 from settings where key=?",args:[PORTAL_SEED_KEY]}));
+  if(done.length)return;
+  const now=new Date().toISOString();
+  const players=rows(await c.execute({sql:"select id,name,college from players where draft_class=? and id not in (select player_id from workflow_tags where tag in ('DECLARES','ALL_STAR'))",args:[draftClass]})) as any[];
+  const norm=(x:string)=>String(x||"").toLowerCase().replace(/[^a-z]/g,"");
+  for(const sd of PORTAL_SEED){
+    const p=players.find(x=>norm(x.name)===norm(sd.name)&&norm(x.college).includes(norm(sd.college).slice(0,5)));
+    if(!p)continue;
+    const exists=rows(await c.execute({sql:"select 1 from draft_declaration_pending where player_id=? and draft_class=?",args:[Number(p.id),draftClass]}));
+    if(exists.length)continue;
+    const evidence=[{outlet:sd.outlet,url:sd.url,headline:sd.quote.slice(0,140),date:sd.date,claim:sd.quote,kind:"news",grounded:true}];
+    await c.execute({sql:"insert into draft_declaration_pending(player_id,draft_class,decision,confidence,summary,evidence,via,found_at,status) values(?,?,?,?,?,?,?,?,'pending')",
+      args:[Number(p.id),draftClass,"RETURNING","Medium",`Transfer portal (counts as Returning) · ${sd.outlet}, ${sd.date}: "${sd.quote}"`,JSON.stringify(evidence),"lookback",now]});
+  }
+  await c.execute({sql:"insert into settings(key,value,updated_at) values(?,?,?) on conflict(key) do nothing",args:[PORTAL_SEED_KEY,now,now]});
+}
+
 export type PendingRow={playerId:number;name:string;position:string;college:string;decision:"DECLARED"|"RETURNING";confidence:string;summary:string;evidence:any[];via:string;foundAt:string};
 export async function loadPending(c:any,draftClass:number):Promise<PendingRow[]>{
   await ensureAutoTables(c);
+  try{await seedPortalOnce(c,draftClass)}catch{}
   // Only players still in this class and still undecided; anything you've since decided drops off on its own.
   const r=rows(await c.execute({sql:"select d.player_id,d.decision,d.confidence,d.summary,d.evidence,d.via,d.found_at,p.name,p.position,p.college from draft_declaration_pending d join players p on p.id=d.player_id and p.draft_class=d.draft_class where d.draft_class=? and d.status='pending' and d.player_id not in (select player_id from workflow_tags where tag in ('DECLARES','ALL_STAR')) order by d.found_at desc,p.position,p.name",args:[draftClass]})) as any[];
   return r.map(x=>{let ev:any[]=[];try{ev=JSON.parse(String(x.evidence||"[]"))}catch{}return {playerId:Number(x.player_id),name:String(x.name),position:String(x.position),college:String(x.college||""),decision:x.decision,confidence:String(x.confidence||""),summary:String(x.summary||""),evidence:Array.isArray(ev)?ev:[],via:String(x.via||""),foundAt:String(x.found_at)}});
@@ -204,4 +242,31 @@ export async function markFeedSeen(c:any,draftClass:number){
   const now=new Date().toISOString();
   await c.execute({sql:"insert into settings(key,value,updated_at) values(?,?,?) on conflict(key) do update set value=excluded.value,updated_at=excluded.updated_at",args:[feedSeenKey(draftClass),now,now]});
   return now;
+}
+
+// Light pass (every ~3 hours, Dec–Jan): only the master tracker and "check these sources first". No web search, so no
+// search quota. X profiles only show their most recent posts, so reading them often is what catches a busy reporter's news.
+export const LIGHT_KEY="draft_declarations_light_last_run";
+export async function runLightPass(){
+  const c=await ensureTursoSchema();await ensureAutoTables(c);
+  const draftClass=await activeDraftClass(c);
+  const ids=(rows(await c.execute({sql:"select id from players where draft_class=? and id not in (select player_id from workflow_tags where tag in ('DECLARES','ALL_STAR'))",args:[draftClass]})) as any[]).map(r=>Number(r.id));
+  const state:AutoRunState={night:nightKey(),draftClass,startedAt:new Date().toISOString(),hops:1,trigger:"schedule",tracker:null,undecided:ids.length,newFindings:0,autoDeclared:0,autoDeclaredNames:[],webSearched:0,webCalls:0,remaining:0,errors:[]};
+  const applied=new Set<number>();
+  try{
+    const tm=await trackerMatches(draftClass,ids);
+    state.tracker={ok:tm.tracker.ok,url:tm.tracker.url,count:tm.tracker.count,matched:tm.tracker.matched||0,error:tm.tracker.error};
+    for(const r of tm.results)await handleFinding(c,draftClass,r,"tracker",state,applied);
+  }catch(e:any){state.errors.push("Tracker: "+(e?.message||"failed"))}
+  try{
+    const pr=await priorityMatches(draftClass,ids.filter(id=>!applied.has(id)));
+    for(const r of pr.results)await handleFinding(c,draftClass,r,"priority",state,applied);
+    state.priority={sources:pr.sources.length,read:pr.sources.filter(s=>s.ok).length,found:pr.results.length,failed:pr.sources.filter(s=>!s.ok).map(s=>s.label)};
+  }catch(e:any){state.errors.push("Priority sources: "+(e?.message||"failed"))}
+  state.finishedAt=new Date().toISOString();
+  await c.execute({sql:"insert into settings(key,value,updated_at) values(?,?,?) on conflict(key) do update set value=excluded.value,updated_at=excluded.updated_at",args:[LIGHT_KEY,JSON.stringify(state),state.finishedAt]});
+  return state;
+}
+export async function loadLightRun(c:any):Promise<AutoRunState|null>{
+  try{const r=rows(await c.execute({sql:"select value from settings where key=?",args:[LIGHT_KEY]}))[0] as any;return r?JSON.parse(String(r.value)):null}catch{return null}
 }

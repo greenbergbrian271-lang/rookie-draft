@@ -1,5 +1,5 @@
 // Manager Cards: who you play with, what they own, and how they behave. Pure functions over league data + transaction history.
-import { buildStandings, findMine, isDynasty, isGuillotine, sortLeagues, teamLabel, type Intents, type LeagueData, type StandingRow, type TeamData, type WindowInfo } from "./in-season";
+import { buildStandings, findMine, isDynasty, isGuillotine, opponentMatchup, sortLeagues, teamLabel, type Intents, type LeagueData, type StandingRow, type TeamData, type WindowInfo } from "./in-season";
 
 type Pick = { season: string; round: number };
 export type LeagueTransactions = {
@@ -88,7 +88,7 @@ export function buildManagerCards(leagues: LeagueData[], transactions: LeagueTra
     const mine = findMine(league);
     const standings = buildStandings(league, mine?.rosterId, intents);
     const myMatch = mine ? league.matchups?.find((m) => m.rosterId === mine.rosterId) : undefined;
-    const opponentId = myMatch ? league.matchups?.find((m) => m.matchupId === myMatch.matchupId && m.rosterId !== myMatch.rosterId)?.rosterId : undefined;
+    const opponentId = myMatch ? opponentMatchup(league, myMatch.rosterId)?.rosterId : undefined;
 
     for (const team of league.teams || []) {
       const ownerId = team.ownerId || "";

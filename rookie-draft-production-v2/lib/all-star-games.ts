@@ -1,7 +1,7 @@
 import {normalizePlayerName} from "@/lib/player-name";
 export const ALL_STAR_GAMES=[
-  {key:"senior-bowl",name:"Panini Senior Bowl",legacyName:"Senior Bowl",date:"2027-01-30T19:30:00.000Z",dateLabel:"January 30, 2027",location:"Mobile, Alabama",tagline:"The Draft Starts in Mobile",websiteUrl:"https://www.seniorbowl.com/",twitterUrl:"https://x.com/seniorbowl",rosterAName:"National",rosterBName:"American",accent:"#ee3d45",accent2:"#21a6c4",logoUrl:"https://unavatar.io/x/seniorbowl"},
-  {key:"shrine-bowl",name:"Shriners Children's East-West Bowl",legacyName:"Shrine Bowl",date:"2027-02-05T00:00:00.000Z",dateLabel:"February 4, 2027",location:"Arlington, Texas",tagline:"A century of college all-star football",websiteUrl:"https://shrinersbowl.com/",twitterUrl:"https://x.com/shrinersbowl",rosterAName:"East",rosterBName:"West",accent:"#d61f2c",accent2:"#6b257e",logoUrl:"https://unavatar.io/x/shrinersbowl"},
+  {key:"senior-bowl",name:"Panini Senior Bowl",legacyName:"Senior Bowl",date:"2027-01-30T19:30:00.000Z",dateLabel:"January 30, 2027",location:"Mobile, Alabama",tagline:"The Draft Starts in Mobile",websiteUrl:"https://www.seniorbowl.com/accepted-invites/",twitterUrl:"https://x.com/seniorbowl",rosterAName:"National",rosterBName:"American",accent:"#ee3d45",accent2:"#21a6c4",logoUrl:"https://unavatar.io/x/seniorbowl"},
+  {key:"shrine-bowl",name:"Shriners Children's East-West Bowl",legacyName:"Shrine Bowl",date:"2027-02-05T00:00:00.000Z",dateLabel:"February 4, 2027",location:"Arlington, Texas",tagline:"A century of college all-star football",websiteUrl:"https://shrinersbowl.com/roster/",twitterUrl:"https://x.com/shrinersbowl",rosterAName:"East",rosterBName:"West",accent:"#d61f2c",accent2:"#6b257e",logoUrl:"https://unavatar.io/x/shrinersbowl"},
   {key:"hula-bowl",name:"Hula Bowl",legacyName:"Hula Bowl",date:"2027-01-09T17:00:00.000Z",dateLabel:"January 9, 2027",location:"Daytona, Florida",tagline:"From the islands to the mainland",websiteUrl:"https://www.hulabowl.com/",twitterUrl:"https://x.com/Hula_Bowl",rosterAName:"Team Aina",rosterBName:"Team Kai",accent:"#2d8a67",accent2:"#f59a32",logoUrl:"https://unavatar.io/x/Hula_Bowl"},
   {key:"american-bowl",name:"The American Bowl",legacyName:"American Bowl",date:"2027-01-22T17:00:00.000Z",dateLabel:"January 22, 2027",location:"Miami, Florida",tagline:"Rosters are built at the American Bowl",websiteUrl:"https://theamericanbowl.com/",twitterUrl:"https://x.com/theamericanbowl",rosterAName:"Warhawks",rosterBName:"Guardians",accent:"#d3b45d",accent2:"#15191f",logoUrl:"https://unavatar.io/x/theamericanbowl"}
 ] as const;
@@ -68,7 +68,7 @@ export async function fetchAllStarSource(rawUrl:string){
       const raw=(await response.text()).slice(0,1_500_000);
       const text=target.includes("r.jina.ai/")?raw:stripHtml(raw);
       if(text.trim().length<80){last="Source returned too little readable text.";continue}
-      return {text,url};
+      return {text,raw,url};
     }catch(e:unknown){last=e instanceof Error?e.message:String(e)}
   }
   throw new Error(last||"Could not read source.");
@@ -80,7 +80,7 @@ export function sourceHasPlayer(text:string,playerName:string,kind:string,roster
   if(at<0)return false;
   if(kind==="roster_a"||kind==="roster_b")return true;
   const pageLead=hay.slice(0,7000);
-  const pageIsInviteList=/\b(accepted invites?|accepted players?|player roster|game roster|2027 athletes|2027 roster)\b/.test(pageLead);
+  const pageIsInviteList=/\b(accepted invites?|accepted players?|player acceptances?|player roster|game roster|2027 athletes|2027 (?:team )?rosters?)\b/.test(pageLead);
   if(pageIsInviteList)return true;
   const window=hay.slice(Math.max(0,at-220),Math.min(hay.length,at+needle.length+220));
   const rosterCue=rosterNames.map(normalizePersonName).filter(Boolean).some(x=>window.includes(" "+x+" "));

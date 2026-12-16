@@ -22,7 +22,7 @@ export function htmlToMarkdown(html:string){
 export function parseTracker(text:string):TrackerEntry[]{
   const out:TrackerEntry[]=[],seen=new Set<string>();
   let school="",inList=false;
-  const playerRe=new RegExp("^\\s*(?:[-*•]\\s*)?(?:\\[\\s*)?([A-Z][A-Za-z.'’\\- ]{1,48}?)\\s*,\\s*("+POS+")\\b[^\\]\\n]*?(?:\\]\\(([^)\\s]+)[^)]*\\))?\\s*(?:[—–-].*)?$");
+  const playerRe=new RegExp("^\\s*(?:[-*•]\\s*)?(?:\\[\\s*)?([A-Z][A-Za-z.'’ʼ′`´\\- ]{1,48}?)\\s*,\\s*("+POS+")\\b[^\\]\\n]*?(?:\\]\\(([^)\\s]+)[^)]*\\))?\\s*(?:[—–-].*)?$");
   for(const raw of text.split(/\n/)){
     const line=raw.trim();if(!line)continue;
     const h=line.match(/^#{1,6}\s+(.*)$/);

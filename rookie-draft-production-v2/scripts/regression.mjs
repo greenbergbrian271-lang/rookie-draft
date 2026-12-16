@@ -3,11 +3,23 @@ import {readFile} from "node:fs/promises";
 
 const read=(path)=>readFile(new URL("../"+path,import.meta.url),"utf8");
 const checks=[
+  ["app/api/draft-declarations/priority-sources/route.ts",/searchBackSource/,"priority sources can search back through older posts"],
+  ["lib/draft-declarations-auto.ts",/priorityMatches\(draftClass/,"overnight check reads the user's priority sources before the web search"],
+  ["app/api/draft-declarations/scan/route.ts",/priorityMatches\(/,"popup scan reads the user's priority sources before the web search"],
   ["vercel.json",/"\/api\/cron\/all-star-invites",\s*"schedule": "30 7 \* 12,1,2 \*"/,"nightly all-star invite check scheduled Dec–Feb, before declarations"],
   ["app/api/all-star-games/check/route.ts",/runAllStarCheck/,"button and nightly all-star check share one implementation"],
+  ["lib/all-star-check.ts",/parseInviteTables/,"invite check reads the bowl's player table row by row"],
+  ["lib/all-star-check.ts",/if\(!dryRun\)await saveInvite/,"invite dry run never writes"],
   ["vercel.json",/"\/api\/cron\/draft-declarations",\s*"schedule": "0 8 \* 12,1 \*"/,"overnight declarations check scheduled nightly Dec–Jan"],
   ["app/api/draft-declarations/scan/route.ts",/draft-declarations-scan/,"popup scan and overnight check share one rule set"],
   ["lib/draft-declarations-auto.ts",/draft_declaration_pending/,"overnight findings are queued for review"],
+  ["lib/backup-data.ts",/historical_rankings/,"backup covers historical rankings"],
+  ["lib/backup-data.ts",/archived_players/,"backup covers archived players"],
+  ["lib/backup-data.ts",/pff_player_records/,"backup covers PFF import data"],
+  ["lib/backup-data.ts",/SETTINGS_EXCLUDED_KEYS=\[[^\]]*"integrations"/,"backup excludes integrations settings"],
+  ["lib/backup-data.ts",/no such table/,"backup tolerates lazily created tables"],
+  ["app/api/cron/critical-backup/route.ts",/readTables\(q,CORE_TABLES,true\)/,"nightly backup reads the full core table list"],
+  ["app/api/cron/critical-backup/route.ts",/status:500/,"nightly backup reports partial or unstored backups as failures"],
   ["proxy.ts",/Cross-site write blocked/,"same-origin write protection"],
   ["proxy.ts",/Owner authentication required/,"owner authentication protection"],
   ["lib/turso.ts",/create table if not exists audit_log/i,"audit schema"],

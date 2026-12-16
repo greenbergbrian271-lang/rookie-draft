@@ -27,6 +27,34 @@
     {
       "path": "/api/cron/draft-declarations?pass=backup",
       "schedule": "30 10 * 12,1 *"
+    },
+    {
+      "path": "/api/cron/declaration-sources?slot=11",
+      "schedule": "15 11 * 12,1 *"
+    },
+    {
+      "path": "/api/cron/declaration-sources?slot=14",
+      "schedule": "15 14 * 12,1 *"
+    },
+    {
+      "path": "/api/cron/declaration-sources?slot=17",
+      "schedule": "15 17 * 12,1 *"
+    },
+    {
+      "path": "/api/cron/declaration-sources?slot=20",
+      "schedule": "15 20 * 12,1 *"
+    },
+    {
+      "path": "/api/cron/declaration-sources?slot=23",
+      "schedule": "15 23 * 12,1 *"
+    },
+    {
+      "path": "/api/cron/declaration-sources?slot=2",
+      "schedule": "15 2 * 12,1 *"
+    },
+    {
+      "path": "/api/cron/declaration-sources?slot=5",
+      "schedule": "15 5 * 12,1 *"
     }
   ]
 }

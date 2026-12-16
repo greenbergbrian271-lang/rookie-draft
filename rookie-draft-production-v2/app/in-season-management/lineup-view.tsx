@@ -15,6 +15,8 @@ import {
   isGuillotine,
   matchupProjected,
   playerFlag,
+  noGameText,
+  opponentMatchup,
   projectedOutcome,
   projectionFor,
   seasonAverage,
@@ -137,7 +139,7 @@ function StartersPanel({ title, lineup, subtitle, changed, leagueId, outlook }: 
 
 function matchupOf(league: LeagueData, team: TeamData) {
   const matchup = league.matchups?.find((m) => m.rosterId === team.rosterId);
-  const opponentMatch = matchup && league.matchups?.find((m) => m.matchupId === matchup.matchupId && m.rosterId !== team.rosterId);
+  const opponentMatch = opponentMatchup(league, team.rosterId);
   const opponent = (league.teams || []).find((t) => t.rosterId === opponentMatch?.rosterId);
   return { matchup, opponentMatch, opponent };
 }
@@ -158,6 +160,15 @@ function Scoreboard({ league, team, intents, onOpenManager }: { league: LeagueDa
           <div><span>Cut line</span><strong>{g?.low ? fmt(g.low.value) : "—"}</strong><small>{g?.low ? `Lowest projection: ${g.low.label}` : ""}</small></div>
           <div><span>Margin to cut</span><strong>{!g ? "—" : g.marginToLow === 0 ? "You're lowest" : `+${g.marginToLow.toFixed(1)}`}</strong><small>Projected points to spare</small></div>
         </div>
+      </div>
+    );
+  }
+
+  if (!opponentMatch) {
+    return (
+      <div className={styles.scoreboard}>
+        <div className={styles.verdictBanner}><b>{noGameText(league, team.rosterId)}</b>{matchup && <span>your lineup projects {fmt(matchupProjected(league, matchup))}</span>}</div>
+        <div className={styles.sbMeta}><span>Record <b>{record}</b></span></div>
       </div>
     );
   }
@@ -266,7 +277,7 @@ function summaryFor(league: LeagueData, mine: TeamData | undefined): string {
     return g ? `${ZONE_LABEL[g.zone]} · ${g.rank} of ${g.of} by projection · ${g.marginToLow === 0 ? "lowest" : `+${g.marginToLow.toFixed(1)}`} vs cut line` : "No active matchup";
   }
   const { matchup, opponentMatch, opponent } = matchupOf(league, mine);
-  if (!matchup) return "No matchup";
+  if (!matchup || !opponentMatch) return noGameText(league, mine.rosterId);
   const out = projectedOutcome(league, mine.rosterId);
   const started = matchup.points > 0 || (opponentMatch?.points ?? 0) > 0;
   const score = started ? `${matchup.points.toFixed(1)}–${(opponentMatch?.points ?? 0).toFixed(1)} · ` : "";

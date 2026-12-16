@@ -8,6 +8,9 @@ import {
   findMine,
   guillotineStatus,
   isGuillotine,
+  matchupProjected,
+  noGameText,
+  opponentMatchup,
   projectedOutcome,
   sortLeagues,
   teamLabel,
@@ -50,13 +53,13 @@ function GuillotineCard({ league, rosterId }: { league: LeagueData; rosterId: st
 
 function HeadToHeadCard({ league, rosterId, intents, onOpenManager }: { league: LeagueData; rosterId: string; intents: Intents; onOpenManager?: (id: string) => void }) {
   const mine = league.matchups?.find((m) => m.rosterId === rosterId);
-  const oppMatch = mine && league.matchups?.find((m) => m.matchupId === mine.matchupId && m.rosterId !== rosterId);
+  const oppMatch = opponentMatchup(league, rosterId);
   const team = (league.teams || []).find((t) => t.rosterId === rosterId);
   const opponent = (league.teams || []).find((t) => t.rosterId === oppMatch?.rosterId);
   const rows = buildStandings(league, rosterId, intents);
   const standing = rows.find((r) => r.isMine);
   const window = effectiveWindow(league, team, intents);
-  if (!mine || !oppMatch) return <div className={styles.matchupEmpty}><strong>No matchup this week</strong><span>Sleeper has no opponent listed for you.</span></div>;
+  if (!mine || !oppMatch) return <div className={styles.matchupEmpty}><strong>{noGameText(league, rosterId)}</strong><span>{mine ? `Your lineup projects ${f1(matchupProjected(league, mine))} this week.` : "Sleeper has no lineup listed for you."}</span></div>;
   const { myProj, theirProj, spread, verdict } = projectedOutcome(league, rosterId);
   const started = mine.points > 0 || oppMatch.points > 0;
   const lead = mine.points - oppMatch.points;

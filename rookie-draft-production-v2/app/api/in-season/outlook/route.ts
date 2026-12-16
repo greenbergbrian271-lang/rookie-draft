@@ -42,7 +42,8 @@ function processing(waivers: any[]): WaiverProcessing {
   return { weekday: best.weekday, time: best.time, n: best.n, share: best.n / waivers.length };
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  const fresh = new URL(request.url).searchParams.has("fresh");
   const state = await sleeper<any>("/state/nfl", false).catch(() => null);
   const week = Number(state?.week || 0);
   const season = String(state?.league_season || state?.season || new Date().getFullYear());
@@ -53,7 +54,7 @@ export async function GET() {
     nflPlayersCached().catch(() => playersCache?.data || ({} as Record<string, any>)),
     getNflSchedule(season, [week, ...horizon]).catch(() => null),
     sleeper<any[]>("/players/nfl/trending/add?lookback_hours=24&limit=100", false).catch(() => [] as any[]),
-    Promise.all(horizon.map((w) => getWeekProjections(season, w).catch(() => null))),
+    Promise.all(horizon.map((w) => getWeekProjections(season, w, fresh).catch(() => null))),
   ]);
   const trend = new Map<string, number>((trendRaw || []).map((item: any) => [String(item.player_id), Number(item.count || 0)]));
   const ktcDataset = await loadKtcDataset(false).catch(() => null);
@@ -63,7 +64,7 @@ export async function GET() {
   const leagues: Record<string, OutlookLeague> = {};
   await Promise.all(entries.map(async (entry) => {
     try {
-      const [league, rosters, users] = await Promise.all([sleeper<any>(`/league/${entry.id}`), sleeper<any[]>(`/league/${entry.id}/rosters`), sleeper<any[]>(`/league/${entry.id}/users`).catch(() => [] as any[])]);
+      const [league, rosters, users] = await Promise.all([sleeper<any>(`/league/${entry.id}`, false), sleeper<any[]>(`/league/${entry.id}/rosters`, false), sleeper<any[]>(`/league/${entry.id}/users`).catch(() => [] as any[])]);
       const mine = rosters.find((roster) => isMineRoster(entry, roster, users));
       if (!mine) throw new Error("Your roster was not matched in this league.");
       const scoring = league.scoring_settings as Record<string, number> | undefined;
@@ -127,5 +128,5 @@ export async function GET() {
     }
   }));
 
-  return Response.json({ week, season, horizon, schedule, scheduleError: schedule ? undefined : "ESPN schedule unavailable", leagues, fetchedAt: new Date().toISOString() }, { headers: { "Cache-Control": "s-maxage=300, stale-while-revalidate=300" } });
+  return Response.json({ week, season, horizon, schedule, scheduleError: schedule ? undefined : "ESPN schedule unavailable", leagues, fetchedAt: new Date().toISOString() }, { headers: { "Cache-Control": "s-maxage=60" } });
 }

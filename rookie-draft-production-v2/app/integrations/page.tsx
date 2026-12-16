@@ -99,15 +99,15 @@ export default function IntegrationsPage(){
       .integrations-head{align-items:center}
       .integrations-head p{margin:4px 0 0}
       .integrations-save{background:#18794e;min-width:150px}
-      .integration-card{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:16px;margin-bottom:14px}
+      .integration-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-md);padding:16px;margin-bottom:14px}
       .integration-card-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:6px}
       .integration-card-head h2{margin:2px 0 0;font-size:20px}
       .integration-kicker{color:var(--pos-wr);font-size:10px;font-weight:950;letter-spacing:.1em;text-transform:uppercase}
       .integration-note{margin:0 0 14px}
       .league-settings{display:grid;gap:10px}
-      .league-setting{background:#0a172a;border:1px solid #1d3558;border-radius:10px;padding:12px}
+      .league-setting{background:var(--sidebar);border:1px solid var(--line);border-radius:var(--radius-sm);padding:12px}
       .league-setting-main{display:grid;grid-template-columns:minmax(220px,1.25fr) minmax(240px,1fr) 100px;gap:12px;align-items:end}
-      .league-setting label,.league-advanced label{display:grid;gap:5px;color:#93a9c7;font-size:10px;font-weight:900;letter-spacing:.04em;text-transform:uppercase}
+      .league-setting label,.league-advanced label{display:grid;gap:5px;color:var(--muted);font-size:10px;font-weight:900;letter-spacing:.04em;text-transform:uppercase}
       .league-setting input{font-size:13px}
       .enabled-toggle{align-content:end;justify-items:start}
       .enabled-toggle input{width:auto;transform:scale(1.15);margin:8px 0 10px}
@@ -117,7 +117,7 @@ export default function IntegrationsPage(){
       .danger-ghost{background:#351721!important;border:1px solid #7d3345!important;color:#ffb7c4}
       .future-integrations{min-height:130px}
       .integration-loading{padding:24px;color:var(--muted);text-align:center}
-      .integration-message{position:sticky;bottom:16px;padding:11px 14px;border-radius:9px;font-weight:850}
+      .integration-message{position:sticky;bottom:16px;padding:11px 14px;border-radius:var(--radius-sm);font-weight:850}
       .integration-message.ok{background:#123b2c;border:1px solid #247a55;color:#bff4d7}
       .integration-message.error{background:#3c1720;border:1px solid #8b354b;color:#ffd1da}
       @media(max-width:780px){

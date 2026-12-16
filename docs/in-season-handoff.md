@@ -57,7 +57,7 @@ Base: production commit `c3088ad`. **Preview only; nothing here is in production
 - Dynasty drop protection is a flat KeepTradeCut value of 2500; consider a per-league percentile instead.
 - Guillotine: one team is chopped per week; the danger zone is the next three lowest. The user said percentage odds are not a priority, so keep them secondary.
 - Out/IR swaps are direct swaps; Auto-Subs are suggested for Questionable/Doubtful starters only where the league's `max_subs` is above 0 (Last Minute Dynasty has 0). Sleeper does not expose the user's own Auto-Sub choices.
-- Niskayuna's playoff format is hardcoded by league id in `lib/in-season.ts` (`NISKAYUNA_LEAGUE_ID`); Sleeper's own settings for it are wrong.
+- Niskayuna's playoff format is hardcoded by league id in `lib/in-season.ts` (`NISKAYUNA_LEAGUE_ID`); Sleeper's own settings for it are wrong. Rules (2026-12-15): 1v4, 2v3, 5v8, 6v7 in Week 15; Week 16 is 1v4 winner vs 2v3 winner (both already in the final, winner gets +5 there), 1v4 loser vs 5v8 winner, 2v3 loser vs 6v7 winner; Week 17 is a four-team free-for-all. Weeks 15-16 add the difference in regular-season wins to the team with more wins. Handelbowl: seeds 9 and 10, total points Weeks 15-17. Final seeds are entered by hand in `NISKAYUNA_FINAL_SEEDS`; a new season needs a new league id and seeds.
 
 ## 3. After this branch
 - **Phase 4, Player Intelligence + monitoring**: compare Sleeper's projections with a second free source, usage trends, news and injury timestamps, deduplicated alerts, after-game reconciliation.

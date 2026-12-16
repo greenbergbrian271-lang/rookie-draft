@@ -1,0 +1,14 @@
+/* --font-body is for reading and tables; --font-display is for headings, tabs and other short labels. */
+@import "@fontsource-variable/big-shoulders/index.css";
+@import "@fontsource-variable/archivo/index.css";
+
+:root{--font-body:"Archivo Variable",system-ui,-apple-system,"Segoe UI",sans-serif;--font-display:"Big Shoulders Variable","Archivo Variable",system-ui,sans-serif}
+
+/* Browsers don't pass the page font to form controls on their own. */
+:where(button,input,select,textarea){font-family:inherit}
+:where(button){gap:6px}
+:where(h1,h2,h3,.ey,.brand,.segmented button,.stat-tile strong,.profile-tabs button,.board-view-tabs button,.dynasty-tabs button,.li-tabs button,.scouting-position-tab){font-family:var(--font-display)}
+/* The display font is narrow, so headings are scaled up to read at the same size. */
+h1,h2,h3{font-size-adjust:.66;letter-spacing:normal}
+h1,h2{text-transform:uppercase}
+.brand select,.brand small{font-family:var(--font-body)}

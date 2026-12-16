@@ -1,6 +1,8 @@
 import {ensureTursoSchema,rows} from "@/lib/turso";
 import {ALL_STAR_GAMES,gameDefinition,gameKeyFromLegacy,safeHttpsUrl,normalizePersonName} from "@/lib/all-star-games";
 import {syncAllBowls} from "@/lib/bowl-sync";
+import {offListPolicies,saveOffListPolicy} from "@/lib/all-star-offlist-store";
+import {playerNameKey} from "@/lib/player-name";
 import {historicalAllStarGames} from "@/lib/historical-all-star";
 
 export const dynamic="force-dynamic";
@@ -42,6 +44,10 @@ export async function GET(req:Request){
     if(draftClass===2027){await migrateLegacy(q);await syncAllBowls(q,2027)}
     const settings=rows(await q.execute("select * from all_star_game_settings"));
     const inviteRows=rows(await q.execute({sql:"select a.game_key,a.player_id,a.roster_key,a.source_kind,a.source_url,a.source_excerpt,a.discovered_at,a.participation_status,p.name,p.position,p.college,p.headshot_url from all_star_invites a join players p on p.id=a.player_id where p.draft_class=? order by p.position,p.watch_order,p.name",args:[draftClass]}));
+    // Invitees who aren't on Players to Scout. Anyone added since (by any route) drops off this list.
+    const listKeys=new Set(rows(await q.execute({sql:"select name from players where draft_class=?",args:[draftClass]})).map((p:any)=>playerNameKey(p.name)));
+    const offRows=(rows(await q.execute({sql:"select o.*,p.name as match_name from all_star_offlist o left join players p on p.id=o.match_id where o.draft_class=? and o.status in ('REVIEW','SKIP','DISMISSED') order by o.status,o.position,o.name",args:[draftClass]})) as any[]).filter(x=>!listKeys.has(String(x.name_key)));
+    const policies=await offListPolicies(q);
     const scanRows=rows(await q.execute("select key,value,updated_at from settings where key like 'all_star_scan_%'"));
     const scans=new Map(scanRows.map((x:any)=>[String(x.key).replace("all_star_scan_",""),x]));
     let autoRun:any=null;try{const r=rows(await q.execute({sql:"select value from settings where key='all_star_auto_last_run'",args:[]}))[0] as any;autoRun=r?JSON.parse(String(r.value)):null}catch{}
@@ -49,7 +55,7 @@ export async function GET(req:Request){
       const row=settings.find((x:any)=>x.game_key===g.key);
       const scan=scans.get(g.key) as any;
       let lastScan:any=null;try{lastScan=scan?JSON.parse(String(scan.value||"{}")):null}catch{}
-      return {...g,config:configFor(g,row),invites:inviteRows.filter((x:any)=>x.game_key===g.key),lastScan};
+      return {...g,config:{...configFor(g,row),offListPolicy:policies[g.key]},offList:offRows.filter(x=>x.game_key===g.key),invites:inviteRows.filter((x:any)=>x.game_key===g.key),lastScan};
     })});
   }catch(e:unknown){return Response.json({error:e instanceof Error?e.message:"Could not load all-star games."},{status:500})}
 }
@@ -64,6 +70,7 @@ export async function PATCH(req:Request){
     if(!rosterAName||!rosterBName)return Response.json({error:"Both roster names are required."},{status:400});
     const q=await ensureTursoSchema(),now=new Date().toISOString();
     await q.execute({sql:"insert into all_star_game_settings(game_key,website_url,twitter_url,roster_a_name,roster_a_url,roster_b_name,roster_b_url,updated_at) values(?,?,?,?,?,?,?,?) on conflict(game_key) do update set website_url=excluded.website_url,twitter_url=excluded.twitter_url,roster_a_name=excluded.roster_a_name,roster_a_url=excluded.roster_a_url,roster_b_name=excluded.roster_b_name,roster_b_url=excluded.roster_b_url,updated_at=excluded.updated_at",args:[g.key,websiteUrl,twitterUrl,rosterAName,rosterAUrl||null,rosterBName,rosterBUrl||null,now]});
+    await saveOffListPolicy(q,g.key,String(x.offListPolicy||""));
     return Response.json({ok:true,config:{gameKey:g.key,websiteUrl,twitterUrl,rosterAName,rosterAUrl,rosterBName,rosterBUrl,updatedAt:now}});
   }catch(e:unknown){return Response.json({error:e instanceof Error?e.message:"Could not save all-star settings."},{status:500})}
 }

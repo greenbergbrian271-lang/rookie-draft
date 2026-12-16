@@ -71,9 +71,9 @@ export async function POST(req:Request){
     return bits.join(" · ");
   });
   const database=timed("database","Database",false,async()=>{const c=await ensureTursoSchema();await c.execute("select 1");return "Connected"});
-  const ktc=timed("ktc","KeepTradeCut",false,async()=>{
+  const ktc=timed("ktc","KTC values (Dynasty Daddy)",false,async()=>{
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
-    try{const res=await fetch("https://keeptradecut.com/dynasty-rankings",{method:"HEAD",cache:"no-store",signal:controller.signal});if(res.status>=500)throw new Error("HTTP "+res.status);return "Reachable"}
+    try{const res=await fetch("https://dynasty-daddy.com/",{method:"HEAD",cache:"no-store",signal:controller.signal});if(res.status>=500)throw new Error("HTTP "+res.status);return "Reachable"}
     finally{clearTimeout(timer)}
   });
 

@@ -1,13 +1,21 @@
 import {ensureTursoSchema,rows} from "@/lib/turso";
-import {syncBowlSafe} from "@/lib/bowl-sync";
 import {ALL_STAR_GAMES,fetchAllStarSource,sourceHasPlayer,excerptAround} from "@/lib/all-star-games";
+import {MAX_AUTO_ADDS,parseInvitePosts,parseInviteTables,planInvite,type InviteRow,type ListPlayer} from "@/lib/all-star-offlist";
+import {addOffListPlayer,offListPolicies,saveInvite,saveOffList} from "@/lib/all-star-offlist-store";
+import {playerNameKey} from "@/lib/player-name";
 
 // Reads each game's website, X account and roster pages and records accepted invites.
 // Shared by the "Check invites" button on the All-Star Games page and the nightly scheduled check.
+// dryRun reports what a check would find without saving anything.
 type Source={kind:"website"|"twitter"|"roster_a"|"roster_b";url:string;rosterKey:"A"|"B"|null};
+type Hit={player:ListPlayer;rosterKey:"A"|"B"|null;kind:string;url:string;excerpt:string};
+const DRAFT_CLASS=2027;
 
-export async function runAllStarCheck(requested=""){
-    const q=await ensureTursoSchema(),players=rows(await q.execute("select id,name,position,college from players where draft_class=2027 and position in ('QB','RB','WR','TE') order by position,watch_order,name"));
+export async function runAllStarCheck(requested="",opts:{dryRun?:boolean}={}){
+    const dryRun=Boolean(opts.dryRun),q=await ensureTursoSchema();
+    const everyone=rows(await q.execute({sql:"select id,name,position,college,draft_class from players where draft_class>=? and position in ('QB','RB','WR','TE') order by position,watch_order,name",args:[DRAFT_CLASS]})).map((p:any)=>({id:Number(p.id),name:String(p.name),position:String(p.position||""),college:String(p.college||""),draft_class:Number(p.draft_class)})) as ListPlayer[];
+    const archived=rows(await q.execute({sql:"select player_name,college from archived_players where draft_class>=?",args:[DRAFT_CLASS]})) as any[];
+    const policies=await offListPolicies(q);
     const settings=rows(await q.execute("select * from all_star_game_settings")),games=requested?ALL_STAR_GAMES.filter(g=>g.key===requested):ALL_STAR_GAMES;
     const results:any[]=[];
     for(const g of games){
@@ -19,28 +27,59 @@ export async function runAllStarCheck(requested=""){
         ...(config.rosterAUrl?[{kind:"roster_a" as const,url:config.rosterAUrl,rosterKey:"A" as const}]:[]),
         ...(config.rosterBUrl?[{kind:"roster_b" as const,url:config.rosterBUrl,rosterKey:"B" as const}]:[])
       ];
-      const fetched=await Promise.all(sources.map(async s=>{try{return {source:s,...await fetchAllStarSource(s.url),error:null}}catch(e:unknown){return {source:s,text:"",url:s.url,error:e instanceof Error?e.message:String(e)}}}));
-      const found=new Map<number,{player:any;rosterKey:"A"|"B"|null;kind:string;url:string;excerpt:string}>();
+      const fetched=await Promise.all(sources.map(async s=>{try{return {source:s,...await fetchAllStarSource(s.url),error:null}}catch(e:unknown){return {source:s,text:"",raw:"",url:s.url,error:e instanceof Error?e.message:String(e)}}}));
+      const found=new Map<number,Hit>();
+      const keep=(hit:Hit)=>{const prev=found.get(hit.player.id),rank=(h:Hit)=>h.rosterKey?2:1;if(!prev||rank(hit)>=rank(prev))found.set(hit.player.id,hit)};
+
+      // 1) The bowl's own player table, read row by row. 2) Any other wording on the page or X feed that names someone on the list.
+      const invitees:{row:InviteRow;f:(typeof fetched)[number]}[]=[];
       for(const f of fetched){
         if(f.error)continue;
-        for(const p of players){
-          if(!sourceHasPlayer(f.text,String(p.name),f.source.kind,[config.rosterAName,config.rosterBName]))continue;
-          const prev=found.get(Number(p.id)),priority=f.source.rosterKey?2:1,prevPriority=prev?.rosterKey?2:1;
-          if(!prev||priority>=prevPriority)found.set(Number(p.id),{player:p,rosterKey:f.source.rosterKey,kind:f.source.kind,url:f.url,excerpt:excerptAround(f.text,String(p.name))});
+        const table=f.source.kind==="twitter"?[]:parseInviteTables(f.raw,DRAFT_CLASS),named=new Set(table.map(r=>playerNameKey(r.name)));
+        for(const r of f.source.kind==="twitter"?parseInvitePosts(f.text):table)invitees.push({row:r,f});
+        for(const p of everyone){
+          if(p.draft_class!==DRAFT_CLASS||named.has(playerNameKey(p.name)))continue;
+          if(!sourceHasPlayer(f.text,p.name,f.source.kind,[config.rosterAName,config.rosterBName]))continue;
+          keep({player:p,rosterKey:f.source.rosterKey,kind:f.source.kind,url:f.url,excerpt:excerptAround(f.text,p.name)});
         }
       }
+
+      const prior=new Map((rows(await q.execute({sql:"select name_key,status,match_id from all_star_offlist where draft_class=? and game_key=?",args:[DRAFT_CLASS,g.key]})) as any[]).map(x=>[String(x.name_key),x]));
+      const createdIds=new Set<number>(),offList:any[]=[],handled=new Set<string>();
+      for(const {row:r,f} of invitees){
+        const nameKey=playerNameKey(r.name),plan=planInvite(r,{draftClass:DRAFT_CLASS,policy:policies[g.key],players:everyone,archived}),was=prior.get(nameKey);
+        const hit=(player:ListPlayer):Hit=>({player,rosterKey:f.source.rosterKey,kind:f.source.kind,url:f.url,excerpt:[r.rawPosition,r.name,r.college].filter(Boolean).join(" · ")});
+        if(plan.status==="ON_LIST"){const p=everyone.find(x=>x.id===plan.playerId);if(p)keep(hit(p));continue}
+        if(plan.status==="IGNORE"||handled.has(nameKey))continue;
+        handled.add(nameKey);
+        // Decisions already made stand: left off, matched to someone else, or added and later removed by hand.
+        if(was?.status==="LINKED"){const p=everyone.find(x=>x.id===Number(was.match_id));if(p)keep(hit(p));continue}
+        if(was?.status==="DISMISSED"||was?.status==="ADDED")continue;
+        const info={name:r.name,position:r.position==="?"?"":r.position,college:r.college,via:r.via,url:f.url};
+        let status=plan.status as string,reason=plan.reason||null,matchId=plan.playerId||null;
+        if(status==="ADD"&&createdIds.size>=MAX_AUTO_ADDS){status="REVIEW";reason=`More than ${MAX_AUTO_ADDS} new players in one check, so the rest wait for you.`}
+        if(status==="ADD"){
+          try{
+            const id=dryRun?-1-createdIds.size:Number((await addOffListPlayer(q,g.key,info,DRAFT_CLASS)).id);
+            const player:ListPlayer={id,name:r.name,position:r.position,college:r.college,draft_class:DRAFT_CLASS};
+            everyone.push(player);createdIds.add(id);keep(hit(player));status="ADDED";matchId=id;
+          }catch(e:unknown){status="REVIEW";reason="Couldn't be added automatically: "+(e instanceof Error?e.message:String(e))}
+        }
+        if(!dryRun)await saveOffList(q,DRAFT_CLASS,g.key,nameKey,{...info,status,reason,matchId});
+        offList.push({...info,status,reason});
+      }
+
       const existing=rows(await q.execute({sql:"select player_id from all_star_invites where game_key=?",args:[g.key]})),existingSet=new Set(existing.map((x:any)=>Number(x.player_id)));
       const now=new Date().toISOString();let added=0,updated=0;const addedPlayers:any[]=[];
       for(const hit of found.values()){
-        if(existingSet.has(Number(hit.player.id)))updated++;else{added++;addedPlayers.push({id:Number(hit.player.id),name:String(hit.player.name),position:String(hit.player.position||""),college:String(hit.player.college||""),rosterKey:hit.rosterKey,rosterName:hit.rosterKey==="A"?config.rosterAName:hit.rosterKey==="B"?config.rosterBName:null});}
-        await q.execute({sql:"insert into all_star_invites(game_key,player_id,roster_key,source_kind,source_url,source_excerpt,discovered_at,updated_at) values(?,?,?,?,?,?,?,?) on conflict(game_key,player_id) do update set roster_key=coalesce(excluded.roster_key,all_star_invites.roster_key),source_kind=excluded.source_kind,source_url=excluded.source_url,source_excerpt=excluded.source_excerpt,updated_at=excluded.updated_at",args:[g.key,hit.player.id,hit.rosterKey,hit.kind,hit.url,hit.excerpt||null,now,now]});
-        await q.execute({sql:"insert into workflow_tags(player_id,tag,detail,updated_at) values(?,?,?,?) on conflict(player_id,tag) do update set detail=excluded.detail",args:[hit.player.id,"ALL_STAR",g.legacyName,now]});
-        await syncBowlSafe(q,Number(hit.player.id));
+        if(existingSet.has(hit.player.id))updated++;else{added++;addedPlayers.push({id:hit.player.id,name:hit.player.name,position:hit.player.position,college:hit.player.college,newToList:createdIds.has(hit.player.id),rosterKey:hit.rosterKey,rosterName:hit.rosterKey==="A"?config.rosterAName:hit.rosterKey==="B"?config.rosterBName:null});}
+        if(!dryRun)await saveInvite(q,g.key,hit.player.id,hit);
       }
-      const sourceSummary=fetched.map(f=>({kind:f.source.kind,url:f.url,ok:!f.error,error:f.error}));
-      const scan={checkedAt:now,matched:found.size,added,updated,sourceSummary};
-      await q.execute({sql:"insert into settings(key,value,updated_at) values(?,?,?) on conflict(key) do update set value=excluded.value,updated_at=excluded.updated_at",args:["all_star_scan_"+g.key,JSON.stringify(scan),now]});
-      results.push({gameKey:g.key,name:g.name,...scan,addedPlayers});
+      // How many players each page actually listed, so a page that loads but yields nothing is visible instead of looking like "no new invites".
+      const sourceSummary=fetched.map(f=>{const mine=invitees.filter(x=>x.f===f);return {kind:f.source.kind,url:f.url,ok:!f.error,error:f.error,listed:mine.length,skill:mine.filter(x=>x.row.position&&x.row.position!=="?").length}});
+      const scan={checkedAt:now,matched:found.size,added,updated,newToList:createdIds.size,sourceSummary};
+      if(!dryRun)await q.execute({sql:"insert into settings(key,value,updated_at) values(?,?,?) on conflict(key) do update set value=excluded.value,updated_at=excluded.updated_at",args:["all_star_scan_"+g.key,JSON.stringify(scan),now]});
+      results.push({gameKey:g.key,name:g.name,...scan,addedPlayers,offList});
     }
-  return ({checkedAt:new Date().toISOString(),results,totalAdded:results.reduce((n,x)=>n+x.added,0),totalMatched:results.reduce((n,x)=>n+x.matched,0)});
+  return ({checkedAt:new Date().toISOString(),dryRun,results,totalAdded:results.reduce((n,x)=>n+x.added,0),totalMatched:results.reduce((n,x)=>n+x.matched,0)});
 }

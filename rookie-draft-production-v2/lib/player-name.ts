@@ -5,7 +5,7 @@ function ascii(value:unknown){
     .trim()
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g,"")
-    .replace(/[’‘]/g,"'")
+    .replace(/[’‘ʼ′`´]/g,"'")
     .replace(/[‐‑‒–—]/g,"-");
 }
 export function normalizePlayerNameWithSuffix(value:unknown){

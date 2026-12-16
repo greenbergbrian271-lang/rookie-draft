@@ -49,12 +49,13 @@ export async function GET(req:Request){
     let backup:any=null;try{backup=backupRow?JSON.parse(String(backupRow.value)):null}catch{}
 
     const backupSource=scheduled("backup","Daily backup","Every day ~4 AM ET",runs.backup,36*HOUR,{lastSuccessAt:toIso(backup?.createdAt),
-      detail:backup?`${backup.counts?.players??"?"} players · ${backup.counts?.gameNotes??"?"} game notes · ${backup.counts?.scoutingSessions??"?"} scouting notes`:null});
+      detail:backup?`${backup.counts?.players??"?"} players · ${backup.counts?.game_notes??backup.counts?.gameNotes??"?"} game notes · ${backup.counts?.scouting_sessions??backup.counts?.scoutingSessions??"?"} scouting notes`:null});
     if(backup&&!backup.remotePath&&backupSource.status==="ok"){backupSource.status="warning";backupSource.error="Saved in the database only. Remote backup storage (Upstash Blob) is not configured, so there is no off-site copy."}
 
     const sources:Source[]=[
       scheduled("college-football","College schedule & rankings","Wednesdays ~8 AM ET + homepage refresh button",runs["college-football"],8*DAY,{offseason:!inCollegeSeason()&&!runs["college-football"]}),
       scheduled("all-star-invites","All-star game invites","Nightly ~2:30 AM ET, Dec 1 – Feb 5",runs["all-star-invites"],36*HOUR,{offseason:!inAllStarSeason()}),
+      scheduled("declaration-sources","Declarations: tracker + your sources","Every ~3 hours, Dec 1 – Jan 31",runs["declaration-sources"],6*HOUR,{offseason:!inDeclarationSeason()}),
       scheduled("draft-declarations","Draft declarations check","Nightly ~3 AM ET, Dec 1 – Jan 31",runs["draft-declarations"],36*HOUR,{offseason:!inDeclarationSeason()}),
       scheduled("ktc","KTC dynasty values","Every day ~6:30 AM ET",runs.ktc,36*HOUR,{lastSuccessAt:toIso(ktcRow?.d),detail:ktcRow?.n?`${ktcRow.n} daily snapshots stored`:null}),
       backupSource,
