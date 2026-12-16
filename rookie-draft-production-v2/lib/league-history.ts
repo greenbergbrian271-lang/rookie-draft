@@ -263,7 +263,7 @@ async function buildIndex(key: string): Promise<Index> {
   // Future picks: Sleeper's traded_picks for the current league (seasons after the current one).
   const traded = (await getJson(`${SLEEPER}/league/${current.league_id}/traded_picks`, 600)) || [];
   const rounds = num(current.settings?.draft_rounds) || 4;
-  const nextDraft = draftedSeasons.has(num(current.season)) ? num(current.season) + 1 : num(current.season);
+  const nextDraft = draftedSeasons.has(num(current.season)) || noRookieDraft(key, current.season) ? num(current.season) + 1 : num(current.season);
   const futurePicks = new Map<number, { season: number; round: number; orig: number }[]>();
   const rosterIds = cur.rosters.map((r: Json) => num(r.roster_id));
   for (let season = nextDraft; season < nextDraft + 3; season++) {

@@ -3,7 +3,7 @@ import {historicalLeagueDraft,historicalLeagueDrafts} from "@/lib/historical-dra
 import {getNflDraftPicks,normalizeDraftName} from "@/lib/nfl-draft-results";
 import {getIntegrations} from "@/lib/integrations";
 import {loadSeasonOdds} from "@/lib/season-odds";
-import {projectedOrder,showsProjection,slotOwner,withSlotOwners} from "@/lib/draft-slots";
+import {noRookieDraft,projectedOrder,showsProjection,slotOwner,withSlotOwners} from "@/lib/draft-slots";
 
 const LEAGUE_VIEWS=[
   {slug:"one-league",boardKey:"one-league",name:"One League to Rule them All",fallbackRounds:5,fallbackTeams:10,superflex:true},
@@ -117,7 +117,8 @@ async function leaguePicks(l:any){
   ]);
 
   const selectedByNo=new Map<number,any>(rawPicks.map((p:any)=>[Number(p.pick_no),p]));
-  const slots=Array.from({length:total},(_,index)=>{
+  const skipped=noRookieDraft(l.boardKey,draft.season||league?.season);
+  const slots=Array.from({length:skipped?0:total},(_,index)=>{
     const pickNo=index+1;
     const round=Math.floor(index/teams)+1;
     const slot=slotForPick(pickNo,teams,draft.type);
@@ -162,7 +163,7 @@ async function leaguePicks(l:any){
   const picks=slots.filter((p:any)=>p.playerId);
   let projection:any=null;
   const leagueSeason=Number(league?.season||0);
-  if(showsProjection(draft,league)){
+  if(showsProjection(draft,league,l.boardKey)){
     const nextSeason=leagueSeason+1;
     const standing=projectedOrder(people.rosters);
     const orderByRoster=new Map<number,any>(standing.map((x:any,i:number)=>[x.rosterId,{...x,draftSlot:i+1}]));
@@ -198,7 +199,7 @@ async function leaguePicks(l:any){
     }catch{}
     projection={season:nextSeason,basis:"Reverse regular-season standings (win %, then points for), with traded "+nextSeason+" picks applied."+oddsNote,picks:pSlots,oddsTable};
   }
-  return{league:l.name,slug:l.slug,boardKey:l.boardKey,draftId:draft.draft_id,total,status:draft.status,teams,rounds,picks,slots,projection};
+  return{league:l.name,slug:l.slug,boardKey:l.boardKey,draftId:draft.draft_id,total:skipped?0:total,status:skipped||draft.status,noDraft:skipped,teams,rounds,picks,slots,projection};
 }
 
 export async function GET(req:Request){

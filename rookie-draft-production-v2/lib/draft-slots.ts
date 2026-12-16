@@ -2,6 +2,13 @@
 // from there silently credits picks to the wrong team. The single-draft endpoint has it; draft_order is the fallback.
 type Json=any;
 
+// Rookie drafts that never happened. Sleeper leaves an empty draft behind for these, which is not a real order.
+const NO_ROOKIE_DRAFT:Record<string,Record<number,string>>={
+  "drew-ross":{2026:"No 2026 rookie draft · league restarted"},
+};
+/** Why this league held no rookie draft that season, or null when it did (or still will). */
+export const noRookieDraft=(leagueKey:string,season:unknown):string|null=>NO_ROOKIE_DRAFT[leagueKey]?.[Number(season)]||null;
+
 export async function withSlotOwners(draft:Json,getJson:(url:string)=>Promise<Json>):Promise<Json>{
   if(!draft?.draft_id||(draft.slot_to_roster_id&&Object.keys(draft.slot_to_roster_id).length))return draft;
   const full=await getJson(`https://api.sleeper.app/v1/draft/${draft.draft_id}`).catch(()=>null);
@@ -32,8 +39,8 @@ export function projectedOrder(rosters:Json[]){
   });
 }
 
-/** True when the latest draft is finished, so Draft Day is showing next season's projected picks. */
-export function showsProjection(draft:Json,league:Json){
+/** True when the latest draft is finished (or was never held), so Draft Day is showing next season's projected picks. */
+export function showsProjection(draft:Json,league:Json,leagueKey=""){
   const season=Number(league?.season||0);
-  return draft?.status==="complete"&&!!season&&Number(draft?.season||0)<=season;
+  return (draft?.status==="complete"||!!noRookieDraft(leagueKey,draft?.season))&&!!season&&Number(draft?.season||0)<=season;
 }

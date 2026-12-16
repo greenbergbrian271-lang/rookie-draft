@@ -276,7 +276,7 @@ export async function POST(req:Request){
     const round=Math.floor((pickNo-1)/teams)+1;
     const slot=slotForPick(pickNo,teams,draft.type);
     // Same order the Draft Day page is showing: next year's projection once the latest draft is finished, else the real draft.
-    const projected=showsProjection(draft,league)?projectedOrder(rosters):null;
+    const projected=showsProjection(draft,league,boardKey)?projectedOrder(rosters):null;
     const originalOwner=(s:number)=>projected?(projected[s-1]?.rosterId||s):slotOwner(draft,rosters,s);
     const originalRosterId=originalOwner(slot);
     const draftYear=Math.max(2027,Number(draft.season||2027));
