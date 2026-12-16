@@ -13,7 +13,7 @@ type Evidence={outlet:string;url:string;headline:string;date:string;claim:string
 type Row={playerId:number;name:string;position:string;college:string;assessment:"DECLARED"|"RETURNING"|"UNDECIDED";confidence:string;summary:string;evidence:Evidence[];call:Call;source?:string;state?:"ok"|"error";message?:string};
 const LABEL:Record<string,string>={DECLARED:"Declared",RETURNING:"Returning",UNDECIDED:"No decision found",SKIP:"Skip"};
 const COLOR:Record<string,string>={DECLARED:"#34d399",RETURNING:"#fbbf24",UNDECIDED:"#8aa4c8",SKIP:"#8aa4c8"};
-const BATCH=3,CONCURRENCY=1,MIN_GAP_MS=6000,RATE_WAIT_MS=25000,POSITIONS=["QB","RB","WR","TE"];
+const BATCH=8,CONCURRENCY=1,MIN_GAP_MS=2500,RATE_WAIT_MS=25000,POSITIONS=["QB","RB","WR","TE"];
 const isUrl=(s:string)=>/^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(s.trim());
 const norm=(s:string)=>(s||"").toLowerCase();
 
@@ -94,7 +94,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
     posts+=Number(j.found||0);for(const n of j.notOnList||[])notOnList.add(n);
     for(const x of j.results||[])if(!found.has(Number(x.playerId)))found.set(Number(x.playerId),x);
    }catch(e:any){err=e?.message||"Network error";break}
-   if(i+1<windows.length)await new Promise(r=>setTimeout(r,6000));
+   if(i+1<windows.length)await new Promise(r=>setTimeout(r,2500));
   }
   setBackProg(null);setPrioBusy("");
   const list=[...found.values()];
@@ -176,7 +176,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
    }
   }catch{notes.push("Underclassmen tracker check hit a network error, so every player was searched on the web instead.")}
   if(cancel.current)return;
-  // Step 2: only players the tracker did not cover get searched on NFL.com, ESPN, CBS, X and the other trusted outlets.
+  // Step 2: only players the tracker did not cover get a free news search (headlines from the trusted outlets).
   const rest=targets.filter(p=>!out.has(Number(p.id)));
   setStage("search");setProgress({done:0,total:rest.length});setStartedAt(Date.now());
   const batches:Player[][]=[];for(let i=0;i<rest.length;i+=BATCH)batches.push(rest.slice(i,i+BATCH));
@@ -280,13 +280,13 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
      {prio.map((s:any)=><div key={s.id} style={{display:"grid",gap:4}}>
       <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
        <a href={s.url} target="_blank" rel="noreferrer" style={{display:"inline-flex",gap:4,alignItems:"center",fontWeight:700}}><ExternalLink size={12}/>{s.label}</a><span className="muted" style={{fontSize:12}}>{s.kind==="x"?"X account":"Web page"}</span>
-       <span style={{marginLeft:"auto",display:"flex",gap:6}}><button className="small ghost" disabled={!!prioBusy} onClick={()=>prioAction({action:"test",id:s.id},"test:"+s.id)}>{prioBusy==="test:"+s.id?"Checking…":"Test"}</button><button className="small ghost" disabled={!!prioBusy} onClick={()=>{void searchBack(s)}} title="Search older posts with Google Search (uses the web-search quota)">{prioBusy==="back:"+s.id?"Searching…":"Search back"}</button><button className="small ghost" disabled={!!prioBusy} onClick={()=>prioAction({action:"remove",id:s.id},"rm:"+s.id)}>Remove</button></span>
+       <span style={{marginLeft:"auto",display:"flex",gap:6}}><button className="small ghost" disabled={!!prioBusy} onClick={()=>prioAction({action:"test",id:s.id},"test:"+s.id)}>{prioBusy==="test:"+s.id?"Checking…":"Test"}</button><button className="small ghost" disabled={!!prioBusy} onClick={()=>{void searchBack(s)}} title="Search older news for decisions (free)">{prioBusy==="back:"+s.id?"Searching…":"Search back"}</button><button className="small ghost" disabled={!!prioBusy} onClick={()=>prioAction({action:"remove",id:s.id},"rm:"+s.id)}>Remove</button></span>
       </div>
       {backProg?.id===s.id&&<span className="muted" style={{fontSize:12}} role="status">{backProg?.text}</span>}
       {prioMsg?.id===s.id&&<span className="muted" style={{fontSize:12}} role="status">{prioMsg?.text}</span>}
      </div>)}
      {!prio.length&&<span className="muted" style={{fontSize:12}}>None yet.</span>}
-     {!!prio.length&&<label className="muted" style={{fontSize:12,display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>Search back to <input type="date" value={backFrom||`${draftClass-1}-11-01`} max={new Date().toISOString().slice(0,10)} onChange={e=>setBackFrom(e.target.value)} style={{width:"auto"}}/> <span>Search back uses Google Search (your Gemini key), one search per week of posts. Results go to the review table.</span></label>}
+     {!!prio.length&&<label className="muted" style={{fontSize:12,display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>Search back to <input type="date" value={backFrom||`${draftClass-1}-11-01`} max={new Date().toISOString().slice(0,10)} onChange={e=>setBackFrom(e.target.value)} style={{width:"auto"}}/> <span>Search back checks older news headlines one week at a time (free, no Gemini quota). X posts themselves can't be searched, so X accounts are covered through news coverage. Results go to the review table.</span></label>}
      <div style={{display:"flex",gap:8}}><input style={{flex:1}} value={prioInput} onChange={e=>setPrioInput(e.target.value)} placeholder="@handle or https://link" onKeyDown={e=>{if(e.key==="Enter"&&!prioBusy&&prioInput.trim())void prioAction({action:"add",input:prioInput},"add")}}/><button className="small" disabled={!!prioBusy||!prioInput.trim()} onClick={()=>prioAction({action:"add",input:prioInput},"add")}>{prioBusy==="add"?"Adding…":"Add"}</button></div>
      {prioMsg?.id==="add"&&<div className="notice" role="alert">{prioMsg?.text}</div>}
     </div>
@@ -403,11 +403,11 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
    </div>})()}
 
   {mode==="scan"&&phase==="intro"&&<div>
-   <p className="muted">Step 1 reads your master underclassmen tracker link (gear icon on the previous screen) and marks anyone listed there. Step 2 searches NFL.com, ESPN, CBS Sports, the other trusted outlets, school sites and player social accounts, but only for players the tracker did not list. Speculation and mock drafts don't count. Nothing is saved until you approve it.</p>
+   <p className="muted">Step 1 reads your master underclassmen tracker link (gear icon on the previous screen) and marks anyone listed there. Step 2 searches the news for each player and reads headlines from NFL.com, ESPN, CBS Sports, On3, 247Sports and the other trusted outlets, but only for players the tracker did not list. Speculation and mock drafts don't count. Nothing is saved until you approve it.</p>
    <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap",margin:"12px 0"}}><label style={{display:"flex",gap:8,alignItems:"center"}}>Position<select value={scope} onChange={e=>setScope(e.target.value)}><option value="ALL">All ({undecidedAll.length})</option>{positions.map(p=><option key={p} value={p}>{p} ({undecidedAll.filter(x=>x.position===p).length})</option>)}</select></label><button disabled={busy||!scanTargets.length} onClick={runScan}>Scan {scanTargets.length} player{scanTargets.length===1?"":"s"}</button></div>
-   <p className="muted" style={{fontSize:12}}>The tracker step takes seconds. The search step, for players the tracker does not list, takes about {Math.max(1,Math.ceil(scanTargets.length/BATCH/CONCURRENCY*0.4))}–{Math.max(2,Math.ceil(scanTargets.length/BATCH/CONCURRENCY*0.8))} minutes if nobody is on the tracker. Keep this window open.</p></div>}
+   <p className="muted" style={{fontSize:12}}>The tracker step takes seconds. The search step, for players the tracker does not list, takes about {Math.max(1,Math.ceil(scanTargets.length/BATCH/CONCURRENCY*0.05))}–{Math.max(2,Math.ceil(scanTargets.length/BATCH/CONCURRENCY*0.1))} minutes if nobody is on the tracker. Keep this window open.</p></div>}
 
-  {mode==="scan"&&phase==="running"&&<div><h3>{stage==="tracker"?"Checking the underclassmen tracker…":"Searching NFL.com, ESPN, CBS, X and other trusted sources…"}</h3><div style={{height:10,borderRadius:6,background:"#0a1b31",border:"1px solid #25456f",overflow:"hidden",margin:"10px 0"}}><div style={{height:"100%",width:`${progress.total?progress.done/progress.total*100:0}%`,background:"#67e8f9",transition:"width .3s"}}/></div><p className="muted">{rateWait?"The search service asked us to slow down. Pausing about 25 seconds, then continuing.":stage==="tracker"?"Reading the master tracker first.":progress.done+" of "+progress.total+" remaining players searched (players found on the tracker are already done)"}{stage==="search"&&progress.done>=BATCH&&startedAt?` · about ${Math.max(1,Math.ceil((Date.now()-startedAt)/progress.done*(progress.total-progress.done)/60000))} min left`:""}</p><p className="muted" style={{fontSize:12}}>Keep this popup open; closing it cancels the scan. You can use other browser tabs meanwhile.</p><button className="ghost small" onClick={()=>{cancel.current=true;setPhase("intro")}}>Cancel</button></div>}
+  {mode==="scan"&&phase==="running"&&<div><h3>{stage==="tracker"?"Checking the underclassmen tracker…":"Searching news from NFL.com, ESPN, CBS and other trusted outlets…"}</h3><div style={{height:10,borderRadius:6,background:"#0a1b31",border:"1px solid #25456f",overflow:"hidden",margin:"10px 0"}}><div style={{height:"100%",width:`${progress.total?progress.done/progress.total*100:0}%`,background:"#67e8f9",transition:"width .3s"}}/></div><p className="muted">{rateWait?"The search service asked us to slow down. Pausing about 25 seconds, then continuing.":stage==="tracker"?"Reading the master tracker first.":progress.done+" of "+progress.total+" remaining players searched (players found on the tracker are already done)"}{stage==="search"&&progress.done>=BATCH&&startedAt?` · about ${Math.max(1,Math.ceil((Date.now()-startedAt)/progress.done*(progress.total-progress.done)/60000))} min left`:""}</p><p className="muted" style={{fontSize:12}}>Keep this popup open; closing it cancels the scan. You can use other browser tabs meanwhile.</p><button className="ghost small" onClick={()=>{cancel.current=true;setPhase("intro")}}>Cancel</button></div>}
 
   {mode==="manual"&&phase!=="review"&&<div style={{display:"grid",gap:10}}>
    <p className="muted">Add each player and his status. Source is optional; a link's site is remembered so future scans check it too.</p>

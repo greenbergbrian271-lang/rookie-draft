@@ -1,5 +1,5 @@
 import {ensureTursoSchema,rows} from "@/lib/turso";
-import {trackerMatches,searchDecisions,ScanConfigError} from "@/lib/draft-declarations-scan";
+import {trackerMatches,searchDecisions} from "@/lib/draft-declarations-scan";
 import {saveDecisionSources,decisionDates} from "@/lib/draft-declarations";
 import {recordAudit} from "@/lib/audit";
 import {priorityMatches} from "@/lib/draft-declarations-priority";
@@ -12,10 +12,10 @@ import {priorityMatches} from "@/lib/draft-declarations-priority";
 // draft_declaration_pending for review, because Returning moves the player and his scouting report to the next class.
 
 export const LAST_RUN_KEY="draft_declarations_auto_last_run";
-const BATCH=3;                 // players per web search (same as the popup)
-const GAP_MS=6000;             // spacing between web searches, to stay under the search service's per-minute limit
+const BATCH=8;                 // players per news-search round (same as the popup)
+const GAP_MS=2500;             // spacing between rounds, to stay polite to the news feed
 const NEW_BATCH_CUTOFF_MS=26000; // inside one 60s function run, don't start a new web search after this point
-const WEB_RECHECK_HOURS=44;    // each undecided player gets a web check about every other night (the tracker is read every night)
+const WEB_RECHECK_HOURS=18;    // the news search has no quota, so every undecided player is checked every night
 const MAX_WEB_CALLS_PER_NIGHT=45;
 export const MAX_HOPS=14;
 const MAX_BUSY_HITS=4;          // per pass: give up for the night after this many "busy / too many requests" refusals
@@ -142,7 +142,6 @@ export async function runAutoCheck(opts:{hop:number;trigger:"schedule"|"manual";
     .map(p=>Number(p.id));
 
   let stop="";
-  if(!process.env.GEMINI_API_KEY)stop="Web search is not configured (GEMINI_API_KEY), so only the tracker was checked.";
   // If the last short run was refused as busy, pause before trying again (per-minute limits reset quickly).
   let paused=false;
   if(!stop&&state.lastBusyAt&&queue.length){const since=Date.now()-Date.parse(state.lastBusyAt);if(since<BUSY_PAUSE_MS){await new Promise(r=>setTimeout(r,BUSY_PAUSE_MS-since));paused=true}}
@@ -158,9 +157,7 @@ export async function runAutoCheck(opts:{hop:number;trigger:"schedule"|"manual";
     }catch(e:any){
       const msg=String(e?.message||"failed");
       state.lastError=msg.slice(0,300);
-      if(e instanceof ScanConfigError)stop=msg;
-      else if(/per ?day|PerDay|daily/i.test(msg))stop="The search service's daily limit is used up ("+msg.slice(0,160)+"). The rest roll to tomorrow night.";
-      else if(/RESOURCE_EXHAUSTED|\b429\b|\b50[234]\b|UNAVAILABLE|overloaded|try again/i.test(msg)){
+      if(/\b429\b|\b50[234]\b/.test(msg)){
         // Busy or too many requests: keep this batch, end this short run, and let the next one retry after a pause.
         state.busyHits=(state.busyHits||0)+1;state.lastBusyAt=new Date().toISOString();busy=true;
         if(state.busyHits>=MAX_BUSY_HITS)stop="The search service kept refusing requests ("+msg.slice(0,160)+"). The rest roll to the next run.";

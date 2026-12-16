@@ -3,6 +3,7 @@ import {historicalLeagueDraft,historicalLeagueDrafts} from "@/lib/historical-dra
 import {getNflDraftPicks,normalizeDraftName} from "@/lib/nfl-draft-results";
 import {getIntegrations} from "@/lib/integrations";
 import {loadSeasonOdds} from "@/lib/season-odds";
+import {projectedOrder,showsProjection,slotOwner,withSlotOwners} from "@/lib/draft-slots";
 
 const LEAGUE_VIEWS=[
   {slug:"one-league",boardKey:"one-league",name:"One League to Rule them All",fallbackRounds:5,fallbackTeams:10,superflex:true},
@@ -104,7 +105,7 @@ async function leaguePicks(l:any){
     j(`https://api.sleeper.app/v1/league/${l.leagueId}/drafts`),
     j(`https://api.sleeper.app/v1/league/${l.leagueId}/traded_picks`).catch(()=>[])
   ]);
-  const draft=[...drafts].sort((a:any,b:any)=>(b.start_time||0)-(a.start_time||0))[0];
+  const draft=await withSlotOwners([...drafts].sort((a:any,b:any)=>(b.start_time||0)-(a.start_time||0))[0],j);
   const teams=Number(league?.total_rosters||l.fallbackTeams||0);
   const rounds=Number(draft?.settings?.rounds||l.fallbackRounds||0);
   const total=teams*rounds;
@@ -120,9 +121,10 @@ async function leaguePicks(l:any){
     const pickNo=index+1;
     const round=Math.floor(index/teams)+1;
     const slot=slotForPick(pickNo,teams,draft.type);
-    const originalRosterId=Number(draft.slot_to_roster_id?.[slot]||slot);
-    const rosterId=currentOwner(originalRosterId,round,traded,Number(draft.season||league?.season||0));
+    const originalRosterId=slotOwner(draft,people.rosters,slot);
     const selected=selectedByNo.get(pickNo);
+    // Once a pick is made, Sleeper records exactly who made it; trades made later can't change that.
+    const rosterId=Number(selected?.roster_id||0)||currentOwner(originalRosterId,round,traded,Number(draft.season||league?.season||0));
     return {
       round,
       pickNo,
@@ -160,16 +162,9 @@ async function leaguePicks(l:any){
   const picks=slots.filter((p:any)=>p.playerId);
   let projection:any=null;
   const leagueSeason=Number(league?.season||0);
-  if(draft.status==="complete"&&leagueSeason&&Number(draft.season||0)<=leagueSeason){
+  if(showsProjection(draft,league)){
     const nextSeason=leagueSeason+1;
-    const standing=[...people.rosters].map((r:any)=>{
-      const st=r.settings||{};
-      return{rosterId:Number(r.roster_id),wins:Number(st.wins||0),ties:Number(st.ties||0),losses:Number(st.losses||0),pf:Number(st.fpts||0)+Number(st.fpts_decimal||0)/100};
-    }).sort((a:any,b:any)=>{
-      const ga=a.wins+a.ties+a.losses,gb=b.wins+b.ties+b.losses;
-      const pa=ga?(a.wins+a.ties/2)/ga:0,pb=gb?(b.wins+b.ties/2)/gb:0;
-      return pa-pb||a.pf-b.pf||a.rosterId-b.rosterId;
-    });
+    const standing=projectedOrder(people.rosters);
     const orderByRoster=new Map<number,any>(standing.map((x:any,i:number)=>[x.rosterId,{...x,draftSlot:i+1}]));
     const nTeams=standing.length||teams;
     const pSlots=Array.from({length:nTeams*rounds},(_,index)=>{

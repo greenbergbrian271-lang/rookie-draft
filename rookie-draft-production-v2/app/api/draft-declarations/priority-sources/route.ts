@@ -1,6 +1,6 @@
 import {ensureTursoSchema,rows} from "@/lib/turso";
 import {loadPrioritySources,savePrioritySources,parseSourceInput,priorityMatches} from "@/lib/draft-declarations-priority";
-import {searchBackSource,ScanConfigError} from "@/lib/draft-declarations-scan";
+import {searchBackSource} from "@/lib/draft-declarations-scan";
 
 export const dynamic="force-dynamic";
 export const maxDuration=60;
@@ -51,7 +51,7 @@ export async function POST(req:Request){
       const from=String(x?.from||"").slice(0,10),to=String(x?.to||"").slice(0,10);
       if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to))return Response.json({error:"from and to dates required"},{status:400});
       try{return Response.json({ok:true,...await searchBackSource(src,Number(x?.draftClass)||2027,from,to)})}
-      catch(e:any){const msg=String(e?.message||"Search failed");return Response.json({error:msg},{status:e instanceof ScanConfigError?503:/RESOURCE_EXHAUSTED|\b429\b|quota/i.test(msg)?429:500})}
+      catch(e:any){const msg=String(e?.message||"Search failed");return Response.json({error:msg},{status:/\b(429|503)\b/.test(msg)?429:500})}
     }
     return Response.json({error:"Unknown action"},{status:400});
   }catch(e:any){return Response.json({error:e?.message||"Request failed"},{status:500})}

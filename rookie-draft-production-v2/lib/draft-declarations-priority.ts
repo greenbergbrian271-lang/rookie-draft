@@ -101,7 +101,7 @@ function segmentsFor(src:PrioritySource,text:string):Segment[]{
 }
 
 const norm=(s:string)=>" "+normalizePlayerName(s)+" ";
-function namesSchool(college:string,text:string){
+export function namesSchool(college:string,text:string){
   const t=" "+String(text||"").toLowerCase().replace(/[^a-z0-9&]+/g," ")+" ",c=String(college||"").toLowerCase().replace(/\(.*?\)/g," ").replace(/[^a-z0-9&]+/g," ").trim();
   if(c&&t.includes(" "+c+" "))return true; // "tcu", "lsu", "ole miss", "texas a&m"
   return schoolWords(college).some(w=>t.includes(" "+w+" "));

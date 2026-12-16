@@ -1,4 +1,5 @@
 import {getIntegrations} from "@/lib/integrations";
+import {projectedOrder,showsProjection,slotOwner,withSlotOwners} from "@/lib/draft-slots";
 import {readTradePreferences,tradePreferenceKey,type TradePreference} from "@/lib/trade-preferences";
 
 export const dynamic="force-dynamic";
@@ -268,13 +269,16 @@ export async function POST(req:Request){
       readTradePreferences(boardKey)
     ]);
 
-    const draft=[...drafts].sort((a:any,b:any)=>(b.start_time||0)-(a.start_time||0))[0];
+    const draft=await withSlotOwners([...drafts].sort((a:any,b:any)=>(b.start_time||0)-(a.start_time||0))[0],j);
     if(!draft)return Response.json({error:"No Sleeper rookie draft found for this league"},{status:404});
 
     const teams=Number(league?.total_rosters||rosters.length||12);
     const round=Math.floor((pickNo-1)/teams)+1;
     const slot=slotForPick(pickNo,teams,draft.type);
-    const originalRosterId=Number(draft.slot_to_roster_id?.[slot]||slot);
+    // Same order the Draft Day page is showing: next year's projection once the latest draft is finished, else the real draft.
+    const projected=showsProjection(draft,league)?projectedOrder(rosters):null;
+    const originalOwner=(s:number)=>projected?(projected[s-1]?.rosterId||s):slotOwner(draft,rosters,s);
+    const originalRosterId=originalOwner(slot);
     const draftYear=Math.max(2027,Number(draft.season||2027));
     const ownerRosterId=currentOwner(originalRosterId,round,traded,draftYear);
 
@@ -327,7 +331,7 @@ export async function POST(req:Request){
     const minePicks:Asset[]=[];
     for(let r=1;r<=draftRounds;r++){
       for(let s=1;s<=teams;s++){
-        const original=Number(draft.slot_to_roster_id?.[s]||s);
+        const original=originalOwner(s);
         const owner=currentOwner(original,r,traded,draftYear);
         if(owner!==myRosterId)continue;
         const base=pickAsset(market,draftYear,r,s,teams,superflex);

@@ -1,4 +1,5 @@
 import {ensureTursoSchema} from "@/lib/turso";
+import {LAST_TE_PLUS_DAY,standardFromTePlus} from "@/lib/ktc-feed";
 
 type SnapshotPlayer={name:string;position:string;team:string;value:number;tepValue:number};
 export type KtcHistoricalPoint={date:string;value:number};
@@ -146,7 +147,7 @@ export async function ktcMovement(days=30){
         group by player_name,position
       ),
       current_rows as (
-        select h.player_name,h.position,h.team,h.snapshot_date,h.value
+        select h.player_name,h.position,h.team,h.snapshot_date,h.value,h.tep_value
         from ktc_value_history h
         join current_dates d on d.player_name=h.player_name and d.position=h.position and d.current_date=h.snapshot_date
       ),
@@ -158,20 +159,20 @@ export async function ktcMovement(days=30){
         group by c.player_name,c.position
       )
       select c.player_name as name,c.position,c.team,c.value as current,b.value as previous,
-        (c.value-b.value) as change,
-        case when b.value>0 then ((c.value-b.value)*100.0/b.value) else null end as change_pct,
+        c.snapshot_date as current_date,c.tep_value as current_tep,b.tep_value as previous_tep,
         b.snapshot_date as baseline_date
       from current_rows c
       join baseline_dates d on d.player_name=c.player_name and d.position=c.position
-      join ktc_value_history b on b.player_name=c.player_name and b.position=c.position and b.snapshot_date=d.baseline_date
-      order by abs(case when b.value>0 then ((c.value-b.value)*100.0/b.value) else 0 end) desc`,
+      join ktc_value_history b on b.player_name=c.player_name and b.position=c.position and b.snapshot_date=d.baseline_date`,
     args:[Math.max(0,days)],
   });
-  return {latestDate,baselineDate:target,rows:result.rows.map((r:any)=>({
-    name:String(r.name),position:String(r.position),team:String(r.team||""),
-    current:Number(r.current)||0,previous:Number(r.previous)||0,change:Number(r.change)||0,
-    changePct:r.change_pct==null?null:Number(r.change_pct),baselineDate:String(r.baseline_date||target),
-  }))};
+  // Older tight end snapshots hold TE+ values; put both ends of the comparison on the standard scale.
+  const standard=(value:any,position:any,date:any,tep:any)=>position==="TE"&&tep!=null&&String(date)<=LAST_TE_PLUS_DAY?standardFromTePlus(Number(value)||0):Number(value)||0;
+  const moves=result.rows.map((r:any)=>{
+    const current=standard(r.current,r.position,r.current_date,r.current_tep),previous=standard(r.previous,r.position,r.baseline_date,r.previous_tep),change=current-previous;
+    return {name:String(r.name),position:String(r.position),team:String(r.team||""),current,previous,change,changePct:previous>0?change*100/previous:null,baselineDate:String(r.baseline_date||target)};
+  }).sort((a,b)=>Math.abs(b.changePct||0)-Math.abs(a.changePct||0));
+  return {latestDate,baselineDate:target,rows:moves};
 }
 
 export async function upsertYearlyPower(rows:{
