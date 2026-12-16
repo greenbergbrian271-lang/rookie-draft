@@ -1,7 +1,7 @@
 import {test,expect} from "@playwright/test";
 import {mockApi,signIn} from "./fixtures";
 
-test("Evaluate holds every scouting page, and retired addresses still lead somewhere",async({page})=>{
+test("Evaluate holds the scouting pages, and retired addresses still lead somewhere",async({page})=>{
   await mockApi(page);await signIn(page);
   await page.goto("/draft-day-board");
   await expect(page).toHaveURL(/\/draft-day$/);

@@ -2,7 +2,7 @@
 import {useEffect,useState} from "react";
 import Link from "next/link";
 import {usePathname,useRouter} from "next/navigation";
-import {Briefcase,Check,Home,RefreshCw,Search,Table2,TriangleAlert,UserSearch} from "lucide-react";
+import {Binoculars,Briefcase,Check,Home,RefreshCw,Table2,TriangleAlert,UserSearch} from "lucide-react";
 import {openPlayerSearch} from "@/components/GlobalPlayerSearch";
 import {schoolStyle} from "@/lib/school-colors";
 import {MobileSections} from "./nav";
@@ -80,7 +80,7 @@ return <><div className="tool-menubar" onMouseLeave={()=>setOpen(null)}>
     onMouseEnter={()=>open&&setOpen(g.label)}
   >
     <span className="tool-menu-label-wrap">
-      <span aria-hidden="true" className="tool-menu-icon">{groupIndex===0?<Briefcase size={17} strokeWidth={2.2}/>:groupIndex===1?<Search size={17} strokeWidth={2.2}/>:<Table2 size={17} strokeWidth={2.2}/>}</span>
+      <span aria-hidden="true" className="tool-menu-icon">{groupIndex===0?<Briefcase size={17} strokeWidth={2.2}/>:groupIndex===1?<Binoculars size={17} strokeWidth={2.2}/>:<Table2 size={17} strokeWidth={2.2}/>}</span>
       <strong className="tool-menu-label">{g.label.replace(/ Tools$/,"")}<span className="tool-menu-label-suffix"> Tools</span>{groupIndex===0&&declPending>0&&<span className="tool-menu-badge" aria-label={declPending+" new draft decisions"} style={{marginLeft:6,minWidth:18,height:18,padding:"0 5px",borderRadius:9,background:"var(--green)",color:"#04210f",fontSize:11,fontWeight:800,display:"inline-grid",placeItems:"center",verticalAlign:"middle"}}>{declPending}</span>}</strong>
     </span>
     <span className="tool-menu-caret">▾</span>

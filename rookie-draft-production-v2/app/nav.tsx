@@ -4,10 +4,10 @@ import {usePathname} from "next/navigation";
 import {useEffect,useRef,useState} from "react";
 const groups=[
   // In the order the work happens: find and watch players, grade them, rank them, then look things up.
-  {label:"Evaluate",links:[["/players-to-scout","Players to Scout"],["/watch-list","Watch List"],["/game-notes","Game Notes"],["/scouting","Scouting"],["/final-draft-board","Final Draft Board"],["/historical","Historical Rankings"],["/comps-database","Comps Database"],["/player-data","Player Data"],["/colleges","Colleges + Stats"],["/all-star-games","College All-Star Games"],["/scouting-glossary","Scouting Glossary"]]},
+  {label:"Evaluate",links:[["/players-to-scout","Players to Scout"],["/watch-list","Watch List"],["/game-notes","Game Notes"],["/scouting","Scouting"],["/final-draft-board","Final Draft Board"],["/historical","Historical Rankings"],["/comps-database","Comps Database"],["/colleges","Colleges + Stats"],["/all-star-games","College All-Star Games"],["/scouting-glossary","Scouting Glossary"]]},
   {label:"Draft",links:[["/draft-day","Draft Day"],["/nfl-draft-war-room","NFL Draft War Room"],["/dynasty-rosters","Dynasty Rosters"],["/league-intelligence","League Intelligence"]]},
   {label:"In-Season Management",links:[["/in-season-management","Overview"],["/in-season-management/lineups","Lineups & Matchups"],["/in-season-management/playoffs","Playoffs"],["/in-season-management/league-overview","League Overview"],["/in-season-management/waivers","Waivers"],["/in-season-management/guillotine","Guillotine"],["/in-season-management/players","Player Intelligence"],["/in-season-management/managers","Manager Cards"]]},
-  {label:"Data & Settings",links:[["/integrations","Integrations"],["/data-center","Data Center"],["/data-health","Data Health"],["/admin","Admin Access"]]}
+  {label:"Data & Settings",links:[["/player-data","Player Data"],["/integrations","Integrations"],["/data-center","Data Center"],["/data-health","Data Health"],["/admin","Admin Access"]]}
 ] as const;
 // Short labels so all four sections fit in the single mobile toolbar row.
 const SHORT:Record<string,string>={"Evaluate":"Evaluate","Draft":"Draft","In-Season Management":"Season","Data & Settings":"Data"};
