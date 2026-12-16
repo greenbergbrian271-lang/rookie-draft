@@ -179,4 +179,5 @@ Workbook styling must be scoped to its grid container. It must not leak into sur
 - **One selected state:** `--surface-hover` background, `--cyan` border, `--text` label. Position-colored tabs (Scouting, Player Data) are the exception. Green means success or completion, never "selected".
 - **Colors:** copies and near-copies of the shared colors now use the tokens. `scripts/brand-tokens.test.mjs` fails the build if a stylesheet copies a token's value.
 - **Corners** use `--radius-sm/md/lg`. **Smallest text** is 10px (9px in the tightest table labels).
-- **Not yet done:** In-Season Management text sizes, and the remaining inline layout styles in Draft Declarations.
+- **Buttons:** blue for the main action, including confirm buttons in dialogs. Green is kept for Watch Now, Game Finished and New Player Watched.
+- **Fonts:** `app/fonts.css` defines `--font-body` and `--font-display`. Four candidate sets can be tried with the "Aa Fonts" button, which only appears on preview deployments; production keeps the system font until one is chosen. Then delete the other sets, their packages and `components/FontPicker.tsx`.

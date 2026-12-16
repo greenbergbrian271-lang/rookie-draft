@@ -79,7 +79,7 @@ export default function NewPlayerWatchedModal({open,onClose,onDone,draftClass=20
         {queue.length?queue.map(id=>{const p=byId(id);return p?<div key={id}><span className="player-badge" style={schoolStyle(p.college)}>{p.name}</span><small>{p.position} · {p.college}</small><button onClick={()=>setQueue(q=>q.filter(x=>x!==id))}>Remove</button></div>:null}):<div className="watched-empty">No players queued yet</div>}
       </div>
       {msg&&<div className={"notice "+(complete?"success-note":"")}>{msg}</div>}
-      <div className="watched-footer"><button className="danger" disabled={busy} onClick={onClose}>{complete?"Done":"Cancel"}</button>{!complete&&<button className="success" disabled={busy||!queue.length} onClick={process}>{busy?"Processing…":"Process Queue"}</button>}</div>
+      <div className="watched-footer"><button className="danger" disabled={busy} onClick={onClose}>{complete?"Done":"Cancel"}</button>{!complete&&<button disabled={busy||!queue.length} onClick={process}>{busy?"Processing…":"Process Queue"}</button>}</div>
     </div>
   </div>
 }

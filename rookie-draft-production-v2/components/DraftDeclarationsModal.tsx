@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useMemo,useRef,useState} from "react";
 import {Search,ClipboardList,Users,ArrowLeft,ExternalLink,CheckCircle2,AlertTriangle,Plus,X,Settings,UserCheck,Undo2,Moon,RefreshCw,CalendarClock} from "lucide-react";
+import styles from "./DraftDeclarationsModal.module.css";
 import {useDraftClass} from "@/lib/use-draft-class";
 import {schoolStyle} from "@/lib/school-colors";
 
@@ -12,7 +13,7 @@ type Call="DECLARED"|"RETURNING"|"SKIP";
 type Evidence={outlet:string;url:string;headline:string;date:string;claim:string;kind:string;grounded:boolean};
 type Row={playerId:number;name:string;position:string;college:string;assessment:"DECLARED"|"RETURNING"|"UNDECIDED";confidence:string;summary:string;evidence:Evidence[];call:Call;source?:string;state?:"ok"|"error";message?:string};
 const LABEL:Record<string,string>={DECLARED:"Declared",RETURNING:"Returning",UNDECIDED:"No decision found",SKIP:"Skip"};
-const COLOR:Record<string,string>={DECLARED:"#34d399",RETURNING:"#fbbf24",UNDECIDED:"#8aa4c8",SKIP:"#8aa4c8"};
+const COLOR:Record<string,string>={DECLARED:"var(--green)",RETURNING:"var(--yellow)",UNDECIDED:"var(--muted)",SKIP:"var(--muted)"};
 const BATCH=8,CONCURRENCY=1,MIN_GAP_MS=2500,RATE_WAIT_MS=25000,POSITIONS=["QB","RB","WR","TE"];
 const isUrl=(s:string)=>/^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(s.trim());
 const norm=(s:string)=>(s||"").toLowerCase();
@@ -22,11 +23,11 @@ function PlayerPicker({options,value,onChange}:{options:Player[];value:string;on
  const chosen=options.find(p=>String(p.id)===value);
  const label=chosen?chosen.name+" · "+chosen.position+" · "+(chosen.college||"College TBD"):"";
  const list=options.filter(p=>!q.trim()||norm(p.name+" "+p.position+" "+(p.college||"")).includes(norm(q))).slice(0,60);
- return <div style={{position:"relative"}}>
+ return <div className={styles.picker}>
   <input value={open?q:label} placeholder="Search player, position, or college…" onFocus={()=>{setQ("");setOpen(true)}} onChange={e=>{setQ(e.target.value);setOpen(true)}} onBlur={()=>setTimeout(()=>setOpen(false),120)} onKeyDown={e=>{if(e.key==="Enter"&&list[0]){e.preventDefault();onChange(String(list[0].id));setOpen(false);(e.target as HTMLInputElement).blur()}if(e.key==="Escape"){setOpen(false);(e.target as HTMLInputElement).blur()}}}/>
-  {open&&<div style={{position:"absolute",zIndex:30,left:0,right:0,top:"calc(100% + 4px)",maxHeight:260,overflowY:"auto",background:"var(--panel)",border:"1px solid var(--line-strong)",borderRadius:10,boxShadow:"0 16px 40px rgba(0,0,0,.5)"}}>
-   {list.map(p=><div key={p.id} onMouseDown={e=>{e.preventDefault();onChange(String(p.id));setOpen(false)}} style={{padding:"8px 12px",cursor:"pointer",borderBottom:"1px solid var(--surface-hover)"}}><strong>{p.name}</strong><span className="muted" style={{fontSize:12}}> · {p.position} · {p.college||"College TBD"}</span></div>)}
-   {!list.length&&<div className="muted" style={{padding:12}}>No matching undecided players.</div>}
+  {open&&<div className={styles.pickerMenu}>
+   {list.map(p=><div key={p.id} onMouseDown={e=>{e.preventDefault();onChange(String(p.id));setOpen(false)}} className={styles.pickerOption}><strong>{p.name}</strong><span className={"muted "+styles.meta}> · {p.position} · {p.college||"College TBD"}</span></div>)}
+   {!list.length&&<div className={"muted "+styles.pad}>No matching undecided players.</div>}
   </div>}
  </div>;
 }
@@ -261,58 +262,57 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
  const hiddenCount=rows.length-visibleRows.length;
  const closeAll=()=>{if(!applying){cancel.current=true;onClose()}};
 
- return <div role="dialog" aria-modal="true" aria-labelledby="declarations-title" onMouseDown={e=>e.target===e.currentTarget&&closeAll()} className="dialog-backdrop"><div onMouseDown={e=>e.stopPropagation()} className="dialog-panel wide">
+ return <div role="dialog" aria-modal="true" aria-labelledby="declarations-title" onMouseDown={e=>e.target===e.currentTarget&&closeAll()} className="dialog-backdrop"><div onMouseDown={e=>e.stopPropagation()} className={"dialog-panel wide "+styles.root}>
   <div className="page-head"><div><div className="ey">GM Tools · {draftClass} class</div><h2 id="declarations-title">Draft Declarations</h2></div><button className="small ghost" disabled={applying} onClick={closeAll}>Close</button></div>
-  {mode!=="home"&&!applying&&<button className="small ghost" onClick={home} style={{marginBottom:12}}><ArrowLeft size={14}/> Back to options</button>}
+  {mode!=="home"&&!applying&&<button className={"small ghost "+styles.gapBottom} onClick={home}><ArrowLeft size={14}/> Back to options</button>}
 
-  {mode==="home"&&<><div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",margin:"0 0 12px"}}>
-    {tracker?<a className="button small" href={tracker} target="_blank" rel="noreferrer" style={{display:"inline-flex",gap:6,alignItems:"center"}}><ExternalLink size={14}/> {draftClass} Underclassmen Tracker</a>:<span className="muted">No underclassmen tracker link set for the {draftClass} class.</span>}
+  {mode==="home"&&<><div className={styles.toolbar}>
+    {tracker?<a className={"button small "+styles.inline} href={tracker} target="_blank" rel="noreferrer"><ExternalLink size={14}/> {draftClass} Underclassmen Tracker</a>:<span className="muted">No underclassmen tracker link set for the {draftClass} class.</span>}
     <button className="small ghost" aria-label="Underclassmen tracker settings" title="Underclassmen tracker link settings" onClick={()=>{setTrackerDraft(tracker);setTrackerErr("");setTrackerEdit(v=>!v)}}><Settings size={16}/></button>
    </div>
-   {trackerEdit&&<div className="card" style={{padding:12,marginBottom:12,display:"grid",gap:8}}>
-    <label style={{display:"grid",gap:4}}>Master underclassmen tracker link ({draftClass} class)<input value={trackerDraft} onChange={e=>setTrackerDraft(e.target.value)} placeholder="https://…" onKeyDown={e=>{if(e.key==="Enter"&&!trackerSaving)void saveTracker()}}/></label>
-    <p className="muted" style={{fontSize:12,margin:0}}>Saved per draft class, so next year you can paste a new link. Scans use this page as a starting point. Leave it blank to clear.</p>
+   {trackerEdit&&<div className={"card "+styles.panel}>
+    <label className={styles.field}>Master underclassmen tracker link ({draftClass} class)<input value={trackerDraft} onChange={e=>setTrackerDraft(e.target.value)} placeholder="https://…" onKeyDown={e=>{if(e.key==="Enter"&&!trackerSaving)void saveTracker()}}/></label>
+    <p className={"muted "+styles.note}>Saved per draft class, so next year you can paste a new link. Scans use this page as a starting point. Leave it blank to clear.</p>
     {trackerErr&&<div className="notice" role="alert">{trackerErr}</div>}
-    <div style={{display:"flex",gap:8}}><button className="small" disabled={trackerSaving} onClick={saveTracker}>{trackerSaving?"Saving…":"Save link"}</button><button className="small ghost" disabled={trackerSaving} onClick={()=>setTrackerEdit(false)}>Cancel</button></div>
-    <div style={{borderTop:"1px solid var(--line)",paddingTop:10,display:"grid",gap:8}}>
-     <strong style={{fontSize:14}}>Check these sources first</strong>
-     <p className="muted" style={{fontSize:12,margin:0}}>X accounts or pages read directly every night (and at the start of every scan), right after the tracker and before the general web search. Good for reporters who break return-to-school news. Returning calls still wait for your review.</p>
-     {prio.map((s:any)=><div key={s.id} style={{display:"grid",gap:4}}>
-      <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
-       <a href={s.url} target="_blank" rel="noreferrer" style={{display:"inline-flex",gap:4,alignItems:"center",fontWeight:700}}><ExternalLink size={12}/>{s.label}</a><span className="muted" style={{fontSize:12}}>{s.kind==="x"?"X account":"Web page"}</span>
-       <span style={{marginLeft:"auto",display:"flex",gap:6}}><button className="small ghost" disabled={!!prioBusy} onClick={()=>prioAction({action:"test",id:s.id},"test:"+s.id)}>{prioBusy==="test:"+s.id?"Checking…":"Test"}</button><button className="small ghost" disabled={!!prioBusy} onClick={()=>{void searchBack(s)}} title="Search older news for decisions (free)">{prioBusy==="back:"+s.id?"Searching…":"Search back"}</button><button className="small ghost" disabled={!!prioBusy} onClick={()=>prioAction({action:"remove",id:s.id},"rm:"+s.id)}>Remove</button></span>
+    <div className={styles.row}><button className="small" disabled={trackerSaving} onClick={saveTracker}>{trackerSaving?"Saving…":"Save link"}</button><button className="small ghost" disabled={trackerSaving} onClick={()=>setTrackerEdit(false)}>Cancel</button></div>
+    <div className={styles.section}>
+     <strong className={styles.cardTitle}>Check these sources first</strong>
+     <p className={"muted "+styles.note}>X accounts or pages read directly every night (and at the start of every scan), right after the tracker and before the general web search. Good for reporters who break return-to-school news. Returning calls still wait for your review.</p>
+     {prio.map((s:any)=><div key={s.id} className={styles.field}>
+      <div className={styles.rowWrapCenter}>
+       <a href={s.url} target="_blank" rel="noreferrer" className={styles.sourceLink}><ExternalLink size={12}/>{s.label}</a><span className={"muted "+styles.meta}>{s.kind==="x"?"X account":"Web page"}</span>
+       <span className={styles.rowEnd}><button className="small ghost" disabled={!!prioBusy} onClick={()=>prioAction({action:"test",id:s.id},"test:"+s.id)}>{prioBusy==="test:"+s.id?"Checking…":"Test"}</button><button className="small ghost" disabled={!!prioBusy} onClick={()=>{void searchBack(s)}} title="Search older news for decisions (free)">{prioBusy==="back:"+s.id?"Searching…":"Search back"}</button><button className="small ghost" disabled={!!prioBusy} onClick={()=>prioAction({action:"remove",id:s.id},"rm:"+s.id)}>Remove</button></span>
       </div>
-      {backProg?.id===s.id&&<span className="muted" style={{fontSize:12}} role="status">{backProg?.text}</span>}
-      {prioMsg?.id===s.id&&<span className="muted" style={{fontSize:12}} role="status">{prioMsg?.text}</span>}
+      {backProg?.id===s.id&&<span className={"muted "+styles.meta} role="status">{backProg?.text}</span>}
+      {prioMsg?.id===s.id&&<span className={"muted "+styles.meta} role="status">{prioMsg?.text}</span>}
      </div>)}
-     {!prio.length&&<span className="muted" style={{fontSize:12}}>None yet.</span>}
-     {!!prio.length&&<label className="muted" style={{fontSize:12,display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>Search back to <input type="date" value={backFrom||`${draftClass-1}-11-01`} max={new Date().toISOString().slice(0,10)} onChange={e=>setBackFrom(e.target.value)} style={{width:"auto"}}/> <span>Search back checks older news headlines one week at a time (free, no Gemini quota). X posts themselves can't be searched, so X accounts are covered through news coverage. Results go to the review table.</span></label>}
-     <div style={{display:"flex",gap:8}}><input style={{flex:1}} value={prioInput} onChange={e=>setPrioInput(e.target.value)} placeholder="@handle or https://link" onKeyDown={e=>{if(e.key==="Enter"&&!prioBusy&&prioInput.trim())void prioAction({action:"add",input:prioInput},"add")}}/><button className="small" disabled={!!prioBusy||!prioInput.trim()} onClick={()=>prioAction({action:"add",input:prioInput},"add")}>{prioBusy==="add"?"Adding…":"Add"}</button></div>
+     {!prio.length&&<span className={"muted "+styles.meta}>None yet.</span>}
+     {!!prio.length&&<label className={"muted "+styles.option}>Search back to <input type="date" value={backFrom||`${draftClass-1}-11-01`} max={new Date().toISOString().slice(0,10)} onChange={e=>setBackFrom(e.target.value)} className={styles.auto}/> <span>Search back checks older news headlines one week at a time (free, no Gemini quota). X posts themselves can't be searched, so X accounts are covered through news coverage. Results go to the review table.</span></label>}
+     <div className={styles.row}><input value={prioInput} onChange={e=>setPrioInput(e.target.value)} placeholder="@handle or https://link" onKeyDown={e=>{if(e.key==="Enter"&&!prioBusy&&prioInput.trim())void prioAction({action:"add",input:prioInput},"add")}} className={styles.grow}/><button className="small" disabled={!!prioBusy||!prioInput.trim()} onClick={()=>prioAction({action:"add",input:prioInput},"add")}>{prioBusy==="add"?"Adding…":"Add"}</button></div>
      {prioMsg?.id==="add"&&<div className="notice" role="alert">{prioMsg?.text}</div>}
     </div>
    </div>}
-   <div className="card" style={{padding:12,marginBottom:12,display:"grid",gap:8,borderColor:overnight?.pending?.length?"var(--green)":undefined}}>
-    <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap",justifyContent:"space-between"}}>
-     <strong style={{display:"inline-flex",gap:6,alignItems:"center"}}><Moon size={15}/>{overnight?.pending?.length?`Overnight check: ${overnight.pending.length} finding${overnight.pending.length===1?"":"s"} need${overnight.pending.length===1?"s":""} your review`:"Overnight check"}</strong>
-     <div style={{display:"flex",gap:8}}>
+   <div className={"card "+styles.panel+(overnight?.pending?.length?" "+styles.highlight:"")}>
+    <div className={styles.panelHead}>
+     <strong className={styles.inline}><Moon size={15}/>{overnight?.pending?.length?`Overnight check: ${overnight.pending.length} finding${overnight.pending.length===1?"":"s"} need${overnight.pending.length===1?"s":""} your review`:"Overnight check"}</strong>
+     <div className={styles.row}>
       {!!overnight?.pending?.length&&<button className="small success" onClick={reviewOvernight}>Review</button>}
       <button className="small ghost" disabled={runningNow} onClick={runOvernightNow} title="Run tonight's check now"><RefreshCw size={14}/> {runningNow?"Checking…":"Run now"}</button>
      </div>
     </div>
-    <span className="muted" style={{fontSize:12}}>Dec 1 – Jan 31: every ~3 hours it reads the underclassmen tracker and your priority sources; around 3 AM ET it also web-checks the rest (each about every other night). Declared players are saved automatically and show up in the Decision Timeline; Returning or uncertain findings wait here for your review.{overnight?.lastRun?.finishedAt?` Last run ${new Date(overnight.lastRun.finishedAt).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}: tracker ${overnight.lastRun.tracker?.ok?`matched ${overnight.lastRun.tracker.matched} of ${overnight.lastRun.tracker.count}`:"unreadable"} · ${overnight.lastRun.webSearched||0} web-checked ${overnight.lastRun.priority?.sources?` · your sources ${overnight.lastRun.priority.found} found`:""} · ${overnight.lastRun.autoDeclared||0} auto-declared · ${overnight.lastRun.newFindings||0} for review.`:" No run yet."}{overnight?.lastRun?.stopped?" "+overnight.lastRun.stopped:""}{overnight?.light?.finishedAt?` Last quick check ${new Date(overnight.light.finishedAt).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}: your sources ${overnight.light.priority?.found??0} found${overnight.light.priority?.failed?.length?" (couldn't read "+overnight.light.priority.failed.join(", ")+")":""}.`:""}</span>
-    {!!overnight?.lastRun?.errors?.length&&<span className="muted" style={{fontSize:12}}><AlertTriangle size={12}/> {overnight.lastRun.errors.slice(0,3).join(" · ")}</span>}
-    {overnightMsg&&<span className="muted" style={{fontSize:12}} role="status">{overnightMsg}</span>}
+    <span className={"muted "+styles.meta}>Dec 1 – Jan 31: every ~3 hours it reads the underclassmen tracker and your priority sources; around 3 AM ET it also web-checks the rest (each about every other night). Declared players are saved automatically and show up in the Decision Timeline; Returning or uncertain findings wait here for your review.{overnight?.lastRun?.finishedAt?` Last run ${new Date(overnight.lastRun.finishedAt).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}: tracker ${overnight.lastRun.tracker?.ok?`matched ${overnight.lastRun.tracker.matched} of ${overnight.lastRun.tracker.count}`:"unreadable"} · ${overnight.lastRun.webSearched||0} web-checked ${overnight.lastRun.priority?.sources?` · your sources ${overnight.lastRun.priority.found} found`:""} · ${overnight.lastRun.autoDeclared||0} auto-declared · ${overnight.lastRun.newFindings||0} for review.`:" No run yet."}{overnight?.lastRun?.stopped?" "+overnight.lastRun.stopped:""}{overnight?.light?.finishedAt?` Last quick check ${new Date(overnight.light.finishedAt).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}: your sources ${overnight.light.priority?.found??0} found${overnight.light.priority?.failed?.length?" (couldn't read "+overnight.light.priority.failed.join(", ")+")":""}.`:""}</span>
+    {!!overnight?.lastRun?.errors?.length&&<span className={"muted "+styles.meta}><AlertTriangle size={12}/> {overnight.lastRun.errors.slice(0,3).join(" · ")}</span>}
+    {overnightMsg&&<span className={"muted "+styles.meta} role="status">{overnightMsg}</span>}
    </div>
-   <style>{`.decl-tiles>button{padding:14px!important;display:flex!important;flex-direction:column;gap:6px;min-height:0}.decl-tiles h3{font-size:15px;margin:2px 0 0;line-height:1.25}.decl-tiles p{font-size:12.5px;line-height:1.35;margin:0}`}</style>
-   <div className="grid decl-tiles" style={{gridTemplateColumns:"repeat(auto-fit,minmax(178px,1fr))",gap:10}}>
-    <button className="card" style={{textAlign:"left",padding:18,display:"block",width:"100%",cursor:"pointer",borderColor:overnight?.feed?.newSince?"var(--green)":undefined}} onClick={()=>{void openTimeline()}}><CalendarClock size={18}/><h3>Decision Timeline</h3><p className="muted">{overnight?.feed?.newSince?<strong style={{color:"var(--green)"}}>{overnight.feed.newSince} new since your last check</strong>:"Every decision by date, newest first."}</p></button>
-    <button className="card" style={{textAlign:"left",padding:18,display:"block",width:"100%",cursor:"pointer"}} onClick={()=>setMode("scan")}><Search size={18}/><h3>Scan for draft decisions</h3><p className="muted">Search trusted sources now and review what it finds.</p></button>
-    <button className="card" style={{textAlign:"left",padding:18,display:"block",width:"100%",cursor:"pointer"}} onClick={()=>setMode("manual")}><ClipboardList size={18}/><h3>Manual Draft Declaration</h3><p className="muted">Enter players and their status; sources teach future scans.</p></button>
-    <button className="card" style={{textAlign:"left",padding:18,display:"block",width:"100%",cursor:"pointer"}} onClick={()=>{setSearch("");setMode("undecided")}}><Users size={18}/><h3>View Undecided Players</h3><p className="muted">{busy?"Loading…":`${undecidedAll.length} undecided · ${declared.size?current.length-undecidedAll.length:0} declared`}</p></button>
-    <button className="card" style={{textAlign:"left",padding:18,display:"block",width:"100%",cursor:"pointer"}} onClick={()=>{setDecidedSearch("");setDecidedTab("DECLARED");setOtOpen(false);setDecidedMsg(null);setMode("decided");void loadDecided()}}><UserCheck size={18}/><h3>View Decided Players</h3><p className="muted">Everyone declared or returning; overturn a call.</p></button>
+   <div className={"grid "+styles.tiles}>
+    <button className={"card "+styles.tile+(overnight?.feed?.newSince?" "+styles.highlight:"")} onClick={()=>{void openTimeline()}}><CalendarClock size={18}/><h3>Decision Timeline</h3><p className="muted">{overnight?.feed?.newSince?<strong className={styles.good}>{overnight.feed.newSince} new since your last check</strong>:"Every decision by date, newest first."}</p></button>
+    <button className={"card "+styles.tile} onClick={()=>setMode("scan")}><Search size={18}/><h3>Scan for draft decisions</h3><p className="muted">Search trusted sources now and review what it finds.</p></button>
+    <button className={"card "+styles.tile} onClick={()=>setMode("manual")}><ClipboardList size={18}/><h3>Manual Draft Declaration</h3><p className="muted">Enter players and their status; sources teach future scans.</p></button>
+    <button className={"card "+styles.tile} onClick={()=>{setSearch("");setMode("undecided")}}><Users size={18}/><h3>View Undecided Players</h3><p className="muted">{busy?"Loading…":`${undecidedAll.length} undecided · ${declared.size?current.length-undecidedAll.length:0} declared`}</p></button>
+    <button className={"card "+styles.tile} onClick={()=>{setDecidedSearch("");setDecidedTab("DECLARED");setOtOpen(false);setDecidedMsg(null);setMode("decided");void loadDecided()}}><UserCheck size={18}/><h3>View Decided Players</h3><p className="muted">Everyone declared or returning; overturn a call.</p></button>
     
    </div>
-   <p className="muted" style={{fontSize:12,margin:"10px 0 0"}}>Declared saves the status only. Returning moves the player and his scouting report to {draftClass+1}, so it always waits for your approval.</p></>}
+   <p className={"muted "+styles.noteBelow}>Declared saves the status only. Returning moves the player and his scouting report to {draftClass+1}, so it always waits for your approval.</p></>}
 
   {mode==="timeline"&&(()=>{
    const items=[...decided.declared.map((d:any)=>({...d,decision:"DECLARED",at:String(d.decidedAt||d.updatedAt||""),allStar:Array.isArray(d.notes)&&d.notes.length>0&&d.notes.every((n:string)=>/^All-Star invite/.test(n)),auto:/Overnight check/.test(d.note||"")})),...decided.returning.map((r:any)=>({...r,decision:"RETURNING",at:String(r.movedAt||""),allStar:false,auto:false}))]
@@ -325,34 +325,34 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
    let dividerShown=false;
    return <>
     <h3>Decision Timeline <span className="muted">· {draftClass} class{timelineSeen?` · ${newCount} new since ${new Date(timelineSeen).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}`:""}</span></h3>
-    <div style={{display:"flex",gap:6,flexWrap:"wrap",margin:"6px 0 12px"}}>{([["ALL","All"],["DECLARED","Declared"],["RETURNING","Returning"],["AUTO","Found automatically"]] as const).map(([k,l])=><button key={k} className={"small"+(timelineFilter===k?"":" ghost")} onClick={()=>setTimelineFilter(k)}>{l}</button>)}</div>
+    <div className={styles.filters}>{([["ALL","All"],["DECLARED","Declared"],["RETURNING","Returning"],["AUTO","Found automatically"]] as const).map(([k,l])=><button key={k} className={"small"+(timelineFilter===k?"":" ghost")} onClick={()=>setTimelineFilter(k)}>{l}</button>)}</div>
     {decidedBusy&&<p className="muted">Loading…</p>}
     {!decidedBusy&&!items.length&&<p className="muted">No decisions recorded yet.</p>}
-    <div style={{maxHeight:"58vh",overflowY:"auto"}}>{days.map(d=><div key={d.label} style={{marginBottom:14}}>
-     <div className="ey" style={{position:"sticky",top:0,background:"var(--sidebar)",padding:"4px 0",zIndex:1}}>{d.label}</div>
+    <div className={styles.timeline}>{days.map(d=><div key={d.label} className={styles.day}>
+     <div className={"ey "+styles.dayHead}>{d.label}</div>
      {d.list.map((x:any)=>{const isNew=x.ts>seenTs;const divider=!isNew&&!dividerShown&&timelineSeen&&newCount>0;if(divider)dividerShown=true;return <div key={x.decision+x.playerId}>
-      {divider&&<div className="muted" style={{fontSize:12,borderTop:"1px dashed var(--line-strong)",margin:"8px 0",paddingTop:6}}>Your last check · everything above is new</div>}
-      <div className="card" style={{padding:10,marginBottom:6,display:"flex",gap:10,alignItems:"flex-start",borderColor:isNew&&timelineSeen?"var(--green)":undefined}}>
-       {x.headshotUrl?<img src={x.headshotUrl} alt="" width={36} height={36} style={{borderRadius:18,objectFit:"cover",background:"var(--panel2)",flex:"0 0 auto"}} onError={e=>{(e.currentTarget as HTMLImageElement).style.visibility="hidden"}}/>:<div style={{width:36,height:36,flex:"0 0 auto"}}/>}
-       <div style={{flex:1,minWidth:0}}>
-        <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"}}>
+      {divider&&<div className={"muted "+styles.lastVisit}>Your last check · everything above is new</div>}
+      <div className={"card "+styles.entry+(isNew&&timelineSeen?" "+styles.highlight:"")}>
+       {x.headshotUrl?<img src={x.headshotUrl} alt="" width={36} height={36} onError={e=>{(e.currentTarget as HTMLImageElement).style.visibility="hidden"}} className={styles.photo}/>:<div className={styles.photoBlank}/>}
+       <div className={styles.body}>
+        <div className={styles.entryHead}>
          <strong>{x.name}</strong><span className="muted">{x.position} · {x.college}</span>
-         <span style={{fontSize:11,fontWeight:800,padding:"1px 7px",borderRadius:9,background:x.decision==="DECLARED"?"#34d39922":"#fbbf2422",color:COLOR[x.decision]}}>{x.allStar?"All-Star invite":LABEL[x.decision]}</span>
-         {x.auto&&<span style={{fontSize:11,padding:"1px 7px",borderRadius:9,border:"1px solid var(--line-strong)"}} title="Saved by the overnight check"><Moon size={10}/> Overnight</span>}
-         {isNew&&timelineSeen&&<span style={{fontSize:11,fontWeight:800,color:"var(--green)"}}>NEW</span>}
-         <span className="muted" style={{fontSize:12,marginLeft:"auto"}}>{new Date(x.ts).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}</span>
+         <span className={styles.tag+" "+(x.decision==="DECLARED"?styles.tagDeclared:styles.tagReturning)}>{x.allStar?"All-Star invite":LABEL[x.decision]}</span>
+         {x.auto&&<span title="Saved by the overnight check" className={styles.tag}><Moon size={10}/> Overnight</span>}
+         {isNew&&timelineSeen&&<span className={styles.newTag}>NEW</span>}
+         <span className={"muted "+styles.metaEnd}>{new Date(x.ts).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}</span>
         </div>
-        {x.note&&<div className="muted" style={{fontSize:12,marginTop:2}}>{x.note}</div>}
-        {!!x.sources?.length&&<div style={{display:"flex",gap:10,flexWrap:"wrap",marginTop:4,fontSize:12}}>{x.sources.slice(0,4).map((src:any,i:number)=><a key={i} href={src.url} target="_blank" rel="noreferrer" style={{display:"inline-flex",gap:4,alignItems:"center"}}><ExternalLink size={11}/>{src.outlet||"Source"}</a>)}</div>}
+        {x.note&&<div className={"muted "+styles.metaClose}>{x.note}</div>}
+        {!!x.sources?.length&&<div className={styles.sources}>{x.sources.slice(0,4).map((src:any,i:number)=><a key={i} href={src.url} target="_blank" rel="noreferrer" className={styles.link}><ExternalLink size={11}/>{src.outlet||"Source"}</a>)}</div>}
        </div>
       </div></div>})}
     </div>)}</div>
-    <p className="muted" style={{fontSize:12}}>Wrong call? Use View Decided Players to overturn it.</p>
+    <p className={"muted "+styles.meta}>Wrong call? Use View Decided Players to overturn it.</p>
    </>})()}
 
   {mode==="undecided"&&<><h3>Undecided players <span className="muted">· {undecided.length}</span></h3><p className="muted">{draftClass} players with no recorded decision.</p>
    <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search player, position, or college…"/>
-   <div style={{maxHeight:420,overflowY:"auto",marginTop:12}}>{undecided.map(p=><div key={p.id} className="card" style={{padding:10,marginBottom:6,display:"flex",justifyContent:"space-between",gap:12,alignItems:"center"}}><div><strong>{p.name}</strong><div className="muted" style={{fontSize:12}}>{p.position} · {p.college||"College not set"}</div></div><button className="small" onClick={()=>{setEntries([{playerId:String(p.id),decision:"DECLARED",source:""}]);setMode("manual");setPhase("intro")}}>Record decision</button></div>)}{!busy&&!undecided.length&&<p className="muted">No undecided players match.</p>}</div></>}
+   <div className={styles.undecidedList}>{undecided.map(p=><div key={p.id} className={"card "+styles.undecided}><div><strong>{p.name}</strong><div className={"muted "+styles.meta}>{p.position} · {p.college||"College not set"}</div></div><button className="small" onClick={()=>{setEntries([{playerId:String(p.id),decision:"DECLARED",source:""}]);setMode("manual");setPhase("intro")}}>Record decision</button></div>)}{!busy&&!undecided.length&&<p className="muted">No undecided players match.</p>}</div></>}
 
   {mode==="decided"&&(()=>{
    const full=decidedTab==="DECLARED"?decided.declared:decided.returning;
@@ -360,41 +360,41 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
    const otList=full.filter(p=>!otSearch.trim()||norm(p.name+" "+p.position+" "+(p.college||"")).includes(norm(otSearch)));
    const toLabel=decidedTab==="DECLARED"?"Returning":"Declared";
    return <div>
-    <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}>
-     <h3 style={{margin:0}}>Decided players <span className="muted">· {draftClass} class</span></h3>
-     <button className="small ghost" onClick={openOverturn} disabled={!decided.declared.length&&!decided.returning.length} style={{display:"inline-flex",gap:6,alignItems:"center"}}><Undo2 size={14}/> Overturn Decision</button>
+    <div className={styles.listHead}>
+     <h3 className={styles.flush}>Decided players <span className="muted">· {draftClass} class</span></h3>
+     <button className={"small ghost "+styles.inline} onClick={openOverturn} disabled={!decided.declared.length&&!decided.returning.length}><Undo2 size={14}/> Overturn Decision</button>
     </div>
-    <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",margin:"12px 0"}}>
-     <button className={decidedTab==="DECLARED"?"small":"small ghost"} style={{display:"inline-flex",gap:8,alignItems:"center"}} onClick={()=>setDecidedTab("DECLARED")}>Declared <b style={{opacity:.85}}>{decided.declared.length}</b></button>
-     <button className={decidedTab==="RETURNING"?"small":"small ghost"} style={{display:"inline-flex",gap:8,alignItems:"center"}} onClick={()=>setDecidedTab("RETURNING")}>Returning <b style={{opacity:.85}}>{decided.returning.length}</b></button>
-     <input style={{maxWidth:320}} value={decidedSearch} onChange={e=>setDecidedSearch(e.target.value)} placeholder="Search player or college…"/>
+    <div className={styles.tabs}>
+     <button className={(decidedTab==="DECLARED"?"small":"small ghost")+" "+styles.count} onClick={()=>setDecidedTab("DECLARED")}>Declared <b className={styles.countValue}>{decided.declared.length}</b></button>
+     <button className={(decidedTab==="RETURNING"?"small":"small ghost")+" "+styles.count} onClick={()=>setDecidedTab("RETURNING")}>Returning <b className={styles.countValue}>{decided.returning.length}</b></button>
+     <input value={decidedSearch} onChange={e=>setDecidedSearch(e.target.value)} placeholder="Search player or college…" className={styles.search}/>
     </div>
-    <p className="muted" style={{fontSize:12}}>{decidedTab==="DECLARED"?"Players marked as declared, including accepted all-star invites. Click a source to see what the decision was based on.":"Players who returned to school and moved to the "+(draftClass+1)+" class. Click a source to see what the decision was based on."}</p>
-    {decidedMsg&&<div className="notice" role={decidedMsg.type==="err"?"alert":"status"} style={{marginBottom:10,borderColor:decidedMsg.type==="ok"?"var(--green)":undefined}}>{decidedMsg.text}</div>}
+    <p className={"muted "+styles.meta}>{decidedTab==="DECLARED"?"Players marked as declared, including accepted all-star invites. Click a source to see what the decision was based on.":"Players who returned to school and moved to the "+(draftClass+1)+" class. Click a source to see what the decision was based on."}</p>
+    {decidedMsg&&<div role={decidedMsg.type==="err"?"alert":"status"} className={"notice "+styles.gapBottomSmall+(decidedMsg.type==="ok"?" "+styles.highlight:"")}>{decidedMsg.text}</div>}
     <div className="columns scout-queue-columns">{POSITIONS.map(pos=>{const col=list.filter(p=>p.position===pos);return <div className={"col scout-col scout-col-"+pos.toLowerCase()} key={pos}><h3>{pos}<span>{col.length}</span></h3><div className="list">
      {col.map(p=><div key={p.playerId} className="pros college-card scouting-player-card" style={{...schoolStyle(p.college),marginBottom:8}}>{p.headshotUrl?<img className="player-headshot" src={p.headshotUrl} alt="" onError={e=>{(e.currentTarget as HTMLImageElement).style.display="none"}}/>:<div className="player-headshot player-headshot-fallback">{p.name.split(" ").map(x=>x[0]).slice(0,2).join("")}</div>}<div className="player-card-copy"><span className="name">{p.name}</span><div className="college-card-school">{p.college||"College not set"}{p.jersey?` · #${p.jersey}`:""}</div>
-      <div className="college-card-school" style={{display:"flex",flexWrap:"wrap",gap:"2px 10px",marginTop:2}}>{(p.sources&&p.sources.length)?p.sources.slice(0,4).map(s=><a key={s.url} href={s.url} target="_blank" rel="noreferrer" title={s.headline||s.url} style={{color:"inherit",textDecoration:"underline",textUnderlineOffset:2,whiteSpace:"nowrap"}}>{s.outlet} ↗</a>):<span style={{opacity:.8}}>{p.note||"No source saved"}</span>}</div></div></div>)}
+      <div className={"college-card-school "+styles.school}>{(p.sources&&p.sources.length)?p.sources.slice(0,4).map(s=><a key={s.url} href={s.url} target="_blank" rel="noreferrer" title={s.headline||s.url} className={styles.inheritLink}>{s.outlet} ↗</a>):<span className={styles.soft}>{p.note||"No source saved"}</span>}</div></div></div>)}
      {!col.length&&<div className="empty">{decidedBusy?"Loading…":"No players."}</div>}
     </div></div>})}</div>
-    {otOpen&&<div role="dialog" aria-modal="true" aria-label="Overturn decision" style={{position:"fixed",inset:0,zIndex:1700,display:"grid",placeItems:"center",background:"rgba(2,6,18,.7)",padding:16}} onClick={e=>{if(e.target===e.currentTarget&&!otBusy)setOtOpen(false)}}>
-     <div className="card" style={{width:"min(640px,100%)",maxHeight:"88vh",overflowY:"auto",padding:"20px 22px",display:"flex",flexDirection:"column",gap:16}}>
-      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}><h3 style={{margin:0}}>Overturn decision</h3><button className="small ghost" aria-label="Close" disabled={otBusy} onClick={()=>setOtOpen(false)}><X size={16}/></button></div>
-      <p className="muted" style={{margin:0,fontSize:13}}>Pick the players who changed their mind. They will be switched from <b>{decidedTab==="DECLARED"?"Declared":"Returning"}</b> to <b>{toLabel}</b>{decidedTab==="DECLARED"?`, moving them and their scouting reports to the ${draftClass+1} class.`:`, moving them back to the ${draftClass} class with their scouting reports restored.`} To switch the other direction, change the tab first.</p>
-      <div style={{display:"flex",gap:8}}>
+    {otOpen&&<div role="dialog" aria-modal="true" aria-label="Overturn decision" onClick={e=>{if(e.target===e.currentTarget&&!otBusy)setOtOpen(false)}} className={styles.confirmBackdrop}>
+     <div className={"card "+styles.confirm}>
+      <div className={styles.spread}><h3 className={styles.flush}>Overturn decision</h3><button className="small ghost" aria-label="Close" disabled={otBusy} onClick={()=>setOtOpen(false)}><X size={16}/></button></div>
+      <p className={"muted "+styles.confirmText}>Pick the players who changed their mind. They will be switched from <b>{decidedTab==="DECLARED"?"Declared":"Returning"}</b> to <b>{toLabel}</b>{decidedTab==="DECLARED"?`, moving them and their scouting reports to the ${draftClass+1} class.`:`, moving them back to the ${draftClass} class with their scouting reports restored.`} To switch the other direction, change the tab first.</p>
+      <div className={styles.row}>
        <button className={decidedTab==="DECLARED"?"small":"small ghost"} disabled={otBusy} onClick={()=>{setDecidedTab("DECLARED");setOtSel([]);setOtResults({})}}>Declared → Returning</button>
        <button className={decidedTab==="RETURNING"?"small":"small ghost"} disabled={otBusy} onClick={()=>{setDecidedTab("RETURNING");setOtSel([]);setOtResults({})}}>Returning → Declared</button>
       </div>
       <input value={otSearch} onChange={e=>setOtSearch(e.target.value)} placeholder="Search player or college…"/>
-      <div style={{display:"flex",flexDirection:"column",gap:6,maxHeight:"40vh",overflowY:"auto",paddingRight:4}}>
-       {otList.map(p=>{const on=otSel.includes(p.playerId),res=otResults[p.playerId];return <label key={p.playerId} style={{display:"flex",flexDirection:"row",alignItems:"center",justifyContent:"flex-start",gap:12,width:"100%",boxSizing:"border-box",padding:"9px 12px",borderRadius:10,cursor:"pointer",border:"1px solid "+(on?"rgba(96,165,250,.7)":"rgba(148,163,184,.18)"),background:on?"rgba(59,130,246,.18)":"rgba(15,23,42,.5)"}}>
-        <input type="checkbox" checked={on} disabled={otBusy} onChange={()=>setOtSel(sel=>on?sel.filter(id=>id!==p.playerId):[...sel,p.playerId])} style={{width:18,height:18,minWidth:18,flex:"0 0 18px",margin:0,padding:0}}/>
-        <span style={{flex:"1 1 auto",minWidth:0,display:"flex",flexWrap:"wrap",alignItems:"baseline",columnGap:10}}><b style={{whiteSpace:"nowrap"}}>{p.name}</b><span className="muted" style={{fontSize:13}}>{p.position} · {p.college||"College not set"}</span></span>
-        {res&&<span style={{flex:"0 0 auto",fontSize:12,color:res.ok?"var(--green)":"var(--red)",maxWidth:"45%",textAlign:"right"}}>{res.text}</span>}
+      <div className={styles.confirmList}>
+       {otList.map(p=>{const on=otSel.includes(p.playerId),res=otResults[p.playerId];return <label key={p.playerId} className={styles.choice+(on?" "+styles.choiceOn:"")}>
+        <input type="checkbox" checked={on} disabled={otBusy} onChange={()=>setOtSel(sel=>on?sel.filter(id=>id!==p.playerId):[...sel,p.playerId])} className={styles.checkbox}/>
+        <span className={styles.confirmName}><b className={styles.nowrap}>{p.name}</b><span className={"muted "+styles.text}>{p.position} · {p.college||"College not set"}</span></span>
+        {res&&<span className={styles.result+" "+(res.ok?styles.good:styles.bad)}>{res.text}</span>}
        </label>})}
        {!otList.length&&<div className="empty">No players.</div>}
       </div>
-      <label style={{display:"flex",flexDirection:"column",gap:6,fontSize:13}}>Source for the new decision (optional)<input value={otSource} onChange={e=>setOtSource(e.target.value)} placeholder="https://… link to the report or the player's announcement"/></label>
-      <div style={{display:"flex",gap:10,justifyContent:"flex-end",paddingTop:4}}>
+      <label className={styles.confirmField}>Source for the new decision (optional)<input value={otSource} onChange={e=>setOtSource(e.target.value)} placeholder="https://… link to the report or the player's announcement"/></label>
+      <div className={styles.confirmActions}>
        <button className="small ghost" disabled={otBusy} onClick={()=>setOtOpen(false)}>Cancel</button>
        <button className="small" disabled={!otSel.length||otBusy} onClick={runOverturn}>{otBusy?"Working…":otSel.length?`Overturn ${otSel.length} player${otSel.length===1?"":"s"} to ${toLabel}`:`Overturn to ${toLabel}`}</button>
       </div>
@@ -404,39 +404,39 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
 
   {mode==="scan"&&phase==="intro"&&<div>
    <p className="muted">Step 1 reads your master underclassmen tracker link (gear icon on the previous screen) and marks anyone listed there. Step 2 searches the news for each player and reads headlines from NFL.com, ESPN, CBS Sports, On3, 247Sports and the other trusted outlets, but only for players the tracker did not list. Speculation and mock drafts don't count. Nothing is saved until you approve it.</p>
-   <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap",margin:"12px 0"}}><label style={{display:"flex",gap:8,alignItems:"center"}}>Position<select value={scope} onChange={e=>setScope(e.target.value)}><option value="ALL">All ({undecidedAll.length})</option>{positions.map(p=><option key={p} value={p}>{p} ({undecidedAll.filter(x=>x.position===p).length})</option>)}</select></label><button disabled={busy||!scanTargets.length} onClick={runScan}>Scan {scanTargets.length} player{scanTargets.length===1?"":"s"}</button></div>
-   <p className="muted" style={{fontSize:12}}>The tracker step takes seconds. The search step, for players the tracker does not list, takes about {Math.max(1,Math.ceil(scanTargets.length/BATCH/CONCURRENCY*0.05))}–{Math.max(2,Math.ceil(scanTargets.length/BATCH/CONCURRENCY*0.1))} minutes if nobody is on the tracker. Keep this window open.</p></div>}
+   <div className={styles.scanControls}><label className={styles.rowCenter}>Position<select value={scope} onChange={e=>setScope(e.target.value)}><option value="ALL">All ({undecidedAll.length})</option>{positions.map(p=><option key={p} value={p}>{p} ({undecidedAll.filter(x=>x.position===p).length})</option>)}</select></label><button disabled={busy||!scanTargets.length} onClick={runScan}>Scan {scanTargets.length} player{scanTargets.length===1?"":"s"}</button></div>
+   <p className={"muted "+styles.meta}>The tracker step takes seconds. The search step, for players the tracker does not list, takes about {Math.max(1,Math.ceil(scanTargets.length/BATCH/CONCURRENCY*0.05))}–{Math.max(2,Math.ceil(scanTargets.length/BATCH/CONCURRENCY*0.1))} minutes if nobody is on the tracker. Keep this window open.</p></div>}
 
-  {mode==="scan"&&phase==="running"&&<div><h3>{stage==="tracker"?"Checking the underclassmen tracker…":"Searching news from NFL.com, ESPN, CBS and other trusted outlets…"}</h3><div style={{height:10,borderRadius:6,background:"var(--panel)",border:"1px solid var(--line)",overflow:"hidden",margin:"10px 0"}}><div style={{height:"100%",width:`${progress.total?progress.done/progress.total*100:0}%`,background:"var(--cyan)",transition:"width .3s"}}/></div><p className="muted">{rateWait?"The search service asked us to slow down. Pausing about 25 seconds, then continuing.":stage==="tracker"?"Reading the master tracker first.":progress.done+" of "+progress.total+" remaining players searched (players found on the tracker are already done)"}{stage==="search"&&progress.done>=BATCH&&startedAt?` · about ${Math.max(1,Math.ceil((Date.now()-startedAt)/progress.done*(progress.total-progress.done)/60000))} min left`:""}</p><p className="muted" style={{fontSize:12}}>Keep this popup open; closing it cancels the scan. You can use other browser tabs meanwhile.</p><button className="ghost small" onClick={()=>{cancel.current=true;setPhase("intro")}}>Cancel</button></div>}
+  {mode==="scan"&&phase==="running"&&<div><h3>{stage==="tracker"?"Checking the underclassmen tracker…":"Searching news from NFL.com, ESPN, CBS and other trusted outlets…"}</h3><div className={styles.progress}><div style={{height:"100%",width:`${progress.total?progress.done/progress.total*100:0}%`,background:"var(--cyan)",transition:"width .3s"}}/></div><p className="muted">{rateWait?"The search service asked us to slow down. Pausing about 25 seconds, then continuing.":stage==="tracker"?"Reading the master tracker first.":progress.done+" of "+progress.total+" remaining players searched (players found on the tracker are already done)"}{stage==="search"&&progress.done>=BATCH&&startedAt?` · about ${Math.max(1,Math.ceil((Date.now()-startedAt)/progress.done*(progress.total-progress.done)/60000))} min left`:""}</p><p className={"muted "+styles.meta}>Keep this popup open; closing it cancels the scan. You can use other browser tabs meanwhile.</p><button className="ghost small" onClick={()=>{cancel.current=true;setPhase("intro")}}>Cancel</button></div>}
 
-  {mode==="manual"&&phase!=="review"&&<div style={{display:"grid",gap:10}}>
+  {mode==="manual"&&phase!=="review"&&<div className={styles.manualList}>
    <p className="muted">Add each player and his status. Source is optional; a link's site is remembered so future scans check it too.</p>
-   {entries.map((e,i)=><div key={i} style={{display:"grid",gridTemplateColumns:"minmax(200px,2fr) minmax(140px,1fr) minmax(200px,2fr) auto",gap:8,alignItems:"center"}}>
+   {entries.map((e,i)=><div key={i} className={styles.manualRow}>
     <PlayerPicker value={e.playerId} onChange={id=>setEntries(es=>es.map((x,j)=>j===i?{...x,playerId:id}:x))} options={undecidedAll.filter(p=>String(p.id)===e.playerId||!entries.some((x,j)=>j!==i&&x.playerId===String(p.id)))}/>
     <select value={e.decision} onChange={ev=>setEntries(es=>es.map((x,j)=>j===i?{...x,decision:ev.target.value as any}:x))}><option value="DECLARED">Declared</option><option value="RETURNING">Returning</option></select>
     <input value={e.source} onChange={ev=>setEntries(es=>es.map((x,j)=>j===i?{...x,source:ev.target.value}:x))} placeholder="Source URL or note (optional)"/>
     <button className="small ghost" aria-label="Remove row" disabled={entries.length===1} onClick={()=>setEntries(es=>es.filter((_,j)=>j!==i))}><X size={14}/></button></div>)}
-   <div style={{display:"flex",gap:10,flexWrap:"wrap"}}><button className="ghost small" onClick={()=>setEntries(es=>[...es,{playerId:"",decision:"DECLARED",source:""}])}><Plus size={14}/> Add another player</button><button onClick={buildManualReview}>Review before applying</button></div></div>}
+   <div className={styles.rowWrap}><button className="ghost small" onClick={()=>setEntries(es=>[...es,{playerId:"",decision:"DECLARED",source:""}])}><Plus size={14}/> Add another player</button><button onClick={buildManualReview}>Review before applying</button></div></div>}
 
   {phase==="review"&&mode!=="home"&&mode!=="undecided"&&<div>
    <h3>Review {fromOvernight?"overnight findings":reviewKind==="scan"?"scan results":"your entries"} <span className="muted">· {rows.filter(r=>r.assessment!=="UNDECIDED").length} with a decision{reviewKind==="scan"&&!fromOvernight?` of ${rows.length} scanned`:""}</span></h3>
    <p className="muted">Check each player and source, change the final call if you disagree, then apply. Rows set to Skip are left untouched.</p>
-   {scanNotes.map((n,i)=><div key={i} className="notice" style={{marginBottom:8}}><AlertTriangle size={14}/> {n}</div>)}
-   <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}>
-    <thead><tr style={{textAlign:"left"}}><th style={{padding:8}}>Player</th><th style={{padding:8}}>Assessment</th><th style={{padding:8,minWidth:300}}>Sources</th><th style={{padding:8}}>Your call</th></tr></thead>
-    <tbody>{visibleRows.map(r=><tr key={r.playerId} style={{borderTop:"1px solid var(--line)",verticalAlign:"top",opacity:r.state==="ok"?.6:1}}>
-     <td style={{padding:8}}><span className="player-badge" style={schoolStyle(r.college)}>{r.name}</span><div className="muted" style={{fontSize:12,marginTop:4}}>{r.position} · {r.college||"College TBD"}</div></td>
-     <td style={{padding:8}}><strong style={{color:COLOR[r.assessment]}}>{LABEL[r.assessment]}</strong>{r.confidence!=="None"&&<div className="muted" style={{fontSize:12}}>{r.confidence==="Manual"?"Entered by you":r.confidence+" confidence"}</div>}{r.summary&&r.assessment!=="UNDECIDED"&&reviewKind==="scan"&&<div className="muted" style={{fontSize:12,marginTop:4}}>{r.summary}</div>}</td>
-     <td style={{padding:8}}>{r.evidence.length?r.evidence.map((e,i)=><div key={i} style={{marginBottom:6}}>{e.url?<a href={e.url} target="_blank" rel="noreferrer" style={{display:"inline-flex",gap:4,alignItems:"center"}}><strong>{e.outlet}</strong><ExternalLink size={12}/></a>:<strong>{e.outlet}</strong>}{e.date&&<span className="muted"> · {e.date}</span>}{e.kind==="social"&&<span className="muted"> · confirm it's his own account</span>}{e.kind!=="manual"&&!e.grounded&&<span style={{color:"var(--yellow)"}}> · not confirmed by search</span>}{(e.headline||e.claim)&&<div className="muted" style={{fontSize:12}}>{e.headline||e.claim}</div>}</div>):<span className="muted">{reviewKind==="scan"?"No qualifying source":"No source given"}</span>}</td>
-     <td style={{padding:8,minWidth:150}}><select value={r.call} disabled={applying||r.state==="ok"} onChange={e=>setCall(r.playerId,e.target.value as Call)}><option value="DECLARED">Declared</option><option value="RETURNING">Returning → {draftClass+1}</option><option value="SKIP">Skip</option></select>{r.state==="ok"&&<div style={{color:"var(--green)",fontSize:12,marginTop:4}}><CheckCircle2 size={12}/> {r.message}</div>}{r.state==="error"&&<div style={{color:"var(--red)",fontSize:12,marginTop:4}}>{r.message}</div>}</td></tr>)}</tbody></table></div>
-   {!visibleRows.length&&<p className="muted" style={{marginTop:12}}>{reviewKind==="scan"?"No decisions were found in trusted sources for this group yet.":""}</p>}
-   {hiddenCount>0&&<button className="small ghost" style={{marginTop:10}} onClick={()=>setShowUndecided(true)}>Show {hiddenCount} player{hiddenCount===1?"":"s"} with no decision found</button>}
-   {showUndecided&&rows.some(r=>r.assessment==="UNDECIDED")&&<button className="small ghost" style={{marginTop:10}} onClick={()=>setShowUndecided(false)}>Hide players with no decision</button>}
-   {nRet>0&&<div className="notice" style={{marginTop:14}}><AlertTriangle size={14}/> {nRet} player{nRet===1?"":"s"} will move to the {draftClass+1} class with scouting report and notes. Prior film grades are archived behind the prior-year toggle.</div>}
-   <div style={{display:"flex",justifyContent:"space-between",gap:10,marginTop:16,flexWrap:"wrap",alignItems:"center"}}><span className="muted">{nDecl} to mark Declared · {nRet} to move to {draftClass+1}</span><span style={{display:"flex",gap:8,flexWrap:"wrap"}}>{fromOvernight&&<button className="ghost" disabled={applying} onClick={async()=>{await markOvernightReviewed(rows.filter(r=>r.state!=="error").map(r=>r.playerId));home()}} title="Clear these from the overnight list without applying anything">Mark reviewed, apply nothing</button>}<button className="success" disabled={applying||!pending.length} onClick={applyAll}>{applying?"Applying…":pending.length?`Apply ${pending.length} decision${pending.length===1?"":"s"}`:"Nothing to apply"}</button></span></div>
+   {scanNotes.map((n,i)=><div key={i} className={"notice "+styles.gapBottomSmall}><AlertTriangle size={14}/> {n}</div>)}
+   <div className={styles.tableScroll}><table className={styles.table}>
+    <thead><tr className={styles.left}><th className={styles.cell}>Player</th><th className={styles.cell}>Assessment</th><th className={styles.cellSources}>Sources</th><th className={styles.cell}>Your call</th></tr></thead>
+    <tbody>{visibleRows.map(r=><tr key={r.playerId} className={styles.reviewRow+(r.state==="ok"?" "+styles.handled:"")}>
+     <td className={styles.cell}><span className="player-badge" style={schoolStyle(r.college)}>{r.name}</span><div className={"muted "+styles.metaBelow}>{r.position} · {r.college||"College TBD"}</div></td>
+     <td className={styles.cell}><strong style={{color:COLOR[r.assessment]}}>{LABEL[r.assessment]}</strong>{r.confidence!=="None"&&<div className={"muted "+styles.meta}>{r.confidence==="Manual"?"Entered by you":r.confidence+" confidence"}</div>}{r.summary&&r.assessment!=="UNDECIDED"&&reviewKind==="scan"&&<div className={"muted "+styles.metaBelow}>{r.summary}</div>}</td>
+     <td className={styles.cell}>{r.evidence.length?r.evidence.map((e,i)=><div key={i} className={styles.source}>{e.url?<a href={e.url} target="_blank" rel="noreferrer" className={styles.link}><strong>{e.outlet}</strong><ExternalLink size={12}/></a>:<strong>{e.outlet}</strong>}{e.date&&<span className="muted"> · {e.date}</span>}{e.kind==="social"&&<span className="muted"> · confirm it's his own account</span>}{e.kind!=="manual"&&!e.grounded&&<span className={styles.warn}> · not confirmed by search</span>}{(e.headline||e.claim)&&<div className={"muted "+styles.meta}>{e.headline||e.claim}</div>}</div>):<span className="muted">{reviewKind==="scan"?"No qualifying source":"No source given"}</span>}</td>
+     <td className={styles.cellDecision}><select value={r.call} disabled={applying||r.state==="ok"} onChange={e=>setCall(r.playerId,e.target.value as Call)}><option value="DECLARED">Declared</option><option value="RETURNING">Returning → {draftClass+1}</option><option value="SKIP">Skip</option></select>{r.state==="ok"&&<div className={styles.goodNote}><CheckCircle2 size={12}/> {r.message}</div>}{r.state==="error"&&<div className={styles.badNote}>{r.message}</div>}</td></tr>)}</tbody></table></div>
+   {!visibleRows.length&&<p className={"muted "+styles.gapTop}>{reviewKind==="scan"?"No decisions were found in trusted sources for this group yet.":""}</p>}
+   {hiddenCount>0&&<button className={"small ghost "+styles.gapTopSmall} onClick={()=>setShowUndecided(true)}>Show {hiddenCount} player{hiddenCount===1?"":"s"} with no decision found</button>}
+   {showUndecided&&rows.some(r=>r.assessment==="UNDECIDED")&&<button className={"small ghost "+styles.gapTopSmall} onClick={()=>setShowUndecided(false)}>Hide players with no decision</button>}
+   {nRet>0&&<div className={"notice "+styles.gapTopLarge}><AlertTriangle size={14}/> {nRet} player{nRet===1?"":"s"} will move to the {draftClass+1} class with scouting report and notes. Prior film grades are archived behind the prior-year toggle.</div>}
+   <div className={styles.footer}><span className="muted">{nDecl} to mark Declared · {nRet} to move to {draftClass+1}</span><span className={styles.actions}>{fromOvernight&&<button className="ghost" disabled={applying} onClick={async()=>{await markOvernightReviewed(rows.filter(r=>r.state!=="error").map(r=>r.playerId));home()}} title="Clear these from the overnight list without applying anything">Mark reviewed, apply nothing</button>}<button disabled={applying||!pending.length} onClick={applyAll}>{applying?"Applying…":pending.length?`Apply ${pending.length} decision${pending.length===1?"":"s"}`:"Nothing to apply"}</button></span></div>
   </div>}
 
   {busy&&mode!=="scan"&&<p className="muted">Loading…</p>}
-  {error&&<div className="notice" role="alert" style={{marginTop:12}}>{error}</div>}
+  {error&&<div className={"notice "+styles.gapTop} role="alert">{error}</div>}
  </div></div>;
 }

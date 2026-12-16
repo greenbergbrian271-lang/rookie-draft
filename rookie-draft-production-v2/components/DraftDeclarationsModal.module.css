@@ -1,0 +1,99 @@
+/* Every rule sits under .root so it wins over the shared element styles, as the old inline styles did. */
+.root .actions{display:flex;gap:8px;flex-wrap:wrap}
+.root .auto{width:auto}
+.root .badNote{color:var(--red);font-size:12px;margin-top:4px}
+.root .body{flex:1;min-width:0}
+.root .cardTitle{font-size:14px}
+.root .cell{padding:8px}
+.root .cellDecision{padding:8px;min-width:150px}
+.root .cellSources{padding:8px;min-width:300px}
+.root .checkbox{width:18px;height:18px;min-width:18px;flex:0 0 18px;margin:0;padding:0}
+.root .confirm{width:min(640px,100%);max-height:88vh;overflow-y:auto;padding:20px 22px;display:flex;flex-direction:column;gap:16px}
+.root .confirmActions{display:flex;gap:10px;justify-content:flex-end;padding-top:4px}
+.root .confirmBackdrop{position:fixed;inset:0;z-index:1700;display:grid;place-items:center;background:rgba(2,6,18,.7);padding:16px}
+.root .confirmField{display:flex;flex-direction:column;gap:6px;font-size:13px}
+.root .confirmList{display:flex;flex-direction:column;gap:6px;max-height:40vh;overflow-y:auto;padding-right:4px}
+.root .confirmName{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;column-gap:10px}
+.root .confirmText{margin:0;font-size:13px}
+.root .count{display:inline-flex;gap:8px;align-items:center}
+.root .countValue{opacity:.85}
+.root .day{margin-bottom:14px}
+.root .dayHead{position:sticky;top:0;background:var(--sidebar);padding:4px 0;z-index:1}
+.root .entryHead{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.root .field{display:grid;gap:4px}
+.root .filters{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 12px}
+.root .flush{margin:0}
+.root .footer{display:flex;justify-content:space-between;gap:10px;margin-top:16px;flex-wrap:wrap;align-items:center}
+.root .gapBottom{margin-bottom:12px}
+.root .gapBottomSmall{margin-bottom:8px}
+.root .gapTop{margin-top:12px}
+.root .gapTopLarge{margin-top:14px}
+.root .gapTopSmall{margin-top:10px}
+.root .good{color:var(--green)}
+.root .goodNote{color:var(--green);font-size:12px;margin-top:4px}
+.root .grow{flex:1}
+.root .inheritLink{color:inherit;text-decoration:underline;text-underline-offset:2px;white-space:nowrap}
+.root .inline{display:inline-flex;gap:6px;align-items:center}
+.root .lastVisit{font-size:12px;border-top:1px dashed var(--line-strong);margin:8px 0;padding-top:6px}
+.root .left{text-align:left}
+.root .link{display:inline-flex;gap:4px;align-items:center}
+.root .listHead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.root .manualList{display:grid;gap:10px}
+.root .meta{font-size:12px}
+.root .metaBelow{font-size:12px;margin-top:4px}
+.root .metaClose{font-size:12px;margin-top:2px}
+.root .metaEnd{font-size:12px;margin-left:auto}
+.root .newTag{font-size:12px;font-weight:800;color:var(--green)}
+.root .note{font-size:12px;margin:0}
+.root .noteBelow{font-size:12px;margin:10px 0 0}
+.root .nowrap{white-space:nowrap}
+.root .option{font-size:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.root .pad{padding:12px}
+.root .panel{padding:12px;margin-bottom:12px;display:grid;gap:8px}
+.root .panelHead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.root .photo{border-radius:50%;object-fit:cover;background:var(--panel2);flex:0 0 auto}
+.root .photoBlank{width:36px;height:36px;flex:0 0 auto}
+.root .picker{position:relative}
+.root .pickerMenu{position:absolute;z-index:30;left:0;right:0;top:calc(100% + 4px);max-height:260px;overflow-y:auto;background:var(--panel);border:1px solid var(--line-strong);border-radius:var(--radius-sm);box-shadow:0 16px 40px rgba(0,0,0,.5)}
+.root .pickerOption{padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--surface-hover)}
+.root .progress{height:10px;border-radius:999px;background:var(--panel);border:1px solid var(--line);overflow:hidden;margin:10px 0}
+.root .row{display:flex;gap:8px}
+.root .rowCenter{display:flex;gap:8px;align-items:center}
+.root .rowEnd{margin-left:auto;display:flex;gap:6px}
+.root .rowWrap{display:flex;gap:10px;flex-wrap:wrap}
+.root .rowWrapCenter{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.root .scanControls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0}
+.root .school{display:flex;flex-wrap:wrap;gap:2px 10px;margin-top:2px}
+.root .search{max-width:320px}
+.root .section{border-top:1px solid var(--line);padding-top:10px;display:grid;gap:8px}
+.root .soft{opacity:.8}
+.root .source{margin-bottom:6px}
+.root .sourceLink{display:inline-flex;gap:4px;align-items:center;font-weight:700}
+.root .sources{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px;font-size:12px}
+.root .spread{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.root .table{width:100%;border-collapse:collapse;font-size:13px}
+.root .tableScroll{overflow-x:auto}
+.root .tabs{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0}
+.root .tag{font-size:12px;padding:1px 7px;border-radius:999px;border:1px solid var(--line-strong)}
+.root .text{font-size:13px}
+.root .tile{display:flex;justify-content:flex-start;margin:0;flex-direction:column;align-items:flex-start;gap:6px;width:100%;min-height:0;padding:14px;text-align:left;cursor:pointer}
+.root .tile h3{margin:2px 0 0;font-size:15px;line-height:1.25}
+.root .tile p{margin:0;font-size:13px;line-height:1.35}
+.root .tiles{grid-template-columns:repeat(auto-fit,minmax(178px,1fr));gap:10px}
+.root .timeline{max-height:58vh;overflow-y:auto}
+.root .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
+.root .undecided{padding:10px;margin-bottom:6px;display:flex;justify-content:space-between;gap:12px;align-items:center}
+.root .undecidedList{max-height:420px;overflow-y:auto;margin-top:12px}
+.root .warn{color:var(--yellow)}
+.root .highlight{border-color:var(--green)}
+.root .bad{color:var(--red)}
+.root .entry{display:flex;align-items:flex-start;gap:10px;margin-bottom:6px;padding:10px}
+.root .tagDeclared{border-color:transparent;background:color-mix(in srgb,var(--green) 14%,transparent);color:var(--green);font-weight:800}
+.root .tagReturning{border-color:transparent;background:color-mix(in srgb,var(--yellow) 14%,transparent);color:var(--yellow);font-weight:800}
+.root .choice{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--panel);cursor:pointer}
+.root .choiceOn{border-color:var(--cyan);background:var(--surface-hover)}
+.root .result{flex:0 0 auto;max-width:45%;font-size:12px;text-align:right}
+.root .manualRow{display:grid;grid-template-columns:minmax(200px,2fr) minmax(140px,1fr) minmax(200px,2fr) auto;gap:8px;align-items:center}
+.root .reviewRow{border-top:1px solid var(--line);vertical-align:top}
+.root .handled{opacity:.6}
+@media(max-width:800px){.root .manualRow{grid-template-columns:minmax(0,1fr)}.root .timeline{max-height:none}.root .search{max-width:none}}

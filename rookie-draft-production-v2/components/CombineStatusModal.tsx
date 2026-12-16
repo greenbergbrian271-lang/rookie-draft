@@ -61,7 +61,7 @@ export default function CombineStatusModal({open,onClose}:{open:boolean;onClose:
 
       <div style={{display:"flex",gap:10,marginTop:14,flexWrap:"wrap"}}>
         <button className="ghost" disabled={busy||!url.trim()} onClick={()=>run(false)}>{busy?"Working…":"Preview Article"}</button>
-        {preview&&<button className="success" disabled={busy} onClick={()=>run(true)}>Import {preview.draftClass} Invite List</button>}
+        {preview&&<button disabled={busy} onClick={()=>run(true)}>Import {preview.draftClass} Invite List</button>}
       </div>
 
       {preview&&<div style={{marginTop:16,display:"grid",gap:10}}>

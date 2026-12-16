@@ -2,10 +2,10 @@
 .bracketLink a{color:var(--cyan);font-size:12px;font-weight:800}
 
 /* ---- standings markers ---- */
-.tag{padding:3px 8px;border-radius:999px;font-size:9px;font-weight:900;text-transform:uppercase;letter-spacing:.05em;white-space:nowrap}
+.tag{padding:3px 8px;border-radius:999px;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.05em;white-space:nowrap}
 .tagUpper{background:rgba(66,224,134,.16);color:#8df5b4}
 .tagLower{background:rgba(255,196,77,.16);color:#ffd98a}
 .tagOut{background:#1b2f4d;color:var(--muted)}
 .divTier td{border-bottom:2px solid rgba(66,224,134,.55)!important}
 .divCut td{border-bottom:2px dashed rgba(255,113,132,.7)!important}
-.legend{margin:8px 12px 10px;color:#7890b1;font-size:10px;line-height:1.5}
+.legend{margin:8px 12px 10px;color:var(--muted);font-size:10px;line-height:1.5}
