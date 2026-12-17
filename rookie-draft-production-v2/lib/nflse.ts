@@ -30,8 +30,12 @@ export function projectionFromRank(rank:number){
 // QB and RB are not subdivided by NFLSE, so those archetypes stay manual.
 const ARCHETYPE_MAP:Record<string,Record<string,string>>={
   WR:{"X-WR":"X WR","Z-WR":"Z WR","SLOT WR":"Slot WR"},
-  TE:{"F-TE":"Move TE / Big Slot","Y-TE":"Blocking TE"}
+  TE:{"F-TE":"F-TE","Y-TE":"Y-TE"}
 };
+/** TE archetypes now use NFLSE's names. Ones saved under the old names are shown under the new. */
+export function currentArchetype(value:string){return value.replace("Move TE / Big Slot","F-TE").replace("Blocking TE","Y-TE")}
+/** On Dec 17, 2026 Brian asked for every existing archetype to match NFLSE. Ones he picks after this are his own. */
+export const ARCHETYPES_LIVE_SINCE="2026-12-17T05:30:00.000Z";
 export function archetypeFromNflse(position:string,advancedPosition:string){
   const raw=String(advancedPosition||"").trim().toUpperCase().replace(/\s+/g," ");
   return ARCHETYPE_MAP[position]?.[raw]||null;

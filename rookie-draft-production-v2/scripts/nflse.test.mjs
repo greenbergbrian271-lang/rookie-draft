@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import {archetypeFromNflse,copiedFromNflse,findReportsPath,matchPlayers,parseNflseBoard,parseReports,projectionFromRank} from "../lib/nflse.ts";
+import {archetypeFromNflse,copiedFromNflse,currentArchetype,findReportsPath,matchPlayers,parseNflseBoard,parseReports,projectionFromRank} from "../lib/nflse.ts";
 
 // Draft projection cutoffs, as Brian set them.
 assert.deepEqual([1,5,6,10,11,20,21,32,33,64,65,100,101,135,136,170,171,215,216,270,271].map(projectionFromRank),
   ["Top 5","Top 5","Top 10","Top 10","Mid 1st Round","Mid 1st Round","Late 1st Round","Late 1st Round","Round 2","Round 2","Round 3","Round 3","Round 4","Round 4","Round 5","Round 5","Round 6","Round 6","Round 7","Round 7","UDFA"]);
 // Projections saved earlier were copied from NFLSE by hand, so the live rank replaces them. New picks are Brian's.
 assert.equal(copiedFromNflse("UDFA","2026-10-01 12:00:00"),true);assert.equal(copiedFromNflse("UDFA","2026-12-18T01:00:00.000Z"),false);assert.equal(copiedFromNflse("Day 2","2026-12-18T01:00:00.000Z"),true);
-assert.equal(archetypeFromNflse("TE","F-TE"),"Move TE / Big Slot");assert.equal(archetypeFromNflse("TE","Y-TE"),"Blocking TE");
+assert.equal(archetypeFromNflse("TE","F-TE"),"F-TE");assert.equal(archetypeFromNflse("TE","Y-TE"),"Y-TE");assert.equal(currentArchetype("Move TE / Big Slot | Blocking TE"),"F-TE | Y-TE");assert.equal(currentArchetype("Slot WR"),"Slot WR");
 assert.equal(archetypeFromNflse("WR","SLOT WR"),"Slot WR");assert.equal(archetypeFromNflse("RB","RB"),null);
 
 const filler=Array.from({length:120},(_,i)=>({name:"Filler Player"+String.fromCharCode(97+i%26)+String.fromCharCode(97+Math.floor(i/26)),sourcePosition:"RB",school:"Navy",predictiveRank:300+i}));
@@ -18,7 +18,7 @@ assert.equal(board.draftClass,2027);assert.equal(board.players.length,123,"inact
 
 const p=(id,name,position,college)=>({id,name,position,college});
 const r=matchPlayers([p(1,"Sam Same","WR","Navy"),p(2,"Sam Same","WR","Baylor"),p(3,"Joe Solo","TE","Army"),p(4,"Joe Solo","WR","Army"),p(5,"Not There","QB","Army")],board.players);
-assert.deepEqual(r.matches.map(m=>[m.playerId,m.nflse.rank,m.projection,m.archetype]),[[1,90,"Round 3","Z WR"],[3,40,"Round 2","Blocking TE"]]);
+assert.deepEqual(r.matches.map(m=>[m.playerId,m.nflse.rank,m.projection,m.archetype]),[[1,90,"Round 3","Z WR"],[3,40,"Round 2","Y-TE"]]);
 assert.deepEqual(r.ambiguous.map(a=>a.player.id),[2],"two players with the same name and no school match are never guessed");
 assert.deepEqual(r.unmatched.map(x=>x.id),[4,5],"position must match");
 

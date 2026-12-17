@@ -107,13 +107,29 @@ test("Data Center: The Beast PDF is read in the browser",async({page})=>{
   if(process.env.SHOT){await page.setViewportSize({width:430,height:932});await page.locator("#analyst-reports").scrollIntoViewIfNeeded();await page.screenshot({path:process.env.SHOT+"beast.png"})}
 });
 
-test("Scouting: an archetype that matches NFLSE's gets their badge, and a different one is mine",async({page})=>{
-  await mockApi(page);await signIn(page);let saved="X WR";
-  await page.route("**/api/evaluations?*",r=>r.request().method()==="GET"?r.fulfill({json:[{player_id:901,category:"Archetype",value:null,commentary:saved}]}):r.fallback());
-  for(const [value,tag] of [["X WR","NFLSE"],["Z WR","Scout"]]){
-    saved=value;await page.goto("/scouting");await page.getByRole("button",{name:"WR Scouting"}).click();
-    const archetype=page.locator("label.qb-field",{hasText:"Archetype"}).first();
-    await expect(archetype).toContainText(value);await expect(archetype).toContainText(tag);
-    if(process.env.SHOT&&tag==="NFLSE")await page.locator(".qb-context-grid").first().screenshot({path:process.env.SHOT+"arch.png"});
-  }
+test("Scouting: existing archetypes follow NFLSE, and one I pick afterwards is mine",async({page})=>{
+  await mockApi(page);await signIn(page);const saves:any[]=[];
+  await page.route("**/api/nflse?*",r=>r.fulfill({json:{values:{901:{rank:7,projection:"Top 10",archetype:"X WR",replaces:null,replacesArchetype:"Slot WR"}}}}));
+  await page.route("**/api/evaluations?*",r=>r.request().method()==="GET"?r.fulfill({json:[{player_id:901,category:"Archetype",value:null,commentary:"Slot WR"}]}):r.fallback());
+  page.on("request",r=>{if(r.method()==="POST"&&r.url().includes("/api/evaluations"))saves.push(r.postDataJSON())});
+  await page.goto("/scouting");await page.getByRole("button",{name:"WR Scouting"}).click();
+  const archetype=page.locator("label.qb-field",{hasText:"Archetype"}).first(),trigger=archetype.locator(".qb-multi-trigger");
+  await expect(trigger).toContainText("X WR");await expect(archetype).toContainText("NFLSE");expect(saves).toEqual([]);
+  await trigger.click();
+  await archetype.locator(".qb-multi-menu button",{hasText:"Slot WR"}).click();
+  await archetype.locator(".qb-multi-menu button",{hasText:"X WR"}).click();
+  await expect(trigger).toHaveText(/^Slot WR/);await expect(archetype).toContainText("Scout");
+  expect(saves.at(-1)).toMatchObject({playerId:901,category:"Archetype",commentary:"Slot WR"});
+});
+
+test("Scouting: TE archetypes use F-TE and Y-TE, including ones saved under the old names",async({page})=>{
+  await mockApi(page);await signIn(page);
+  await page.route("**/api/players?*",r=>r.fulfill({json:[{id:950,name:"Tom Endfield",position:"TE",college:"Army",draft_class:2027,scouting_status:"WATCHED",watch_order:1}]}));
+  await page.route("**/api/players",r=>r.fulfill({json:[{id:950,name:"Tom Endfield",position:"TE",college:"Army",draft_class:2027,scouting_status:"WATCHED",watch_order:1}]}));
+  await page.route("**/api/evaluations?*",r=>r.request().method()==="GET"?r.fulfill({json:[{player_id:950,category:"Archetype",value:null,commentary:"Move TE / Big Slot"}]}):r.fallback());
+  await page.goto("/scouting");await page.getByRole("button",{name:"TE Scouting"}).click();
+  const archetype=page.locator("label.qb-field",{hasText:"Archetype"}).first();
+  await expect(archetype.locator(".qb-multi-trigger")).toContainText("F-TE");await expect(archetype).toContainText("Scout");
+  await archetype.locator(".qb-multi-trigger").click();
+  await expect(archetype.locator(".qb-multi-menu button")).toHaveText([/F-TE$/,/Y-TE$/]);
 });

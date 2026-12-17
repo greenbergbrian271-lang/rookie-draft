@@ -3,7 +3,7 @@ import {useEffect,useMemo,useRef,useState} from "react";
 import PlayerName from "@/components/PlayerName";
 import PlayerImage from "@/components/PlayerImage";
 import NflseBadge from "@/components/NflseBadge";
-import {OLD_PROJECTIONS,PROJECTIONS} from "@/lib/nflse";
+import {currentArchetype,OLD_PROJECTIONS,PROJECTIONS} from "@/lib/nflse";
 
 export const DRAFT_PROJECTION_OPTIONS=PROJECTIONS;
 
@@ -166,7 +166,7 @@ export function DraftAdjustmentPanel({preDraft,finalGrade,draftResult,draftTeam,
 }
 
 function splitMulti(value:any){return String(value??"").split(/\s*[|,]\s*/).map(x=>x.trim()).filter(Boolean)}
-export type Nflse={rank:number|null;projection:string|null;archetype:string|null;replaces?:string|null};
+export type Nflse={rank:number|null;projection:string|null;archetype:string|null;replaces?:string|null;replacesArchetype?:string|null};
 const nflseCache=new Map<number,Promise<Record<string,Nflse>>>();
 /** NFLSE's projection and archetype per player id. Kept apart from the saved scouting values, so it can't reach a grade or be saved. */
 export function useNflse(draftClass:number){
@@ -181,14 +181,15 @@ export function useNflse(draftClass:number){
 }
 /** Brian's own pick if there is one, otherwise NFLSE's. `source` is the small tag beside the field label. */
 export function scoutInput(manual:any,nflse:Nflse|undefined,field:"projection"|"archetype"):{value:string;source:string}{
-  const own=String(manual??"").trim();
-  const auto=nflse?.[field];
-  if(own&&!(field==="projection"&&nflse?.rank!=null&&nflse.replaces===own))return {value:own,source:field==="archetype"&&own===auto?"NFLSE":"Scout"};
+  const saved=String(manual??"").trim(),own=field==="archetype"?currentArchetype(saved):saved,auto=nflse?.[field];
+  const replaced=Boolean(auto)&&saved===(field==="projection"?nflse?.replaces:nflse?.replacesArchetype);
+  if(own&&!replaced)return {value:own,source:field==="archetype"&&own===auto?"NFLSE":"Scout"};
   if(auto)return {value:auto,source:field==="projection"?"NFLSE #"+nflse!.rank:"NFLSE"};
   return {value:"",source:field==="projection"&&nflse&&nflse.rank==null?"Not on NFLSE's board":"Scout"};
 }
-/** Call before saving a projection Brian just picked, so it counts as his even if it equals the old copied one. */
+/** Call before saving a value Brian just picked, so it counts as his even if it equals the old one NFLSE replaced. */
 export function keepOwnProjection(nflse:Nflse|undefined){if(nflse)nflse.replaces=null}
+export function keepOwnArchetype(nflse:Nflse|undefined){if(nflse)nflse.replacesArchetype=null}
 /** "Scout" for Brian's own value. NFLSE's badge for theirs: with the overall rank on a projection, without it on an archetype. */
 function SourceTag({source}:{source:string}){
   if(!source.startsWith("NFLSE"))return <em>{source}</em>;
