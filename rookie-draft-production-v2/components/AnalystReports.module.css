@@ -6,7 +6,7 @@
 .head img{display:block;object-fit:contain}
 .ranks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-3)}
 .rank small{display:block;margin-top:2px;font-size:12px;color:var(--muted)}
-.take{margin:0}.take h4{margin:0 0 var(--space-2);font-size:18px}
+.take{margin:0}.take h4{margin:0;font-size:18px}.name{display:flex;align-items:baseline;gap:4px var(--space-3);flex-wrap:wrap;margin-bottom:var(--space-2)}.x{display:flex;gap:4px var(--space-3);flex-wrap:wrap;font-size:13px}
 .take p{margin:0;font-size:15px;line-height:1.55}.take p+p{margin-top:var(--space-3)}
 .take ul{list-style:none;display:grid;gap:6px;margin:var(--space-3) 0 0;padding:var(--space-3) 0 0;border-top:1px solid var(--line);font-size:13px}
 .take a{color:var(--cyan);font-weight:700}
@@ -16,3 +16,10 @@
 .uploads{display:grid;gap:var(--space-2);margin-top:var(--space-3)}.uploads>div{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap}.uploads button{margin-left:auto}
 .drop input{position:absolute;width:1px;height:1px;opacity:0}.drop{position:relative}.drop:focus-within{outline:2px solid var(--cyan);outline-offset:2px}
 .lead{margin:0;font-size:13px}.org{display:grid;gap:var(--space-4)}.org+.org{padding-top:var(--space-4);border-top:1px solid var(--line-strong)}.head h3{margin:0}
+/* The file is black; The Athletic uses the same mark in white on dark backgrounds. */
+.athletic{filter:invert(1)}
+.steps{display:flex;gap:var(--space-2);flex-wrap:wrap;margin:var(--space-3) 0;padding:0;border:0}.steps label{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border:1px solid var(--line-strong);border-radius:999px;cursor:pointer;font-weight:700}
+.steps label:has(input:checked){border-color:var(--cyan);color:var(--cyan)}.steps label:focus-within{outline:2px solid var(--cyan);outline-offset:2px}.steps input{position:absolute;opacity:0;width:1px;height:1px}
+.link{display:flex;gap:var(--space-2);flex-wrap:wrap;align-items:flex-end;margin:var(--space-3) 0}.link label{flex:1 1 260px;display:grid;gap:4px}
+.review{max-height:460px;overflow:auto;margin:var(--space-3) 0;border:1px solid var(--line);border-radius:10px}.review table{width:100%;border-collapse:collapse;font-size:13px}
+.review th{position:sticky;top:0;background:var(--panel);text-align:left;padding:8px}.review td{padding:6px 8px;border-top:1px solid var(--line);vertical-align:top}.review input{width:100%;min-width:130px;min-height:36px;padding:4px 8px}.review input[type=number]{min-width:64px;width:64px}.review p{margin:4px 0 0}

@@ -36,14 +36,19 @@ Rules:
 - Players only mentioned in passing, honorable mentions without a rank, past NFL players and comparisons are not ranked players. Leave them out.
 - grade: a round or draft grade the analyst gives him, like "1st round". Otherwise null.
 - report: one to three short sentences in your own words on what the analyst says about him. Don't quote. null if nothing is said.
-${o.kind==="video"?"- startSeconds: seconds from the start of the video to where the analyst begins discussing him at his rank.\n":""}- If there are no rankings, return an empty list.
+${o.kind==="video"?"- time: when the analyst starts discussing him, written like 1:22:04 or 7:05, counted from the start of the full video. null if he only appears in a list on screen.\n- This may be one part of a longer video. Include every ranked player shown in a list on screen, even if he is discussed in another part.\n":""}- If there are no rankings, return an empty list.
 ${o.known.length?`\nCorrect spellings, for names you hear or read that clearly match. This is only a spelling aid; a name being here doesn't mean he was ranked:\n${o.known.join("; ")}\n`:""}`;
 }
 const nullable=(type:string)=>({type,nullable:true});
-export const READER_SCHEMA={type:"OBJECT",properties:{players:{type:"ARRAY",items:{type:"OBJECT",properties:{name:{type:"STRING"},position:{type:"STRING",enum:POSITIONS},school:nullable("STRING"),overallRank:nullable("INTEGER"),positionRank:nullable("INTEGER"),grade:nullable("STRING"),report:nullable("STRING"),startSeconds:nullable("INTEGER")},required:["name","position"]}}},required:["players"]};
+export const READER_SCHEMA={type:"OBJECT",properties:{players:{type:"ARRAY",items:{type:"OBJECT",properties:{name:{type:"STRING"},position:{type:"STRING",enum:POSITIONS},school:nullable("STRING"),overallRank:nullable("INTEGER"),positionRank:nullable("INTEGER"),grade:nullable("STRING"),report:nullable("STRING"),time:nullable("STRING")},required:["name","position"]}}},required:["players"]};
 
-/** Cleans the AI's answer. With `source`, any name that isn't really in the document is dropped and reported. */
-export function cleanRead(j:any,source?:string):{rows:ReadRow[];dropped:string[]}{
+/** "1:22:04" or "82:04" to seconds. Anything else, including a bare number, is ignored. */
+export function clockSeconds(v:unknown):number|null{
+  const m=String(v??"").trim().match(/^(?:(\d{1,2}):)?(\d{1,3}):([0-5]\d)$/);
+  return m?Number(m[1]||0)*3600+Number(m[2])*60+Number(m[3]):null;
+}
+/** Cleans the AI's answer. With `source`, any name that isn't really in the document is dropped and reported. With `part`, times outside that stretch of video are ignored. */
+export function cleanRead(j:any,source?:string,part?:{start:number;end:number}):{rows:ReadRow[];dropped:string[]}{
   const text=source==null?null:playerNameKey(source),seen=new Set<string>(),rows:ReadRow[]=[],dropped:string[]=[];
   const num=(v:unknown,max:number)=>{const n=Number(v);return v!=null&&Number.isInteger(n)&&n>0&&n<=max?n:null},str=(v:unknown)=>{const t=String(v??"").trim();return t&&!/^(null|n\/a|none)$/i.test(t)?t:null};
   for(const p of Array.isArray(j?.players)?j.players:[]){
@@ -51,18 +56,18 @@ export function cleanRead(j:any,source?:string):{rows:ReadRow[];dropped:string[]
     if(!name||!key||!POSITIONS.includes(position)||seen.has(key+position))continue;
     if(text!=null&&!text.includes(key)){dropped.push(name);continue}
     seen.add(key+position);
-    const start=Number(p?.startSeconds);
-    rows.push({name,position,college:str(p?.school)||"",positionRank:num(p?.positionRank,999),overallRank:num(p?.overallRank,2000),grade:str(p?.grade),report:str(p?.report),clipSeconds:p?.startSeconds!=null&&Number.isFinite(start)&&start>=0?Math.floor(start):null});
+    const at=clockSeconds(p?.time),inPart=at!=null&&(!part||(at>=part.start&&at<=part.end));
+    rows.push({name,position,college:str(p?.school)||"",positionRank:num(p?.positionRank,999),overallRank:num(p?.overallRank,2000),grade:str(p?.grade),report:str(p?.report),clipSeconds:inPart?at:null});
   }
   return {rows,dropped};
 }
 
-export class ReaderError extends Error{}
+export class ReaderError extends Error{kind:"busy"|"unreadable"|"other";constructor(message:string,kind:"busy"|"unreadable"|"other"="other"){super(message);this.kind=kind}}
 type Part=Record<string,unknown>;
-/** Asks Google's model. Tries the newest first, then the one the site already uses, if the first is busy or out of free quota. */
+/** Asks Google's model. Tries the one the site already uses, then the newest, if the first is busy or out of free quota. */
 export async function askReader(parts:Part[],video=false):Promise<{json:any;model:string;tokens:number}>{
   const key=process.env.GEMINI_API_KEY;if(!key)throw new ReaderError("The Google AI key isn't set up, so only CSV files and The Beast can be read.");
-  const models=[...new Set([process.env.GEMINI_READER_MODEL||"gemini-flash-latest",process.env.GEMINI_MODEL||"gemini-2.5-flash"])];
+  const models=[...new Set([process.env.GEMINI_MODEL||"gemini-2.5-flash","gemini-flash-latest"])];
   let status=0,detail="";
   for(const model of models){
     const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{method:"POST",cache:"no-store",signal:AbortSignal.timeout(240000),
@@ -79,9 +84,37 @@ export async function askReader(parts:Part[],video=false):Promise<{json:any;mode
     if(r.status===400||r.status===401||r.status===403)break;
   }
   console.warn("[ANALYST READER]",status,detail);
-  if(status===429)throw new ReaderError("Google's free limit has been reached for now. Wait a few minutes and try again; if it keeps happening, try tomorrow.");
-  if(video&&(status===400||status===403))throw new ReaderError("Google couldn't open that video. It has to be public and not too long (about 90 minutes at most).");
-  throw new ReaderError("The AI reader isn't available right now. Try again in a few minutes.");
+  if(status===429)throw new ReaderError("Google's free limit has been reached for now. Wait a few minutes and try again; if it keeps happening, try tomorrow.","busy");
+  if(video&&(status===400||status===403))throw new ReaderError("Google couldn't open that video. It has to be public .","unreadable");
+  throw new ReaderError("The AI reader isn't available right now. Try again in a few minutes.",status>=500?"busy":"other");
 }
-/** One frame every five seconds is plenty for rankings graphics, and keeps an hour-long show inside the free limit. */
-export const videoPart=(id:string):Part=>({file_data:{file_uri:"https://www.youtube.com/watch?v="+id},video_metadata:{fps:0.2}});
+/** Videos are read in 20-minute parts: given a 94-minute show at once, the AI missed half of a Top 12. */
+export const VIDEO_PART=1200;
+export const videoPart=(id:string,start:number):Part=>({file_data:{file_uri:"https://www.youtube.com/watch?v="+id},video_metadata:{start_offset:start+"s",end_offset:start+VIDEO_PART+"s",fps:0.5}});
+
+/** Joins the parts of one video or file. The rank given most often wins, and anything that disagreed is reported. */
+export function mergeReads(parts:ReadRow[][]):{rows:ReadRow[];warnings:string[]}{
+  const groups=new Map<string,ReadRow[]>(),warnings:string[]=[];
+  for(const part of parts)for(const r of part){const k=playerNameKey(r.name)+r.position;groups.set(k,[...(groups.get(k)||[]),r])}
+  const vote=(list:(number|null)[])=>{const n=new Map<number,number>();for(const v of list)if(v!=null)n.set(v,(n.get(v)||0)+1);const s=[...n].sort((a,b)=>b[1]-a[1]);return {value:s[0]?.[0]??null,split:s.length>1}};
+  let rows:ReadRow[]=[...groups.values()].map(g=>{
+    const o=vote(g.map(r=>r.overallRank)),p=vote(g.map(r=>r.positionRank)),best=[...g].sort((a,b)=>(b.report?.length||0)-(a.report?.length||0))[0];
+    if(o.split||p.split)warnings.push(`${g[0].name} was given more than one rank. Check him.`);
+    return {...g[0],college:g.find(r=>r.college)?.college||"",overallRank:o.value,positionRank:p.value,grade:g.find(r=>r.grade)?.grade??null,report:best.report,clipSeconds:best.clipSeconds??g.find(r=>r.clipSeconds!=null)?.clipSeconds??null};
+  });
+  // If anyone is ranked, the unranked were only mentioned.
+  if(rows.some(r=>r.overallRank||r.positionRank))rows=rows.filter(r=>r.overallRank||r.positionRank);
+  // A run of 1, 2, 3… at a single position is a position list, even if the AI called it overall.
+  const all=rows.map(r=>r.overallRank).filter((v):v is number=>v!=null),one=new Set(rows.map(r=>r.position)).size===1;
+  if(one&&all.length>=3&&new Set(all).size===all.length&&Math.max(...all)-Math.min(...all)+1===all.length&&rows.every(r=>r.positionRank==null||r.overallRank==null||r.positionRank===r.overallRank))
+    rows=rows.map(r=>({...r,positionRank:r.positionRank??r.overallRank,overallRank:null}));
+  rows.sort((a,b)=>(a.overallRank??9999)-(b.overallRank??9999)||a.position.localeCompare(b.position)||(a.positionRank??9999)-(b.positionRank??9999));
+  for(const pos of POSITIONS){
+    const ranks=rows.filter(r=>r.position===pos&&r.positionRank).map(r=>r.positionRank!),max=Math.max(0,...ranks),missing=Array.from({length:max},(_,i)=>i+1).filter(n=>!ranks.includes(n)),twice=[...new Set(ranks.filter((n,i)=>ranks.indexOf(n)!==i))];
+    if(missing.length)warnings.push(`No ${pos} found at ${missing.slice(0,8).map(n=>pos+n).join(", ")}${missing.length>8?" and more":""}.`);
+    if(twice.length)warnings.push(`More than one ${pos} at ${twice.map(n=>pos+n).join(", ")}.`);
+  }
+  const seen=rows.map(r=>r.overallRank).filter(Boolean),dup=[...new Set(seen.filter((n,i)=>seen.indexOf(n)!==i))];
+  if(dup.length)warnings.push(`More than one player at overall #${dup.join(", #")}.`);
+  return {rows,warnings};
+}

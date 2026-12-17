@@ -52,10 +52,10 @@ test("Scouting: a projection once copied from NFLSE shows the live one, and a ne
 
 test("Player card: Analyst Reports shows ranks, reports and what is awaiting upload",async({page})=>{
   await mockApi(page);await signIn(page);
-  await page.route("**/api/analyst-takes*",r=>r.fulfill({json:{position:"WR",draftClass:2027,hasNflse:true,board:{rank:7,projection:"Top 10"},note:null,boardDate:"2026-12-16",reportsError:null,bigBoard:{overall:8,position:3,fantasy:5},
-    takes:[{key:"trevor",name:"Trevor Sikkema",outlet:"NFLSE",status:"ready",grade:null,ranking:{overall:7,position:2,fantasy:4},report:"Made-up report for testing. He separates quickly and plays bigger than his size.",clips:[{episode:"WR scouting",date:"Jul 20, 2026",time:"1:22:04",url:"https://www.youtube.com/watch?v=test"}]},
-      {key:"connor",name:"Connor Rogers",outlet:"NFLSE",status:"ready",grade:null,ranking:null,report:null,clips:[]},
-      {key:"dane-brugler",name:"Dane Brugler",outlet:"The Athletic",status:"waiting",grade:null,ranking:null,report:null,clips:[]}]}}));
+  await page.route("**/api/analyst-takes*",r=>r.fulfill({json:{player:"Marcus Testwell Jr.",position:"WR",draftClass:2027,hasNflse:true,board:{rank:7,projection:"Top 10"},note:null,boardDate:"2026-12-16",reportsError:null,bigBoard:{overall:8,position:3,fantasy:5},
+    takes:[{key:"trevor",name:"Trevor Sikkema",outlet:"NFLSE",status:"ready",x:"TampaBayTre",source:null,grade:null,ranking:{overall:7,position:2,fantasy:4},report:"Made-up report for testing. He separates quickly and plays bigger than his size.",clips:[{episode:"WR scouting",date:"Jul 20, 2026",time:"1:22:04",url:"https://www.youtube.com/watch?v=test"}]},
+      {key:"connor",name:"Connor Rogers",outlet:"NFLSE",status:"ready",x:"ConnorJRogers",source:null,grade:null,ranking:null,report:null,clips:[]},
+      {key:"dane-brugler",name:"Dane Brugler",outlet:"The Athletic",status:"waiting",x:"dpbrugler",source:null,grade:null,ranking:null,report:null,clips:[]}]}}));
   await page.goto("/final-draft-board");
   await page.getByRole("button",{name:"Marcus Testwell"}).first().click();
   const card=page.locator(".player-profile-modal");
@@ -70,6 +70,10 @@ test("Player card: Analyst Reports shows ranks, reports and what is awaiting upl
   await expect(card.getByText(/separates quickly/)).toBeVisible();
   await expect(card.getByText("No written report yet.")).toBeVisible();
   await expect(card.getByText("Awaiting upload",{exact:true})).toBeVisible();
+  await expect(athletic.getByRole("link",{name:"@dpbrugler"})).toHaveAttribute("href","https://x.com/dpbrugler");
+  const search=new URL((await nflse.getByRole("link",{name:"His posts on Marcus Testwell"}).first().getAttribute("href"))!);
+  expect([search.origin+search.pathname,search.searchParams.get("q")]).toEqual(["https://x.com/search",'from:TampaBayTre "Marcus Testwell"']);
+  await expect(athletic.getByAltText("The Athletic")).toHaveAttribute("src","/athletic/wordmark.svg");
   await expect(card.getByRole("link",{name:"Upload the 2027 guide"})).toHaveAttribute("href","/data-center#analyst-reports");
   await expect(card.getByRole("link",{name:/WR scouting at 1:22:04/})).toHaveAttribute("href",/youtube/);
   if(process.env.SHOT){for(const [n,w,h] of [["d",1440,900],["m",430,932]] as const){await page.setViewportSize({width:w,height:h});await page.waitForTimeout(300);await page.screenshot({path:process.env.SHOT+n+".png"})}}
@@ -81,16 +85,16 @@ test("Data Center: rankings from another analyst are checked first and saved onl
   await page.route("**/api/analyst-reports*",r=>{
     if(r.request().method()==="GET")return r.fulfill({json:{uploads:[]}});
     const body=r.request().postDataJSON(),save=r.request().url().includes("save=1");posts.push({url:r.request().url(),body});
-    return r.fulfill({json:{analyst:body.analyst,draftClass:body.draftClass,total:body.rows.length,reports:1,players:3,matched:1,missing:["Dante Fixture (RB, Navy)"],saved:save}});
+    return r.fulfill({json:{analyst:body.analyst,draftClass:body.draftClass,total:body.rows.length,positions:["WR"],reports:1,players:3,matched:1,missing:["Dante Fixture (RB, Navy)"],saved:save}});
   });
   await page.goto("/data-center");
   const card=page.locator("#analyst-reports");
-  await card.locator("select").selectOption("csv");
+  await card.locator("select").first().selectOption("new");await card.getByText("CSV",{exact:true}).click();
   await card.getByLabel("Analyst's name").fill("Test Analyst");
   await card.locator("input[type=file]").setInputFiles({name:"ranks.csv",mimeType:"text/csv",buffer:Buffer.from('Name,Position,School,Rank,Report\nMarcus Testwell,WR2,Army,14,"Quick, and strong."\nEdge Man,EDGE,Army,3,No\n')});
   await expect(card.getByText(/Ready to save: Test Analyst/)).toBeVisible();
   expect(posts).toHaveLength(1);expect(posts[0].url).not.toContain("save=1");
-  expect(posts[0].body.rows).toEqual([{name:"Marcus Testwell",position:"WR",college:"Army",positionRank:2,overallRank:14,grade:null,report:"Quick, and strong."}]);
+  expect(posts[0].body.rows).toEqual([{name:"Marcus Testwell",position:"WR",college:"Army",positionRank:2,overallRank:14,grade:null,report:"Quick, and strong.",clipSeconds:null}]);
   await card.getByRole("button",{name:"Save to player cards"}).click();
   await expect(card.getByText(/Saved: Test Analyst/)).toBeVisible();expect(posts[1].url).toContain("save=1");
 });
@@ -99,7 +103,7 @@ test("Data Center: rankings from another analyst are checked first and saved onl
 test("Data Center: The Beast PDF is read in the browser",async({page})=>{
   test.skip(!process.env.BEAST,"no PDF supplied");test.setTimeout(120000);
   await mockApi(page);await signIn(page);let body:any=null;
-  await page.route("**/api/analyst-reports*",r=>{if(r.request().method()==="GET")return r.fulfill({json:{uploads:[]}});body=r.request().postDataJSON();return r.fulfill({json:{analyst:body.analyst,draftClass:body.draftClass,total:body.rows.length,reports:body.rows.filter((x:any)=>x.report).length,players:139,matched:139,missing:[],saved:false}})});
+  await page.route("**/api/analyst-reports*",r=>{if(r.request().method()==="GET")return r.fulfill({json:{uploads:[]}});body=r.request().postDataJSON();return r.fulfill({json:{analyst:body.analyst,draftClass:body.draftClass,positions:["QB","RB","WR","TE"],total:body.rows.length,reports:body.rows.filter((x:any)=>x.report).length,players:139,matched:139,missing:[],saved:false}})});
   await page.goto("/data-center");
   await page.locator("#analyst-reports input[type=file]").setInputFiles(process.env.BEAST!);
   await expect(page.getByText(/Ready to save: Dane Brugler, 2025 class/)).toBeVisible({timeout:90000});
@@ -132,4 +136,28 @@ test("Scouting: TE archetypes use F-TE and Y-TE, including ones saved under the 
   await expect(archetype.locator(".qb-multi-trigger")).toContainText("F-TE");await expect(archetype).toContainText("Scout");
   await archetype.locator(".qb-multi-trigger").click();
   await expect(archetype.locator(".qb-multi-menu button")).toHaveText([/F-TE$/,/Y-TE$/]);
+});
+
+test("Data Center: a long video is read in parts, checked by me, and saved with my fix",async({page})=>{
+  await mockApi(page);await signIn(page);const reads:any[]=[],posts:any[]=[];
+  await page.route("**/api/analyst-reports/read",r=>{
+    const b=r.request().postDataJSON();reads.push(b);const row=(name:string,n:number|null,report:string|null,clipSeconds:number|null)=>({name,position:"WR",college:"Army",overallRank:n,positionRank:null,grade:null,report,clipSeconds});
+    return r.fulfill({json:b.start?{rows:[row("Marcus Testwell",1,"Best in class.",1500)],next:null}:{title:"WR Rankings",channel:"Test Show",url:"https://www.youtube.com/watch?v=abcdefghijk",rows:[row("Marcus Testwell",1,null,null),row("Bo Sample",2,"Quick.",300),row("Cy Exampel",3,"Tall.",90)],next:1200}});
+  });
+  await page.route("**/api/analyst-reports?*",r=>{const b=r.request().postDataJSON();posts.push(b);return r.fulfill({json:{analyst:b.analyst,draftClass:2027,positions:["WR"],total:3,reports:3,players:1,matched:1,missing:[],saved:true}})});
+  await page.route("**/api/analyst-reports",r=>r.request().method()==="GET"?r.fulfill({json:{uploads:[]}}):r.fulfill({json:{analyst:"Test Host",draftClass:2027,positions:["WR"],total:3,reports:3,players:1,matched:1,missing:[],saved:false}}));
+  await page.goto("/data-center");
+  const card=page.locator("#analyst-reports");
+  await card.locator("select").first().selectOption("new");
+  await card.getByLabel("Analyst's name").fill("Test Host");await card.getByLabel("X account (optional)").fill("@testhost");
+  await card.getByText("YouTube video",{exact:true}).click();
+  await card.getByLabel("Link to the video").fill("https://youtu.be/abcdefghijk");await card.getByRole("button",{name:"Read it"}).click();
+  await expect(card.getByText("Check this list before saving.")).toBeVisible();
+  expect(reads.map(r=>r.start)).toEqual([0,1200]);expect(posts).toEqual([]);
+  await card.getByLabel("Name, player 3").fill("Cy Example");await card.getByLabel("Position rank, Bo Sample").fill("4");
+  if(process.env.SHOT){await page.setViewportSize({width:430,height:932});await card.locator(".notice").scrollIntoViewIfNeeded();await page.screenshot({path:process.env.SHOT+"review.png"});await card.screenshot({path:process.env.SHOT+"upload.png"})}
+  await card.getByRole("button",{name:"Save my corrections to player cards"}).click();
+  await expect(card.getByText(/Saved: Test Host/)).toBeVisible();
+  expect(posts[0]).toMatchObject({x:"@testhost",source:{title:"WR Rankings",url:"https://www.youtube.com/watch?v=abcdefghijk"}});
+  expect(posts[0].rows.map((r:any)=>[r.name,r.positionRank,r.clipSeconds])).toEqual([["Marcus Testwell",1,1500],["Bo Sample",4,300],["Cy Example",3,90]]);
 });

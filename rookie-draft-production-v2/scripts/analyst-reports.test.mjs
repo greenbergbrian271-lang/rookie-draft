@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import {parseAnalystCsv,parseBeast} from "../lib/beast-parse.ts";
-import {checkAnalystUpload,findAnalystRow} from "../lib/analyst-reports.ts";
+import {cleanRead,clockSeconds,htmlToText,mergeReads,youtubeId} from "../lib/analyst-reader.ts";
+import {isPrivateAddress} from "../lib/safe-fetch.ts";
+import {checkAnalystUpload,findAnalystRow,xHandle} from "../lib/analyst-reports.ts";
 
 // A made-up page in The Beast's layout.
 let y=0;const line=(h,...cells)=>{y-=h>10?30:11;return cells.map((s,i)=>({s,x:50+i*90,y,h}))},gap=()=>{y-=12;return []};
@@ -31,4 +33,28 @@ assert.throws(()=>checkAnalystUpload({analyst:"Trevor Sikkema",draftClass:2027,r
 assert.throws(()=>checkAnalystUpload({analyst:"X",draftClass:27,rows:list}),/class/);
 const ok=checkAnalystUpload({analyst:"Dane Brugler",draftClass:2027,rows:[...list,list[0],{name:"Edge",position:"EDGE"}]});
 assert.equal(ok.rows.length,3);assert.equal(ok.analyst.key,"dane-brugler");assert.equal(ok.analyst.outlet,"The Athletic");
+for(const [v,h] of [["@dpbrugler","dpbrugler"],["https://x.com/TampaBayTre/status/1","TampaBayTre"],["twitter handle",""],["",""]])assert.equal(xHandle(v),h);
+assert.throws(()=>checkAnalystUpload({analyst:"X Y",x:"not a handle!",draftClass:2027,rows:list}),/X account/);
+assert.equal(checkAnalystUpload({analyst:"X Y",source:{title:"t",url:"javascript:alert(1)"},draftClass:2027,rows:list}).source.url,null);
+
+// Reading articles and videos.
+for(const u of ["https://www.youtube.com/watch?v=CkTg9iMnMgE&t=4s","https://youtu.be/CkTg9iMnMgE?si=x","https://www.youtube.com/live/CkTg9iMnMgE"])assert.equal(youtubeId(u),"CkTg9iMnMgE");
+assert.equal(youtubeId("https://example.com/watch?v=CkTg9iMnMgE"),null);
+assert.deepEqual([clockSeconds("1:22:04"),clockSeconds("85:48"),clockSeconds("7:05"),clockSeconds("8548"),clockSeconds(null)],[4924,5148,425,null,null]);
+const html=htmlToText("<head><title>A &amp; B</title><style>x</style></head><nav>menu</nav><h2>1. Al Pha</h2><script>bad()</script><table><tr><td>2</td><td>Be&#39;Ta</td></tr></table>");
+assert.equal(html.title,"A & B");assert.equal(html.text,"1. Al Pha\n2 | Be'Ta |");
+// A name that isn't in the article is dropped, and a time outside the stretch of video is ignored.
+const read=cleanRead({players:[{name:"Al Pha",position:"WR",overallRank:1},{name:"Made Up",position:"WR",overallRank:2},{name:"Edge Guy",position:"EDGE"}]},"1. Al Pha, WR");
+assert.deepEqual([read.rows.map(r=>r.name),read.dropped],[["Al Pha"],["Made Up"]]);
+assert.deepEqual(cleanRead({players:[{name:"A B",position:"RB",time:"85:48"},{name:"C D",position:"RB",time:"5:00"}]},undefined,{start:4800,end:6000}).rows.map(r=>r.clipSeconds),[5148,null]);
+const row=(name,position,overallRank,positionRank,report=null,clipSeconds=null)=>({name,position,college:"",overallRank,positionRank,grade:null,report,clipSeconds});
+// Parts of one video agree on a Top 3, one of them misread a rank, and someone was only mentioned.
+const merged=mergeReads([[row("A A","RB",1,null),row("B B","RB",2,null),row("C C","RB",3,null,"Good.",60)],[row("A A","RB",1,null,"Great back.",1300),row("B B","RB",2,null),row("C C","RB",9,null)],[row("C C","RB",3,null),row("Z Z","RB",null,null,"Mentioned.")]]);
+assert.deepEqual(merged.rows.map(r=>[r.name,r.overallRank,r.positionRank,r.clipSeconds]),[["A A",null,1,1300],["B B",null,2,null],["C C",null,3,60]],"a one-position list is position ranks");
+assert.deepEqual(merged.warnings,["C C was given more than one rank. Check him."]);
+assert.match(mergeReads([[row("A A","WR",null,7),row("B B","WR",null,8)]]).warnings.join(),/No WR found at WR1, WR2/,"a half-read list says so");
+assert.deepEqual(mergeReads([[row("A A","WR",1,null),row("B B","QB",5,null)]]).rows.map(r=>r.overallRank),[1,5],"a mixed board keeps overall ranks");
+// Pasted links can't reach private networks.
+for(const ip of ["127.0.0.1","10.1.2.3","169.254.169.254","192.168.0.1","172.20.0.1","::1","fd00::1","::ffff:10.0.0.1","0.0.0.0"])assert.equal(isPrivateAddress(ip),true,ip);
+for(const ip of ["8.8.8.8","172.32.0.1","2606:4700::1"])assert.equal(isPrivateAddress(ip),false,ip);
 console.log("Analyst reports test passed");

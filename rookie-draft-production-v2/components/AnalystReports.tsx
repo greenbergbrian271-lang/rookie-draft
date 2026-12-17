@@ -2,6 +2,7 @@
 import Link from "next/link";
 import {useEffect,useState} from "react";
 import type {AnalystTake,AnalystTakes,TakeRank} from "@/app/api/analyst-takes/route";
+import {useXQuery,xSearchUrl} from "@/components/PlayerXSearch";
 import styles from "./AnalystReports.module.css";
 
 const WAITING="Awaiting upload";
@@ -15,12 +16,21 @@ function Body({t,draftClass}:{t:AnalystTake;draftClass:number}){
   if(t.status==="waiting")return <p className="muted"><b>{WAITING}.</b> His draft guide, The Beast, usually comes out in late March or early April. <Link href="/data-center#analyst-reports">Upload the {draftClass} guide</Link></p>;
   if(t.status==="locked")return <p className="muted">Sign in to read uploaded reports.</p>;
   if(t.report)return <>{t.report.split("\n\n").map((p,i)=><p key={i}>{p}</p>)}</>;
-  return <p className="muted">{t.status==="missing"&&t.outlet!=="NFLSE"?`Not in ${t.name}'s ${draftClass} list.`:"No written report yet."}</p>;
+  return <p className="muted">{t.status==="missing"&&t.outlet!=="NFLSE"?`${t.name} hasn't ranked him in what's been uploaded for ${draftClass}.`:"No written report yet."}</p>;
+}
+
+/** The analyst's X profile, and a search of only his posts for this player (or the search saved in the player's settings). */
+function XLinks({handle,player,custom}:{handle:string;player:string;custom:string}){
+  const name=player.replace(/\s+(jr\.?|sr\.?|ii|iii|iv|v)$/i,"").trim();
+  return <span className={styles.x}>
+    <a href={"https://x.com/"+handle} target="_blank" rel="noopener noreferrer">𝕏 @{handle}</a>
+    <a href={xSearchUrl(name,`from:${handle} ${custom?`(${custom})`:`"${name}"`}`)} target="_blank" rel="noopener noreferrer">His posts on {name}</a>
+  </span>;
 }
 
 /** Outside opinions on a prospect. For reading only; nothing here feeds a grade. */
 export default function AnalystReports({playerId}:{playerId:string|number}){
-  const [data,setData]=useState<AnalystTakes|null>(null),[error,setError]=useState("");
+  const [data,setData]=useState<AnalystTakes|null>(null),[error,setError]=useState(""),[custom]=useXQuery(data?.player);
   useEffect(()=>{
     let live=true;setData(null);setError("");
     fetch("/api/analyst-takes?playerId="+encodeURIComponent(String(playerId))).then(async r=>{const j=await r.json();if(!r.ok)throw new Error(j?.error);if(live)setData(j)})
@@ -34,9 +44,10 @@ export default function AnalystReports({playerId}:{playerId:string|number}){
   for(const t of data.takes)if(t.outlet!=="NFLSE"){const org=t.outlet||t.name;others.set(org,[...(others.get(org)||[]),t])}
   const ranks=(list:AnalystTake[])=>list.map(t=><Rank key={t.key} name={t.name} ranking={t.ranking} grade={t.grade} position={data.position} empty={emptyFor(t)}/>);
   const reports=(list:AnalystTake[])=>list.map(t=><article key={t.key} className={"card "+styles.take}>
-    <h4>{t.name}</h4>
+    <div className={styles.name}><h4>{t.name}</h4>{t.x&&<XLinks handle={t.x} player={data.player} custom={custom}/>}</div>
     <Body t={t} draftClass={data.draftClass}/>
     {t.clips.length>0&&<ul>{t.clips.map(c=><li key={c.url}><a href={c.url} target="_blank" rel="noreferrer">▶ {c.episode} at {c.time}</a> <small className="muted">{c.date}</small></li>)}</ul>}
+    {t.source&&<ul><li><a href={t.source.url} target="_blank" rel="noreferrer">Read it: {t.source.title}</a></li></ul>}
   </article>);
   return <div className={"profile-pane "+styles.pane}>
     <p className={"muted "+styles.lead}>Outside opinions, for reference. None of this is used in your grades.</p>
@@ -56,7 +67,10 @@ export default function AnalystReports({playerId}:{playerId:string|number}){
       {reports(nflse)}
     </section>:data.note&&<div className="notice">{data.note}</div>}
     {[...others].map(([org,list])=><section key={org} className={styles.org} aria-label={org}>
-      <header className={styles.head}><h3>{org}</h3></header>
+      <header className={styles.head}>{org==="The Athletic"
+        // eslint-disable-next-line @next/next/no-img-element
+        ?<a href="https://www.nytimes.com/athletic/nfl/" target="_blank" rel="noreferrer"><img className={styles.athletic} src="/athletic/wordmark.svg" alt="The Athletic" width={170} height={16}/></a>
+        :<h3>{org}</h3>}</header>
       <div className={styles.ranks}>{ranks(list)}</div>
       {reports(list)}
     </section>)}

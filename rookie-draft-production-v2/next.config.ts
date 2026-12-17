@@ -7,6 +7,8 @@ const config: NextConfig = {
     return [
       {source:"/nflse/icon.svg",destination:"https://nflseshow.com/favicon.svg"},
       {source:"/nflse/wordmark.svg",destination:"https://nflseshow.com/brand/wordmark.svg"},
+      // The Athletic's wordmark, from Wikimedia Commons.
+      {source:"/athletic/wordmark.svg",destination:"https://upload.wikimedia.org/wikipedia/commons/a/a0/The_Athletic_wordmark_black.svg"},
     ];
   },
   async redirects() {
