@@ -164,11 +164,44 @@ export function DraftAdjustmentPanel({preDraft,finalGrade,draftResult,draftTeam,
 }
 
 function splitMulti(value:any){return String(value??"").split(/\s*[|,]\s*/).map(x=>x.trim()).filter(Boolean)}
-export function MultiSelectField({label,value,options,onCommit}:{label:string,value:any,options:readonly string[],onCommit:(v:string)=>void|Promise<any>}){
+type Nflse={rank:number;projection:string|null;archetype:string|null};
+const nflseCache=new Map<number,Promise<Record<string,Nflse>>>();
+/** NFLSE's projection and archetype per player id. Kept apart from the saved scouting values, so it can't reach a grade or be saved. */
+export function useNflse(draftClass:number){
+  const [values,setValues]=useState<Record<string,Nflse>>({});
+  useEffect(()=>{
+    let live=true;setValues({});
+    if(!nflseCache.has(draftClass))nflseCache.set(draftClass,fetch("/api/nflse?draftClass="+draftClass).then(async r=>{if(!r.ok)throw new Error();return (await r.json())?.values||{}}).catch(()=>{nflseCache.delete(draftClass);return {}}));
+    nflseCache.get(draftClass)!.then(v=>{if(live)setValues(v)});
+    return()=>{live=false};
+  },[draftClass]);
+  return values;
+}
+/** Brian's own pick if there is one, otherwise NFLSE's. `source` is the small tag beside the field label. */
+export function scoutInput(manual:any,nflse:Nflse|undefined,field:"projection"|"archetype"):{value:string;source:string}{
+  const own=String(manual??"").trim();
+  if(own)return {value:own,source:"Scout"};
+  const auto=nflse?.[field];
+  return auto?{value:auto,source:"NFLSE #"+nflse!.rank}:{value:"",source:"Scout"};
+}
+const sourceTitle=(source:string)=>source.startsWith("NFLSE")?"Filled in from NFLSE's big board (overall rank shown). Pick a value to use your own.":undefined;
+
+export function ConstrainedField({label,value,options,onCommit,source="Scout"}:{label:string,value:string,options:readonly string[],onCommit:(v:string)=>void|Promise<any>,source?:string}){
+  const [typing,setTyping]=useState(false);
+  const custom=Boolean(value)&&!options.includes(value),other=typing||custom;
+  return <label className="qb-field"><span>{label}<em title={sourceTitle(source)}>{source}</em></span><div className="qb-constrained">
+    <select value={other?"Other":value} onChange={e=>{const v=e.target.value;if(v==="Other"){setTyping(true);return}setTyping(false);void onCommit(v)}}>
+      <option value="">Select…</option>{options.map(x=><option key={x}>{x}</option>)}<option>Other</option>
+    </select>
+    {other&&<input key={custom?value:"new"} defaultValue={custom?value:""} autoFocus={typing} onBlur={e=>{const v=e.target.value.trim();setTyping(false);if(v!==(custom?value:""))void onCommit(v)}} placeholder={"Other "+label.toLowerCase()+"…"}/>}
+  </div></label>;
+}
+
+export function MultiSelectField({label,value,options,onCommit,source="Scout"}:{label:string,value:any,options:readonly string[],onCommit:(v:string)=>void|Promise<any>,source?:string}){
   const [open,setOpen]=useState(false);
   const selected=useMemo(()=>splitMulti(value),[value]);
   const toggle=(option:string)=>{const next=selected.includes(option)?selected.filter(x=>x!==option):[...selected,option];onCommit(next.join(" | "))};
-  return <label className="qb-field qb-multi-field"><span>{label}<em>Scout</em></span><div className="qb-multi-select">
+  return <label className="qb-field qb-multi-field"><span>{label}<em title={sourceTitle(source)}>{source}</em></span><div className="qb-multi-select">
     <button type="button" className="qb-multi-trigger" onClick={e=>{e.preventDefault();setOpen(x=>!x)}}>{selected.length?selected.join(", "):"Select…"}<b>▾</b></button>
     {open&&<div className="qb-multi-menu">{options.map(option=><button type="button" key={option} className={selected.includes(option)?"selected":""} onClick={e=>{e.preventDefault();toggle(option)}}><span>{selected.includes(option)?"✓":""}</span>{option}</button>)}</div>}
   </div></label>

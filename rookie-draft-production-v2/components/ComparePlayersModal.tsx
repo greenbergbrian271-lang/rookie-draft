@@ -4,6 +4,7 @@ import {useEffect,useMemo,useState,type CSSProperties,type MouseEvent,type Chang
 import {schoolStyle} from "@/lib/school-colors";
 import {useDraftClass} from "@/lib/use-draft-class";
 import {usePlayerProfile} from "@/components/PlayerProfile";
+import {scoutInput,useNflse} from "@/app/scouting/ScoutingShared";
 import styles from "./ComparePlayersModal.module.css";
 
 type Position="QB"|"RB"|"WR"|"TE";
@@ -161,6 +162,7 @@ export default function ComparePlayersModal({open,onClose}:{open:boolean;onClose
   const [players,setPlayers]=useState<Player[]>([]);
   const [selected,setSelected]=useState<string[]>([]);
   const [comparisonIds,setComparisonIds]=useState<string[]>([]);
+  const nflse=useNflse(draftClass);
   const [profiles,setProfiles]=useState<Record<string,Profile>>({});
   const [rows,setRows]=useState<GradeRow[]>([]);
   const [allBoardRows,setAllBoardRows]=useState<GradeRow[]>([]);
@@ -348,7 +350,7 @@ export default function ComparePlayersModal({open,onClose}:{open:boolean;onClose
               {comparisonPlayers.map(p=>{const profile=profiles[String(p.id)],context:Array<[string,unknown]>=[
                 ["Class",valueFrom(profile,["Class","Draft Class"])||draftClass],
                 ["Expected Role",valueFrom(profile,["Expected Role","Role"])],
-                ["Draft Projection",valueFrom(profile,["Draft Projection","Projected Draft Capital"])],
+                ["Draft Projection",scoutInput(valueFrom(profile,["Draft Projection","Projected Draft Capital"]),nflse[String(p.id)],"projection").value||null],
                 ["All-Star",valueFrom(profile,["All Star Game?","All-Star Game","All Star Game"])],
                 ["Combine",valueFrom(profile,["Combine Invite?","Combine Invite","Combine Status"])],
                 ["Injury",valueFrom(profile,["Injury Concerns","Injury Concern","Injuries"])],

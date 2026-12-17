@@ -2,6 +2,7 @@
 // and whether it is overdue. Read-only.
 import {ensureTursoSchema,rows} from "@/lib/turso";
 import {readSourceRuns,type SourceRun} from "@/lib/source-runs";
+import {loadNflseBoard} from "@/lib/nflse-board";
 
 export const dynamic="force-dynamic";
 
@@ -52,6 +53,8 @@ export async function GET(req:Request){
       detail:backup?`${backup.counts?.players??"?"} players · ${backup.counts?.game_notes??backup.counts?.gameNotes??"?"} game notes · ${backup.counts?.scouting_sessions??backup.counts?.scoutingSessions??"?"} scouting notes`:null});
     if(backup&&!backup.remotePath&&backupSource.status==="ok"){backupSource.status="warning";backupSource.error="Saved in the database only. Remote backup storage (Upstash Blob) is not configured, so there is no off-site copy."}
 
+    const nflse=await loadNflseBoard().catch(e=>({board:null,error:e instanceof Error?e.message:"NFLSE is unavailable"}));
+
     const sources:Source[]=[
       scheduled("college-football","College schedule & rankings","Wednesdays ~8 AM ET + homepage refresh button",runs["college-football"],8*DAY,{offseason:!inCollegeSeason()&&!runs["college-football"]}),
       scheduled("all-star-invites","All-star game invites","Nightly ~2:30 AM ET, Dec 1 – Feb 5",runs["all-star-invites"],36*HOUR,{offseason:!inAllStarSeason()}),
@@ -63,6 +66,8 @@ export async function GET(req:Request){
       upload("nfl-grades","NFL player grades","Manual upload",toIso(grades?.d),grades?`${grades.season} season · ${grades.row_count} rows`:null,400*DAY),
       upload("combine","Combine invites","Imported once the invite list is out (~late Feb)",toIso(combine?.d),combine?`${draftClass} class · ${combine.total_invites} invites`:null,120*DAY,true),
       upload("nfl-draft","NFL draft results","Imported after the draft (late April)",toIso(draftPicks?.d),draftPicks?.y?`Latest: ${draftPicks.y} draft · ${draftPicks.n} picks on record`:null,400*DAY),
+      {key:"nflse",label:"NFLSE big board",kind:"scheduled",schedule:"Twice a day, when the site is used",status:nflse.error?"error":"ok",lastSuccessAt:nflse.board?.fetchedAt??null,lastRunAt:null,
+        detail:nflse.board?`${nflse.board.draftClass} class · ${nflse.board.players.length} QBs, RBs, WRs and TEs`:null,error:nflse.error},
       {key:"sleeper",label:"Sleeper leagues & NFL players",kind:"live",schedule:"Fetched live when you open a page (cached up to 6 hours)",status:"live",lastSuccessAt:null,lastRunAt:null,detail:null,error:null},
       {key:"espn",label:"ESPN stats, photos & rosters",kind:"live",schedule:"Fetched live when you open a page",status:"live",lastSuccessAt:null,lastRunAt:null,detail:null,error:null},
     ];

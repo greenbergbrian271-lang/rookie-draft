@@ -11,7 +11,7 @@ const PREVIEW_PUBLIC_READ=[
   "compare-summary","comps-database","data-health","data-sources","draft-class","draft-day","draft-declarations","dynasty-intelligence",
   "dynasty-rosters","evaluations","final-board","format-audit","grades","historical","historical-colleges","historical-scouting",
   "in-season","mock-draft","nfl-card","nfl-draft","nfl-draft-results","nfl-fantasy-points","nfl-football","nfl-player-grades",
-  "nfl-players","platform-status","player-comps","player-data","player-headshot","player-media","player-profile","player-x-search",
+  "nfl-players","nflse","platform-status","player-comps","player-data","player-headshot","player-media","player-profile","player-x-search",
   "players","production-metrics","returning-player","scouting-glossary","scouting-sort","sleeper","watch-list","workbook-formulas","workflow-tags",
 ];
 function previewPublicRead(path:string){return PREVIEW_PUBLIC_READ.some(p=>path==="/api/"+p||path.startsWith("/api/"+p+"/"))}

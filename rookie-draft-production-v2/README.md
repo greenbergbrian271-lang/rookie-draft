@@ -17,6 +17,7 @@ Brian's college scouting and dynasty fantasy football site, live at https://rook
 | College schedule and rankings | ESPN | Weekly, or the homepage Refresh button |
 | Dynasty values (KTC) | Dynasty Daddy's feed | Daily |
 | Leagues, rosters, drafts | Sleeper | Live |
+| Draft projection, WR/TE archetype | NFLSE big board (shown only where the field is blank, never in grades) | Twice a day |
 | Draft declarations | NFL.com tracker, saved sources, Google News | Dec–Jan |
 
 Scheduled jobs are in `vercel.json`. Their last run shows on the Data Health page. A refresh must never overwrite scouting inputs, and market values never feed grades.

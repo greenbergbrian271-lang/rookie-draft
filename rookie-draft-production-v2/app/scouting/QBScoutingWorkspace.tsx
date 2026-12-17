@@ -9,7 +9,7 @@ import {qbAnalyticalGrade} from "@/lib/analytical-grades";
 import {combineGrade,percentRankInc} from "@/lib/combine-formulas";
 import {usePlayerProfile} from "@/components/PlayerProfile";
 import PriorFilmReport from "@/components/PriorFilmReport";
-import {DRAFT_PROJECTION_OPTIONS,DraftAdjustmentPanel,CombineTestingSection,ScoutingPlayerHero,PercentileMetricCard,resolveDraftContext,useDraftFeed,GradeSlider,useGradeMemo,useRankLock,RankLockBar} from "./ScoutingShared";import PlayerComps from "@/components/PlayerComps";
+import {ConstrainedField,useNflse,scoutInput,DRAFT_PROJECTION_OPTIONS,DraftAdjustmentPanel,CombineTestingSection,ScoutingPlayerHero,PercentileMetricCard,resolveDraftContext,useDraftFeed,GradeSlider,useGradeMemo,useRankLock,RankLockBar} from "./ScoutingShared";import PlayerComps from "@/components/PlayerComps";
 
 type Player={
   id:string|number;
@@ -130,6 +130,7 @@ export default function QBScoutingWorkspace({players,vals,setVals,imports,glossa
   const [newGameOpen,setNewGameOpen]=useState<Record<string,boolean>>({});
   const [newGame,setNewGame]=useState<Record<string,{opponent:string;notes:string}>>({});
   const {picks:draftPicks,updatedAt:draftUpdatedAt}=useDraftFeed(draftClass,glossary);
+  const nflse=useNflse(draftClass),nflseInput=(p:Player,cat:"Archetype"|"Draft Projection")=>scoutInput(evalFor(p,cat),archiveMode||demoMode?undefined:nflse[String(p.id)],cat==="Archetype"?"archetype":"projection");
   const gradeOverrideSignature=JSON.stringify(gradeOverrides),priorReportSignature=archiveMode?JSON.stringify(priorReports):"";
   const gradeContext=useMemo(()=>({players,imports,glossary,draftPicks,gradeOverrideSignature,priorReportSignature,archiveMode,demoMode}),[players,imports,glossary,draftPicks,gradeOverrideSignature,priorReportSignature,archiveMode,demoMode]);
   const memoGrade=useGradeMemo(gradeContext,vals,sessions,gradeOverrides);
@@ -350,9 +351,9 @@ export default function QBScoutingWorkspace({players,vals,setVals,imports,glossa
       {tab==="Film"&&<div className="qb-tab-content">
         <div className="qb-section-head"><div><span className="ey">Scout Inputs</span><h2>Film Evaluation</h2></div><div className="qb-completion">{filmComplete}/9 complete</div></div>
         <div className="qb-context-grid">
-          <ConstrainedField label="Expected role" value={inputValue(evalFor(p,"Expected Role"))} options={[...ROLE_OPTIONS]} onLocal={v=>local(p,"Expected Role",v)} onCommit={v=>persist(p,"Expected Role",v)}/>
-          <ConstrainedField label="Archetype" value={inputValue(evalFor(p,"Archetype"))} options={[...ARCHETYPE_OPTIONS]} onLocal={v=>local(p,"Archetype",v)} onCommit={v=>persist(p,"Archetype",v)}/>
-          <ConstrainedField label="Draft projection" value={inputValue(evalFor(p,"Draft Projection"))} options={[...PROJECTION_OPTIONS]} onLocal={v=>local(p,"Draft Projection",v)} onCommit={v=>persist(p,"Draft Projection",v)}/>
+          <ConstrainedField label="Expected role" value={inputValue(evalFor(p,"Expected Role"))} options={[...ROLE_OPTIONS]} onCommit={v=>persist(p,"Expected Role",v)}/>
+          <ConstrainedField label="Archetype" value={inputValue(evalFor(p,"Archetype"))} options={[...ARCHETYPE_OPTIONS]} onCommit={v=>persist(p,"Archetype",v)}/>
+          <ConstrainedField label="Draft projection" {...nflseInput(p,"Draft Projection")} options={[...PROJECTION_OPTIONS]} onCommit={v=>persist(p,"Draft Projection",v)}/>
         </div>
         <div className="qb-film-grid">{FILM.map(trait=>{const n=num(evalFor(p,trait));return <div className="qb-trait-card" key={trait} style={{"--heat":heatColor((n??50)/100)} as any}>
           <div className="qb-trait-head"><div><span>{trait}</span><small>{scoreLabel(n)}</small></div><strong>{n==null?"—":n.toFixed(2)}</strong></div>
@@ -405,7 +406,7 @@ export default function QBScoutingWorkspace({players,vals,setVals,imports,glossa
       {demoMode&&<div className="qb-demo-note">Preview data is local to this QB scouting build.</div>}
     </aside>
     <section className={"qb-scouting-pane "+(mode==="Evaluate"?"evaluate":"compare")}>
-      {mode==="Compare"?<CompareView players={comparePlayers} allPlayers={rankedPlayers} compareIds={compareIds} setCompareIds={setCompareIds} vals={vals} importedFor={importedFor} scoutingFor={scoutingFor} analyticalFor={analyticalFor} preDraftFor={preDraftFor} finalGradeFor={finalGradeFor} draftContextFor={draftContextFor} gameCountFor={gameCountFor} metricDataFor={metricDataFor}/>:<div className="qb-evaluate-stack">
+      {mode==="Compare"?<CompareView nflseInput={nflseInput} players={comparePlayers} allPlayers={rankedPlayers} compareIds={compareIds} setCompareIds={setCompareIds} vals={vals} importedFor={importedFor} scoutingFor={scoutingFor} analyticalFor={analyticalFor} preDraftFor={preDraftFor} finalGradeFor={finalGradeFor} draftContextFor={draftContextFor} gameCountFor={gameCountFor} metricDataFor={metricDataFor}/>:<div className="qb-evaluate-stack">
         <nav className="qb-section-tabs qb-shared-tabs">{(["Film","Production","Analytics","Combine","Draft","Comps"] as Tab[]).map(x=><button key={x} className={tab===x?"active":""} onClick={()=>setTab(x)}>{x}</button>)}{tab==="Film"&&<button type="button" className="qb-game-log-global-toggle" aria-pressed="false" onClick={e=>{const root=e.currentTarget.closest(".qb-scouting-pane");const logs=Array.from(root?.querySelectorAll(".qb-game-log")||[]);const collapse=logs.some(log=>!log.classList.contains("collapsed"));logs.forEach(log=>log.classList.toggle("collapsed",collapse));e.currentTarget.setAttribute("aria-pressed",String(collapse))}}><span className="qb-game-log-global-collapse">Minimize all game logs</span><span className="qb-game-log-global-expand">Expand all game logs</span></button>}</nav>
         {visiblePlayers.map(renderPlayerSection)}
       </div>}
@@ -413,7 +414,7 @@ export default function QBScoutingWorkspace({players,vals,setVals,imports,glossa
   </div>
 }
 
-function CompareView({players,allPlayers,compareIds,setCompareIds,vals,importedFor,scoutingFor,analyticalFor,preDraftFor,finalGradeFor,draftContextFor,gameCountFor,metricDataFor}:{players:Player[],allPlayers:Player[],compareIds:string[],setCompareIds:React.Dispatch<React.SetStateAction<string[]>>,vals:Record<string,any>,importedFor:(p:Player)=>any,scoutingFor:(p:Player)=>number|null,analyticalFor:(p:Player)=>number|null,preDraftFor:(p:Player)=>number|null,finalGradeFor:(p:Player)=>number|null,draftContextFor:(p:Player)=>any,gameCountFor:(p:Player)=>number,metricDataFor:(p:Player)=>any[]}){
+function CompareView({nflseInput,players,allPlayers,compareIds,setCompareIds,vals,importedFor,scoutingFor,analyticalFor,preDraftFor,finalGradeFor,draftContextFor,gameCountFor,metricDataFor}:{nflseInput:(p:Player,cat:"Archetype"|"Draft Projection")=>{value:string;source:string},players:Player[],allPlayers:Player[],compareIds:string[],setCompareIds:React.Dispatch<React.SetStateAction<string[]>>,vals:Record<string,any>,importedFor:(p:Player)=>any,scoutingFor:(p:Player)=>number|null,analyticalFor:(p:Player)=>number|null,preDraftFor:(p:Player)=>number|null,finalGradeFor:(p:Player)=>number|null,draftContextFor:(p:Player)=>any,gameCountFor:(p:Player)=>number,metricDataFor:(p:Player)=>any[]}){
   type Metric={key:string;group:string;label:string;numeric?:boolean;inverse?:boolean;get:(p:Player)=>any;format?:(v:any)=>string};
   const [filterOpen,setFilterOpen]=useState(false);
   const [sortKey,setSortKey]=useState("rank");
@@ -426,7 +427,7 @@ function CompareView({players,allPlayers,compareIds,setCompareIds,vals,importedF
     {key:"gamesWatched",group:"Profile",label:"Games Watched",numeric:true,get:gameCountFor},
     {key:"role",group:"Profile",label:"Role",get:p=>inputValue(vals[p.id+"|Expected Role"])||"—"},
     {key:"archetype",group:"Profile",label:"Archetype",get:p=>inputValue(vals[p.id+"|Archetype"])||"—"},
-    {key:"draftProjection",group:"Profile",label:"Draft Projection",get:p=>inputValue(vals[p.id+"|Draft Projection"])||"—"},
+    {key:"draftProjection",group:"Profile",label:"Draft Projection",get:p=>nflseInput(p,"Draft Projection").value||"—"},
     {key:"draftResult",group:"Profile",label:"Draft Result",get:p=>draftContextFor(p).result||"—"},
     ...FILM.map(label=>({key:"film-"+label,group:"Film",label,numeric:true,get:(p:Player)=>num(vals[p.id+"|"+label]),format:(v:any)=>v==null?"—":Number(v).toFixed(2)})),
     {key:"comp",group:"Production",label:"Comp %",numeric:true,get:(p:Player)=>num(importedFor(p)["Completion %"],true),format:(v:any)=>v==null?"—":(Number(v)*100).toFixed(1)+"%"},
@@ -507,14 +508,3 @@ function GradeCard({label,value,accent,hint}:{label:string,value:number|null,acc
 function GradePill({value}:{value:number|null}){return <div className="qb-grade-pill"><span>Grade</span><b>{value==null?"—":value.toFixed(2)}</b></div>}
 function Field({label,source,children}:{label:string,source:string,children:React.ReactNode}){return <label className="qb-field"><span>{label}<em>{source}</em></span>{children}</label>}
 function ReadOnly({label,value}:{label:string,value:any}){return <div className="qb-readonly"><span>{label}<em>Data</em></span><strong>{value==null||value===""?"—":String(value)}</strong></div>}
-function ConstrainedField({label,value,options,onLocal,onCommit}:{label:string,value:string,options:string[],onLocal:(v:string)=>void,onCommit:(v:string)=>void|Promise<any>}){
-  const isCustom=Boolean(value)&&!options.includes(value);
-  const [other,setOther]=useState(isCustom);
-  useEffect(()=>setOther(Boolean(value)&&!options.includes(value)),[value,options]);
-  return <Field label={label} source="Scout"><div className="qb-constrained">
-    <select value={other?"Other":value} onChange={e=>{if(e.target.value==="Other"){setOther(true);onLocal("")}else{setOther(false);onLocal(e.target.value);onCommit(e.target.value)}}}>
-      <option value="">Select…</option>{options.map(x=><option key={x}>{x}</option>)}<option>Other</option>
-    </select>
-    {other&&<input value={value} onChange={e=>onLocal(e.target.value)} onBlur={e=>onCommit(e.target.value)} placeholder={"Other "+label.toLowerCase()+"…"}/>}
-  </div></Field>
-}
