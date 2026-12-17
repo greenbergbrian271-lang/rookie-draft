@@ -44,7 +44,8 @@ export default function AnalystReports({playerId}:{playerId:string|number}){
   for(const t of data.takes)if(t.outlet!=="NFLSE"){const org=t.outlet||t.name;others.set(org,[...(others.get(org)||[]),t])}
   const ranks=(list:AnalystTake[])=>list.map(t=><Rank key={t.key} name={t.name} ranking={t.ranking} grade={t.grade} position={data.position} empty={emptyFor(t)}/>);
   const reports=(list:AnalystTake[])=>list.map(t=><article key={t.key} className={"card "+styles.take}>
-    <div className={styles.name}><h4>{t.name}</h4>{t.x&&<XLinks handle={t.x} player={data.player} custom={custom}/>}</div>
+    <div className={styles.name}>{/* eslint-disable-next-line @next/next/no-img-element */}
+      {t.outlet==="The Athletic"&&<img className={styles.byline} src="/athletic/icon.png" alt="The Athletic" width={24} height={24}/>}<h4>{t.name}</h4>{t.x&&<XLinks handle={t.x} player={data.player} custom={custom}/>}</div>
     <Body t={t} draftClass={data.draftClass}/>
     {t.clips.length>0&&<ul>{t.clips.map(c=><li key={c.url}><a href={c.url} target="_blank" rel="noreferrer">▶ {c.episode} at {c.time}</a> <small className="muted">{c.date}</small></li>)}</ul>}
     {t.source&&<ul><li><a href={t.source.url} target="_blank" rel="noreferrer">Read it: {t.source.title}</a></li></ul>}
@@ -69,7 +70,7 @@ export default function AnalystReports({playerId}:{playerId:string|number}){
     {[...others].map(([org,list])=><section key={org} className={styles.org} aria-label={org}>
       <header className={styles.head}>{org==="The Athletic"
         // eslint-disable-next-line @next/next/no-img-element
-        ?<a href="https://www.nytimes.com/athletic/nfl/" target="_blank" rel="noreferrer"><img className={styles.athletic} src="/athletic/wordmark.svg" alt="The Athletic" width={170} height={16}/></a>
+        ?<a className={styles.athletic} href="https://www.nytimes.com/athletic/nfl/" target="_blank" rel="noreferrer"><img src="/athletic/icon.png" alt="" width={36} height={36}/><h3>The Athletic</h3></a>
         :<h3>{org}</h3>}</header>
       <div className={styles.ranks}>{ranks(list)}</div>
       {reports(list)}

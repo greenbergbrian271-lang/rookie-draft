@@ -7,8 +7,8 @@ const config: NextConfig = {
     return [
       {source:"/nflse/icon.svg",destination:"https://nflseshow.com/favicon.svg"},
       {source:"/nflse/wordmark.svg",destination:"https://nflseshow.com/brand/wordmark.svg"},
-      // The Athletic's wordmark, from Wikimedia Commons.
-      {source:"/athletic/wordmark.svg",destination:"https://upload.wikimedia.org/wikipedia/commons/a/a0/The_Athletic_wordmark_black.svg"},
+      // The Athletic's app icon, from Wikimedia Commons.
+      {source:"/athletic/icon.png",destination:"https://thumb.wikimedia.org/wikipedia/commons/thumb/5/50/The_Athletic_app_icon.png/250px-The_Athletic_app_icon.png"},
     ];
   },
   async redirects() {

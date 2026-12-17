@@ -73,7 +73,7 @@ test("Player card: Analyst Reports shows ranks, reports and what is awaiting upl
   await expect(athletic.getByRole("link",{name:"@dpbrugler"})).toHaveAttribute("href","https://x.com/dpbrugler");
   const search=new URL((await nflse.getByRole("link",{name:"His posts on Marcus Testwell"}).first().getAttribute("href"))!);
   expect([search.origin+search.pathname,search.searchParams.get("q")]).toEqual(["https://x.com/search",'from:TampaBayTre "Marcus Testwell"']);
-  await expect(athletic.getByAltText("The Athletic")).toHaveAttribute("src","/athletic/wordmark.svg");
+  await expect(athletic.getByAltText("The Athletic")).toHaveAttribute("src","/athletic/icon.png");
   await expect(card.getByRole("link",{name:"Upload the 2027 guide"})).toHaveAttribute("href","/data-center#analyst-reports");
   await expect(card.getByRole("link",{name:/WR scouting at 1:22:04/})).toHaveAttribute("href",/youtube/);
   if(process.env.SHOT){for(const [n,w,h] of [["d",1440,900],["m",430,932]] as const){await page.setViewportSize({width:w,height:h});await page.waitForTimeout(300);await page.screenshot({path:process.env.SHOT+n+".png"})}}
