@@ -1,7 +1,7 @@
 import {ensureTursoSchema} from "@/lib/turso";
 import {NFLSE_URL,parseNflseBoard,type NflseBoard} from "@/lib/nflse";
 
-const KEY="nflse_board_v1",MAX_AGE=12*60*60*1000;
+const KEY="nflse_board_v2",MAX_AGE=12*60*60*1000;
 const CAN_WRITE=process.env.VERCEL_ENV!=="preview";
 let memory:NflseBoard|null=null;
 const fresh=(b:NflseBoard|null)=>!!b&&Date.now()-Date.parse(b.fetchedAt)<MAX_AGE;

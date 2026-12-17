@@ -1,0 +1,13 @@
+/* NFLSE's brand colors, used only on its badge. */
+.badge{display:inline-flex;align-items:center;gap:4px;padding:1px 6px 1px 2px;border:1px solid #43ba3b;border-radius:999px;background:#101a11;color:#fff;font-size:11px;font-weight:800;letter-spacing:0;white-space:nowrap}
+.badge img{border-radius:50%}
+.pane{display:grid;gap:var(--space-4)}
+.head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);flex-wrap:wrap}
+.head img{display:block;object-fit:contain}
+.ranks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-3)}
+.rank small{display:block;margin-top:2px;font-size:12px;color:var(--muted)}
+.take{margin:0}.take h3{margin:0 0 var(--space-2)}
+.take p{margin:0;font-size:15px;line-height:1.55}
+.take ul{list-style:none;display:grid;gap:6px;margin:var(--space-3) 0 0;padding:var(--space-3) 0 0;border-top:1px solid var(--line);font-size:13px}
+.take a{color:var(--cyan);font-weight:700}
+@media(max-width:800px){.ranks{gap:8px}.ranks>div{padding:10px}}

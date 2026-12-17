@@ -30,21 +30,27 @@ export function archetypeFromNflse(position:string,advancedPosition:string){
   return ARCHETYPE_MAP[position]?.[raw]||null;
 }
 
-export type NflsePlayer={name:string;position:string;school:string;rank:number;advancedPosition:string};
+/** One ranking of a player: overall, by position, and among QB/RB/WR/TE only (how Brian's board is ranked). */
+export type Ranking={overall:number;position:number|null;fantasy:number};
+export type NflsePlayer={id:string;name:string;position:string;school:string;rank:number;advancedPosition:string;trevor:Ranking|null;connor:Ranking|null;bigBoard:Ranking|null};
 export type NflseBoard={version:string;label:string;draftClass:number;players:NflsePlayer[];fetchedAt:string};
 /** Reads the board, and throws if it doesn't look like a full one, so a bad day never replaces a good copy. */
+const numberOrNull=(v:unknown)=>v==null||v===""||!Number.isFinite(Number(v))?null:Number(v);
 export function parseNflseBoard(j:any,now=new Date()):NflseBoard{
   if(!j||!Array.isArray(j.players))throw new Error("NFLSE's board is in a format the site doesn't recognize");
   const draftClass=Number(String(j.label||"").match(/\b(20\d\d)\b/)?.[1]);
   if(!draftClass)throw new Error("NFLSE's board doesn't say which draft class it covers");
-  const players:NflsePlayer[]=[];
+  const players:NflsePlayer[]=[],ranking=(overall:unknown,position:unknown):Ranking|null=>{const o=numberOrNull(overall);return o==null?null:{overall:o,position:numberOrNull(position),fantasy:0}};
   for(const p of j.players){
     if(p?.inactive)continue;
     const position=String(p?.sourcePosition||p?.position||"").toUpperCase();
     const raw=p?.predictiveRank??p?.rank,rank=Number(raw);
     if(!p?.name||!FANTASY.has(position)||raw==null||!Number.isFinite(rank)||rank<1)continue;
-    players.push({name:String(p.name),position,school:String(p.school||""),rank,advancedPosition:String(p.advancedPosition||p.detailedPosition||"")});
+    players.push({id:String(p.id||""),name:String(p.name),position,school:String(p.school||""),rank,advancedPosition:String(p.advancedPosition||p.detailedPosition||""),
+      trevor:ranking(p.trevorRank,p.trevorPositionRank),connor:ranking(p.connorRank,p.connorPositionRank),bigBoard:ranking(p.nflseRank,p.nflsePositionRank)});
   }
+  for(const key of ["trevor","connor","bigBoard"] as const)
+    players.filter(p=>p[key]).sort((a,b)=>a[key]!.overall-b[key]!.overall).forEach((p,i)=>{p[key]!.fantasy=i+1});
   if(players.length<100)throw new Error(`NFLSE's board only had ${players.length} QBs, RBs, WRs and TEs, so it was ignored`);
   return {version:String(j.version||""),label:String(j.label||""),draftClass,players,fetchedAt:now.toISOString()};
 }
@@ -74,4 +80,27 @@ export function matchPlayers(db:DbPlayer[],board:NflsePlayer[]){
     }
   }
   return {matches,unmatched,ambiguous,possible};
+}
+
+export type ReportClip={episode:string;date:string;time:string;url:string};
+export type NflseReport=Record<"trevor"|"connor",{text:string|null;clips:ReportClip[]}>;
+/** The reports file named in one of NFLSE's scripts, e.g. const k=`6fd6…`; fetch(`/scouting/${k}.json`). */
+export function findReportsPath(script:string):string|null{
+  const direct=script.match(/\/scouting\/([0-9a-f]{16})\.json/);if(direct)return direct[0];
+  const name=script.match(/\/scouting\/\$\{([\w$]+)\}\.json/)?.[1];if(!name)return null;
+  const id=script.match(new RegExp("(?:^|[^\\w$])"+name.replace(/\$/g,"\\$")+"=[`\"']([0-9a-f]{16})[`\"']"))?.[1];
+  return id?`/scouting/${id}.json`:null;
+}
+export function parseReports(j:any):Record<string,NflseReport>{
+  if(!j||typeof j!=="object"||Array.isArray(j))throw new Error("NFLSE's reports are in a format the site doesn't recognize");
+  const written=(v:unknown)=>{const t=String(v??"").trim();return !t||/notes coming soon/i.test(t)?null:t};
+  const out:Record<string,NflseReport>={};
+  for(const [id,r] of Object.entries(j) as [string,any][]){
+    const clips=(host:string):ReportClip[]=>(Array.isArray(r?.sources)?r.sources:[]).filter((s:any)=>String(s?.host).toLowerCase()===host&&/^https:\/\/(www\.)?(youtube\.com|youtu\.be)\//.test(String(s?.url)))
+      .map((s:any)=>({episode:String(s.episode||"Episode"),date:String(s.date||""),time:String(s.passage||"").split(/[–-]/)[0].trim().replace(/^00:/,""),url:String(s.url)}));
+    const entry={trevor:{text:written(r?.trevor),clips:clips("trevor")},connor:{text:written(r?.connor),clips:clips("connor")}};
+    if(entry.trevor.text||entry.connor.text)out[id]=entry;
+  }
+  if(!Object.keys(out).length)throw new Error("NFLSE's reports file was empty");
+  return out;
 }

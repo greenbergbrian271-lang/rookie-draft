@@ -3,16 +3,17 @@ import {ADMIN_COOKIE,verifyAdminToken} from "@/lib/admin-auth";
 
 function sameOrigin(req:NextRequest){const origin=req.headers.get("origin");if(!origin)return true;try{return new URL(origin).host===req.nextUrl.host}catch{return false}}
 // Preview deployments: without the owner sign-in, only these API areas can be READ (writes always need sign-in).
+// scouting-game-counts gives only how many games were watched, never the notes themselves.
 // Anything not listed is private by default, including any endpoint added later. Deliberately NOT listed:
 // game notes, scouting session notes, change history (audit/undo), backups, settings, integrations, share-link
 // management, cron, migrations and rebuilds.
 const PREVIEW_PUBLIC_READ=[
-  "all-star-games","architecture","beast-match","college-football","college-logos","college-stats","combine-status",
+  "all-star-games","analyst-takes","architecture","beast-match","college-football","college-logos","college-stats","combine-status",
   "compare-summary","comps-database","data-health","data-sources","draft-class","draft-day","draft-declarations","dynasty-intelligence",
   "dynasty-rosters","evaluations","final-board","format-audit","grades","historical","historical-colleges","historical-scouting",
   "in-season","mock-draft","nfl-card","nfl-draft","nfl-draft-results","nfl-fantasy-points","nfl-football","nfl-player-grades",
   "nfl-players","nflse","platform-status","player-comps","player-data","player-headshot","player-media","player-profile","player-x-search",
-  "players","production-metrics","returning-player","scouting-glossary","scouting-sort","sleeper","watch-list","workbook-formulas","workflow-tags",
+  "players","production-metrics","returning-player","scouting-game-counts","scouting-glossary","scouting-sort","sleeper","watch-list","workbook-formulas","workflow-tags",
 ];
 function previewPublicRead(path:string){return PREVIEW_PUBLIC_READ.some(p=>path==="/api/"+p||path.startsWith("/api/"+p+"/"))}
 function cronAuthorized(req:NextRequest){const secret=process.env.CRON_SECRET;return Boolean(secret&&req.headers.get("authorization")===`Bearer ${secret}`)}

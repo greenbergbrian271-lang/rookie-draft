@@ -32,7 +32,7 @@ const LEGACY_KEYS:Record<string,string>={players:"players",evaluations:"evaluati
 export const LEGACY_TABLES=Object.keys(LEGACY_KEYS);
 
 // settings is backed up selectively, see SETTINGS_EXCLUDED_KEYS.
-const SETTINGS_EXCLUDED_KEYS=["integrations","sleeper_adp","critical-data-backup"];
+const SETTINGS_EXCLUDED_KEYS=["integrations","sleeper_adp","critical-data-backup","nflse_board_v2","nflse_reports_path"];
 
 export type TableResult={data:Record<string,Record<string,unknown>[]>;missing:string[];failed:{table:string;error:string}[]};
 

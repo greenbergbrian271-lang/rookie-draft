@@ -2,6 +2,13 @@ import type { NextConfig } from "next";
 
 const config: NextConfig = {
   // Old addresses for pages that moved.
+  // NFLSE's own logo files, served through this site so they always load.
+  async rewrites() {
+    return [
+      {source:"/nflse/icon.svg",destination:"https://nflseshow.com/favicon.svg"},
+      {source:"/nflse/wordmark.svg",destination:"https://nflseshow.com/brand/wordmark.svg"},
+    ];
+  },
   async redirects() {
     return [
       {source:"/gm-tools",destination:"/",permanent:false},

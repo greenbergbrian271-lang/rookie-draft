@@ -2,6 +2,7 @@
 import {useEffect,useMemo,useRef,useState} from "react";
 import PlayerName from "@/components/PlayerName";
 import PlayerImage from "@/components/PlayerImage";
+import NflseBadge from "@/components/NflseBadge";
 
 export const DRAFT_PROJECTION_OPTIONS=["Top 5","Top 10","First Round","Day 2","Early Day 3","Late Day 3","UDFA"] as const;
 
@@ -182,14 +183,19 @@ export function scoutInput(manual:any,nflse:Nflse|undefined,field:"projection"|"
   const own=String(manual??"").trim();
   if(own)return {value:own,source:"Scout"};
   const auto=nflse?.[field];
-  return auto?{value:auto,source:"NFLSE #"+nflse!.rank}:{value:"",source:"Scout"};
+  return auto?{value:auto,source:field==="projection"?"NFLSE #"+nflse!.rank:"NFLSE"}:{value:"",source:"Scout"};
 }
-const sourceTitle=(source:string)=>source.startsWith("NFLSE")?"Filled in from NFLSE's big board (overall rank shown). Pick a value to use your own.":undefined;
+/** "Scout" for Brian's own value, NFLSE's logo and overall rank for a filled projection, and nothing for a filled archetype. */
+function SourceTag({source}:{source:string}){
+  if(!source.startsWith("NFLSE"))return <em>{source}</em>;
+  const rank=source.split("#")[1];
+  return rank?<NflseBadge rank={rank} title="Filled in from NFLSE's big board (overall rank shown). Pick a value to use your own."/>:null;
+}
 
 export function ConstrainedField({label,value,options,onCommit,source="Scout"}:{label:string,value:string,options:readonly string[],onCommit:(v:string)=>void|Promise<any>,source?:string}){
   const [typing,setTyping]=useState(false);
   const custom=Boolean(value)&&!options.includes(value),other=typing||custom;
-  return <label className="qb-field"><span>{label}<em title={sourceTitle(source)}>{source}</em></span><div className="qb-constrained">
+  return <label className="qb-field"><span>{label}<SourceTag source={source}/></span><div className="qb-constrained">
     <select value={other?"Other":value} onChange={e=>{const v=e.target.value;if(v==="Other"){setTyping(true);return}setTyping(false);void onCommit(v)}}>
       <option value="">Select…</option>{options.map(x=><option key={x}>{x}</option>)}<option>Other</option>
     </select>
@@ -201,7 +207,7 @@ export function MultiSelectField({label,value,options,onCommit,source="Scout"}:{
   const [open,setOpen]=useState(false);
   const selected=useMemo(()=>splitMulti(value),[value]);
   const toggle=(option:string)=>{const next=selected.includes(option)?selected.filter(x=>x!==option):[...selected,option];onCommit(next.join(" | "))};
-  return <label className="qb-field qb-multi-field"><span>{label}<em title={sourceTitle(source)}>{source}</em></span><div className="qb-multi-select">
+  return <label className="qb-field qb-multi-field"><span>{label}<SourceTag source={source}/></span><div className="qb-multi-select">
     <button type="button" className="qb-multi-trigger" onClick={e=>{e.preventDefault();setOpen(x=>!x)}}>{selected.length?selected.join(", "):"Select…"}<b>▾</b></button>
     {open&&<div className="qb-multi-menu">{options.map(option=><button type="button" key={option} className={selected.includes(option)?"selected":""} onClick={e=>{e.preventDefault();toggle(option)}}><span>{selected.includes(option)?"✓":""}</span>{option}</button>)}</div>}
   </div></label>

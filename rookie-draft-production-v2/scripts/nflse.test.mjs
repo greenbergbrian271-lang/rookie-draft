@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {archetypeFromNflse,matchPlayers,parseNflseBoard,projectionFromRank} from "../lib/nflse.ts";
+import {archetypeFromNflse,findReportsPath,matchPlayers,parseNflseBoard,parseReports,projectionFromRank} from "../lib/nflse.ts";
 
 // Draft projection cutoffs, as Brian set them.
 assert.deepEqual([1,5,6,10,11,32,33,100,101,178,179,256,257].map(projectionFromRank),
@@ -24,4 +24,15 @@ assert.deepEqual(r.unmatched.map(x=>x.id),[4,5],"position must match");
 assert.throws(()=>parseNflseBoard({label:"NFLSE 2027",players:extra}),/ignored/);
 assert.throws(()=>parseNflseBoard({label:"Big board",players:filler}),/draft class/);
 assert.throws(()=>parseNflseBoard({}),/format/);
+// Analyst ranks: raw overall, plus a re-rank among QB/RB/WR/TE only. Unranked stays empty, never 0.
+const ranked=parseNflseBoard({label:"NFLSE 2027",players:[...filler,{id:"a",name:"Al Pha",sourcePosition:"WR",predictiveRank:1,trevorRank:4,trevorPositionRank:2,connorRank:null},{id:"b",name:"Be Ta",sourcePosition:"QB",predictiveRank:2,trevorRank:9,trevorPositionRank:1,connorRank:30,nflseRank:12}]}).players;
+const by=id=>ranked.find(p=>p.id===id);
+assert.deepEqual(by("a").trevor,{overall:4,position:2,fantasy:1});assert.equal(by("a").connor,null);
+assert.deepEqual(by("b").trevor,{overall:9,position:1,fantasy:2});assert.deepEqual(by("b").connor,{overall:30,position:null,fantasy:1});assert.equal(by("b").bigBoard.fantasy,1);
+
+// Reports: placeholders count as no report, and only YouTube links are kept.
+const reports=parseReports({a:{trevor:"Good player.",connor:"Connor's scouting notes coming soon",sources:[{host:"Trevor",episode:"WR show",date:"Jul 20, 2026",passage:"00:39:05–00:40:46",url:"https://www.youtube.com/watch?v=x&t=1s"},{host:"Trevor",url:"javascript:alert(1)"}]},b:{trevor:"Scouting notes coming soon.",connor:""}});
+assert.deepEqual(reports,{a:{trevor:{text:"Good player.",clips:[{episode:"WR show",date:"Jul 20, 2026",time:"39:05",url:"https://www.youtube.com/watch?v=x&t=1s"}]},connor:{text:null,clips:[]}}});
+assert.equal(findReportsPath("var k=`6fd6977ad3cfb808`,A,j;j||=fetch(`/scouting/${k}.json`,{})"),"/scouting/6fd6977ad3cfb808.json");
+assert.equal(findReportsPath("fetch(`/api/scouting`)"),null);
 console.log("NFLSE test passed");

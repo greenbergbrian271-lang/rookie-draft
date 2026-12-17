@@ -26,13 +26,22 @@ export function prefetchSessions(draftClass:number){
   batch=mine;return mine;
 }
 
+let counts:Promise<Record<string,number>>|null=null,countsClass:number|null=null;
+function loadGameCounts(draftClass:number){
+  if(!counts||countsClass!==draftClass){countsClass=draftClass;counts=fetch("/api/scouting-game-counts?draftClass="+draftClass,{cache:"no-store"}).then(r=>r.ok?r.json():{}).catch(()=>({}))}
+  return counts;
+}
+
 /** Sessions for one player: your latest in-memory version, else the batched load, else a per-player fetch. */
 export async function loadSessions(id:string,draftClass:number):Promise<Row[]>{
   const own=edited.get(id);if(own)return own;
   const {map,ok}=await prefetchSessions(draftClass);
   if(ok)return edited.get(id)??map.get(id)??[];
-  const r=await fetch("/api/scouting-sessions?playerId="+encodeURIComponent(id),{cache:"no-store"});
-  return r.ok?r.json():[];
+  const r=await fetch("/api/scouting-sessions?playerId="+encodeURIComponent(id),{cache:"no-store"}).catch(()=>null);
+  if(r?.ok)return r.json();
+  // The notes are private until Admin Access is unlocked. Keep the number of games right, or every player looks
+  // unwatched and his scouting grade falls back to a provisional one.
+  return Array.from({length:(await loadGameCounts(draftClass))[id]||0},(_,i)=>({id:"locked-"+id+"-"+i,player_id:id,opponent:"Game "+(i+1),raw_notes:"Unlock Admin Access to see this game's notes.",locked:true}));
 }
 
 /** Keeps the cache in step with what a workspace is showing, so remounting a tab never shows stale notes. */
@@ -57,4 +66,4 @@ export function loadColleges():Promise<any[]>{
   return colleges.pending;
 }
 
-export function resetScoutingCache(){batch=null;batchClass=null;resolved=null;edited.clear()}
+export function resetScoutingCache(){batch=null;batchClass=null;resolved=null;counts=null;edited.clear()}
