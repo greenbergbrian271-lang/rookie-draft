@@ -1020,3 +1020,5 @@ body.scouting-compact-tabs .qb-prospect-rail{top:100px;max-height:calc(100vh - 1
 .dialog-panel{width:min(760px,96vw);max-height:90vh;overflow:auto;padding:24px;background:var(--sidebar);border:1px solid var(--line-strong);border-radius:var(--radius-lg);box-shadow:0 28px 80px rgba(0,0,0,.58)}
 .dialog-panel.wide{width:min(1120px,96vw)}
 @media(max-width:800px){.side-by-side{grid-template-columns:minmax(0,1fr)}.stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dialog-backdrop{padding:8px}.dialog-panel{padding:16px;max-height:94vh}}
+/* Keeps the dropdowns level whether or not a field has a source tag. */
+.qb-field>span{min-height:22px;align-items:center}
