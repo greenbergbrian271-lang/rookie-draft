@@ -6,7 +6,7 @@ import {POST as moveToNextClass} from "@/app/api/returning-player/route";
 export const dynamic="force-dynamic";
 const parse=(raw:any)=>{try{return JSON.parse(String(raw||"{}"))}catch{return {}}};
 
-// POST {playerId,draftClass,to:"RETURNING"|"DECLARED"}
+// POST {playerId,draftClass,to:"RETURNING"|"DECLARED",sourceUrl?,sources?:[{outlet,url,headline}]}
 // draftClass is the class the decision was made in (the class the player is declaring out of / returning from).
 export async function POST(req:Request){
   try{
@@ -15,7 +15,8 @@ export async function POST(req:Request){
     const c=await ensureTursoSchema(),now=new Date().toISOString();
     await ensureDecisionSources(c);
     const sourceUrl=String(body?.sourceUrl||"").trim();
-    const newSource=async(decision:"DECLARED"|"RETURNING")=>{await saveDecisionSources(c,playerId,draftClass,decision,sourceUrl?[{outlet:hostOf(sourceUrl)||"Source",url:sourceUrl}]:[]).catch(()=>{})};
+    const sources=(Array.isArray(body?.sources)?body.sources:[]).slice(0,8).map((s:any)=>({outlet:String(s?.outlet||""),url:String(s?.url||""),headline:String(s?.headline||"")})).filter((s:any)=>s.url);
+    const newSource=async(decision:"DECLARED"|"RETURNING")=>{await saveDecisionSources(c,playerId,draftClass,decision,sources.length?sources:sourceUrl?[{outlet:hostOf(sourceUrl)||"Source",url:sourceUrl}]:[]).catch(()=>{})};
     const player:any=rows(await c.execute({sql:"select * from players where id=?",args:[playerId]}))[0];
     if(!player)return Response.json({error:"Player not found"},{status:404});
 

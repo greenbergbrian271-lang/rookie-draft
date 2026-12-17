@@ -88,3 +88,40 @@ export function judgeNews(items:NewsItem[],name:string,opts:{trusted:(host:strin
   if(decision==="DECLARED"&&!direct)return {decision,confidence:"Low",used,why:"The headline may be about someone else. Check it."};
   return {decision,confidence:hosts.size>=2?"High":"Medium",used,why:""};
 }
+
+// --- Re-check of players already marked Returning ---
+// A change of mind usually names both decisions ("declares for NFL Draft after announcing return"). Drop the one being
+// undone, so the call comes from what he is doing now.
+const PORTAL_EXIT=/\b(withdr(aws?|awn|ew|awing)|exit(s|ed|ing)?|pull(s|ed|ing)? out|backs? out|removes? his name)\s+(from|of)?\s*(the )?(ncaa )?(transfer )?portal\b/gi;
+const UNDONE=/\b(after|despite|instead of|rather than|following|no longer)\b(?:(?!\.\s)[^,;:|—–\n])*/gi;
+export function dropUndone(text:string){return text.replace(PORTAL_EXIT," ").replace(UNDONE," ").replace(/\s+/g," ").trim()}
+export function callNow(title:string,name:string):{call:HeadlineCall;direct:boolean}{
+  if(NOT_NEWS.test(title))return {call:null,direct:false};
+  return callFor(dropUndone(title),name);
+}
+
+/**
+ * Has a Returning player since declared? Unlike judgeNews, older "returning" headlines are expected and don't count
+ * against him. Returns null unless a trusted headline says he is declaring. Nothing here is ever saved without review.
+ */
+export function judgeReversal(items:NewsItem[],name:string,opts:{trusted:(host:string)=>boolean;namesSchool:(title:string)=>boolean;since:string;markedOn:string}):NewsVerdict|null{
+  const calls:NewsCall[]=[],titles=new Set<string>();let direct=false;
+  for(const item of items){
+    if(item.date<opts.since||!opts.trusted(item.host)||!headlineNames(item.title,name))continue;
+    const dup=item.host+key(item.title);if(titles.has(dup))continue;titles.add(dup);
+    const {call,direct:d}=callNow(item.title,name);
+    if(call){calls.push({item,call});if(call==="DECLARED")direct=direct||d}
+  }
+  const newest=(call:string)=>calls.filter(c=>c.call===call).map(c=>c.item.date).sort().pop()||"";
+  const declaredOn=newest("DECLARED"),returnOn=newest("RETURNING");
+  if(!declaredOn)return null;
+  const old=!!opts.markedOn&&declaredOn<opts.markedOn;
+  if(old&&returnOn>declaredOn)return null; // declared, then came back, then marked Returning: already settled
+  const used=calls.filter(c=>c.call==="DECLARED").sort((a,b)=>b.item.date.localeCompare(a.item.date));
+  const low=(why:string):NewsVerdict=>({decision:"DECLARED",confidence:"Low",used,why});
+  if(returnOn>=declaredOn)return low("Another headline from "+returnOn+" says he's returning. Check it.");
+  if(old)return low("This is older than your Returning call ("+opts.markedOn+"). Check it.");
+  if(!used.some(c=>opts.namesSchool(c.item.title)))return low("No headline names his school, so make sure it's the same player.");
+  if(!direct)return low("The headline may be about someone else. Check it.");
+  return {decision:"DECLARED",confidence:new Set(used.map(c=>c.item.host)).size>=2?"High":"Medium",used,why:""};
+}

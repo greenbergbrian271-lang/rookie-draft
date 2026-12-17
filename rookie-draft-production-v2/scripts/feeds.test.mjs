@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import {parseKtcFeed,standardFromTePlus,tePremiumValue} from "../lib/ktc-feed.ts";
 import {noRookieDraft,projectedOrder,showsProjection,slotOwner,withSlotOwners} from "../lib/draft-slots.ts";
-import {callFor,classifyHeadline,headlineNames,judgeNews,parseNewsFeed} from "../lib/draft-declarations-news.ts";
+import {callFor,classifyHeadline,callNow,headlineNames,judgeNews,judgeReversal,parseNewsFeed} from "../lib/draft-declarations-news.ts";
 
 // --- KTC feed ---
 const now=Date.parse("2026-12-16T12:00:00Z"),today="2026-12-16T08:00:00Z";
@@ -65,6 +65,28 @@ assert.equal(judge(item(says,"randomblog.com")),null);
 assert.equal(judge(item(says,"on3.com","2025-12-20")),null,"last cycle's news never counts");
 const split=judge(item(says,"on3.com","2026-12-20"),item("Jeremiah Smith returning to Ohio State for 2027","247sports.com","2026-12-10"));
 assert.deepEqual([split.decision,split.confidence],["DECLARED","Low"]);
+
+// --- Re-check of Returning players: changes of mind ---
+for(const [want,t] of [
+  ["DECLARED","Kansas State QB Avery Johnson declares for 2027 NFL Draft after entering transfer portal"],
+  ["DECLARED","After entering transfer portal, Avery Johnson declares for NFL Draft"],
+  ["DECLARED","Avery Johnson withdraws from portal, enters NFL Draft"],
+  ["DECLARED","Avery Johnson changes mind, declares for NFL Draft instead of returning to Kansas State"],
+  ["RETURNING","Avery Johnson returning to Kansas State after declaring for NFL Draft"],
+  ["RETURNING","Avery Johnson returning to Kansas State instead of entering NFL Draft"],
+  ["RETURNING","Avery Johnson plans to enter the transfer portal"],
+  ["null","Should Avery Johnson declare for the NFL Draft after entering the portal?"],
+  ["null","Avery Johnson expected to declare for NFL Draft"],
+])assert.equal(String(callNow(t,"Avery Johnson").call),want,t);
+const recheck=(markedOn,...items)=>judgeReversal(items,"Jeremiah Smith",{...opts,markedOn});
+const stays="Jeremiah Smith returning to Ohio State for 2027";
+assert.equal(recheck("2026-12-11",item(stays,"on3.com","2026-12-10")),null,"still returning: no change");
+assert.equal(recheck("2026-12-11",item(stays,"on3.com","2026-12-10"),item(says,"on3.com","2026-12-20")).confidence,"Medium","the old return headline doesn't count against a change of mind");
+assert.equal(recheck("2026-12-11",item(says,"on3.com","2026-12-20"),item(says,"247sports.com","2026-12-20")).confidence,"High");
+assert.equal(recheck("2026-12-11",item(says,"on3.com","2026-12-05"),item(stays,"on3.com","2026-12-10")),null,"declared, came back, then marked Returning: settled");
+assert.equal(recheck("2026-12-11",item(says,"on3.com","2026-12-05")).confidence,"Low","declare headline older than the Returning call");
+assert.equal(recheck("2026-12-11",item(says,"on3.com","2026-12-20"),item(stays,"on3.com","2026-12-21")).confidence,"Low","a later headline disagrees");
+assert.equal(recheck("2026-12-11",item(says,"randomblog.com","2026-12-20")),null);
 
 const xml=`<rss><channel><item><title>Auburn&apos;s A &amp; B - On3</title><link>https://news.google.com/rss/articles/1</link><pubDate>Sun, 13 Dec 2026 19:01:46 GMT</pubDate><source url="https://www.on3.com">On3</source></item></channel></rss>`;
 assert.deepEqual(parseNewsFeed(xml),[{title:"Auburn's A & B",outlet:"On3",host:"on3.com",url:"https://news.google.com/rss/articles/1",date:"2026-12-13"}]);

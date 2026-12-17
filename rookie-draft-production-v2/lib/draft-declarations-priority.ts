@@ -2,6 +2,7 @@ import {ensureTursoSchema,rows} from "@/lib/turso";
 import {fetchAllStarSource,safeHttpsUrl} from "@/lib/all-star-games";
 import {normalizePlayerName} from "@/lib/draft-tracker";
 import {hostOf} from "@/lib/draft-declarations";
+import {dropUndone} from "@/lib/draft-declarations-news";
 
 // "Check these sources first": X accounts and web pages Brian adds in the Draft Declarations gear settings.
 // They are read directly (no AI web search, so no search quota is used), right after the master tracker and before
@@ -50,7 +51,7 @@ export function classifyDecision(text:string):"DECLARED"|"RETURNING"|null{
   return null; // both or neither: not clear enough to call
 }
 
-type Segment={text:string;url:string;when:string};
+type Segment={text:string;url:string;when:string;postedOn?:string}; // postedOn = YYYY-MM-DD when the source gives a real date
 
 // X accounts: first X's public embed timeline (structured posts), then the page reader as a fallback.
 function decodeHtml(s:string){return s.replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">")}
@@ -69,7 +70,7 @@ async function readXSyndication(handle:string):Promise<Segment[]>{
     const user=String(base.user?.screen_name||handle),id=String(base.id_str||t.id_str||"");
     if(!text||!id)continue;
     const d=Date.parse(String(t.created_at||""));
-    out.push({text,url:`https://x.com/${user}/status/${id}`,when:Number.isFinite(d)?new Date(d).toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:"America/New_York"}):""});
+    out.push({text,url:`https://x.com/${user}/status/${id}`,when:Number.isFinite(d)?new Date(d).toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:"America/New_York"}):"",postedOn:Number.isFinite(d)?new Date(d).toISOString().slice(0,10):undefined});
   }
   if(!out.length)throw new Error("X embed feed returned 0 posts");
   return out;
@@ -109,17 +110,20 @@ export function namesSchool(college:string,text:string){
 const schoolWords=(college:string)=>String(college||"").toLowerCase().replace(/\(.*?\)/g," ").replace(/\b(university|of|the|college|state)\b/g," ").split(/[^a-z]+/).filter(w=>w.length>=4);
 
 export type PriorityReport={label:string;url:string;ok:boolean;error?:string;posts:number;matched:number;reader?:string;sample?:string;notes?:string[]};
-export async function priorityMatches(draftClass:number,playerIds:number[],only?:PrioritySource[]):Promise<{sources:PriorityReport[];results:any[]}>{
+// `returning`: match these players instead of the class (the returning re-check). Posts are read newest first, and the decision
+// he is undoing ("declares after announcing his return") is ignored.
+export async function priorityMatches(draftClass:number,playerIds:number[],only?:PrioritySource[],returning?:any[]):Promise<{sources:PriorityReport[];results:any[]}>{
   const c=await ensureTursoSchema();
   const list=only||await loadPrioritySources(c);
   if(!list.length)return {sources:[],results:[]};
   const wanted=new Set(playerIds.map(Number));
-  const players=(rows(await c.execute({sql:"select id,name,position,college from players where draft_class=?",args:[draftClass]})) as any[]).filter(p=>wanted.has(Number(p.id)));
+  const classify=(t:string)=>classifyDecision(returning?dropUndone(t):t);
+  const players=(returning||rows(await c.execute({sql:"select id,name,position,college from players where draft_class=?",args:[draftClass]})) as any[]).filter(p=>wanted.has(Number(p.id)));
   const keyed=players.map(p=>({p,key:norm(p.name)})).filter(x=>x.key.trim().split(" ").length>=2);
   const results=new Map<number,any>(),sources:PriorityReport[]=[];
   for(const src of list){
     try{
-      const read=await readSource(src),segs=read.segs;let matched=0;
+      const read=await readSource(src),segs=returning?[...read.segs].sort((a,b)=>(b.postedOn||"").localeCompare(a.postedOn||"")):read.segs;let matched=0;
       for(const seg of segs){
         const hay=norm(seg.text);
         for(const {p,key} of keyed){
@@ -141,7 +145,7 @@ export async function priorityMatches(draftClass:number,playerIds:number[],only?
               // Prose: only the sentence that names him.
               const a=Math.max(seg.text.lastIndexOf(". ",m.index),seg.text.lastIndexOf("\n",m.index))+1;
               let b=seg.text.indexOf(". ",m.index+m[0].length);if(b<0||b-m.index>400)b=m.index+300;
-              const sentence=seg.text.slice(a,b),c=classifyDecision(sentence);
+              const sentence=seg.text.slice(a,b),c=classify(sentence);
               if(c&&namesSchool(p.college,sentence))calls.add(c); // prose only counts when the same sentence names his school
             }
             if(firstAt<0)continue;
@@ -150,7 +154,7 @@ export async function priorityMatches(draftClass:number,playerIds:number[],only?
             if(calls.has("OTHER")&&!real.length)continue;
             decision=real.length===1?real[0] as any:null; // conflicting calls on one page: skip
           }else{
-            decision=classifyDecision(window||seg.text.slice(0,800));
+            decision=classify(window||seg.text.slice(0,800));
           }
           if(!decision)continue;
           const portal=decision==="RETURNING"&&PORTAL_RE.test(window)&&!RETURN_RE.test(window);
@@ -161,7 +165,7 @@ export async function priorityMatches(draftClass:number,playerIds:number[],only?
           if(prev&&(prev.confidence==="High"||prev.decision!==decision))continue; // keep the first clear call; conflicting calls stay with the first
           results.set(Number(p.id),{playerId:Number(p.id),decision,confidence,
             summary:`${portal?"Transfer portal (counts as Returning) · ":""}${src.label}${seg.when?" ("+seg.when+")":""}: "${snippet}"`,
-            evidence:[{outlet:src.kind==="x"?src.label+" on X":hostOf(src.url)||src.label,url:seg.url,headline:snippet.slice(0,140),date:"",claim:snippet,kind:"priority",grounded:true}],via:"priority"});
+            evidence:[{outlet:src.kind==="x"?src.label+" on X":hostOf(src.url)||src.label,url:seg.url,headline:snippet.slice(0,140),date:"",claim:snippet,kind:"priority",grounded:true}],via:"priority",postedOn:seg.postedOn});
           matched++;
         }
       }

@@ -12,14 +12,15 @@ export type Evidence={outlet:string;url:string;headline:string;date:string;claim
 export type Result={playerId:number;decision:"DECLARED"|"RETURNING"|"UNDECIDED";confidence:"High"|"Medium"|"Low"|"None";summary:string;evidence:Evidence[]};
 
 // Step 1 of a scan: read the master underclassmen tracker directly (no AI) and match its list to the undecided players.
-export async function trackerMatches(draftClass:number,playerIds:number[]):Promise<TrackerPhase>{
+// `extra`: players who left this class (the returning re-check), matched alongside the ones still in it.
+export async function trackerMatches(draftClass:number,playerIds:number[],extra:any[]=[]):Promise<TrackerPhase>{
   const wanted=new Set<number>(playerIds.map(Number).filter(Boolean));
   const url=await loadTrackerUrl(draftClass);
   if(!url)return {tracker:{ok:false,url:"",count:0,error:"No tracker link is set for this class (gear icon).",unmatched:[]},results:[]};
   const read=await readTracker(url);
   if(!read.ok)return {tracker:{ok:false,url,count:0,error:read.error||"Could not read the tracker.",unmatched:[]},results:[]};
   const c=await ensureTursoSchema();
-  const all=rows(await c.execute({sql:"select id,name,position,college,draft_class from players where draft_class=?",args:[draftClass]})) as any[];
+  const all=[...rows(await c.execute({sql:"select id,name,position,college,draft_class from players where draft_class=?",args:[draftClass]})) as any[],...extra];
   // Players whose status is already decided are never touched or searched again.
   const decidedIds=new Set((rows(await c.execute({sql:"select player_id from workflow_tags where tag in ('DECLARES','ALL_STAR')",args:[]})) as any[]).map(r=>Number(r.player_id)));
   for(const id of decidedIds)wanted.delete(id);
@@ -49,17 +50,22 @@ export async function trackerMatches(draftClass:number,playerIds:number[]):Promi
 export type TrackerPhase={tracker:{ok:boolean;url:string;count:number;matched?:number;error?:string;unmatched:string[]};results:any[]};
 
 // Decisions for a class start landing in mid-November of the season before; older headlines are last year's news.
-const seasonStart=(draftClass:number)=>`${draftClass-1}-11-15`;
+export const seasonStart=(draftClass:number)=>`${draftClass-1}-11-15`;
 const DECISION_WORDS='("NFL draft" OR declares OR declaring OR returning OR return OR returns OR "re-signs" OR portal)';
 const plainSchool=(college:string)=>String(college||"").replace(/\(.*?\)/g," ").replace(/["\s]+/g," ").trim();
 
-function toResult(p:any,v:NewsVerdict,learned:string[]):Result&{via:string}{
+export function toResult(p:any,v:NewsVerdict,learned:string[]):Result&{via:string}{
   const top=v.used[0].item,portal=v.decision==="RETURNING"&&isPortalHeadline(top.title);
   return {playerId:Number(p.id),decision:v.decision,confidence:v.confidence,via:"web",
     summary:`${portal?"Transfer portal (counts as Returning) · ":""}${top.outlet} (${top.date}): "${top.title}"${v.why?" · "+v.why:""}`.slice(0,300),
     evidence:v.used.slice(0,4).map(({item})=>({outlet:item.outlet.slice(0,60),url:item.url,headline:item.title.slice(0,200),date:item.date,claim:item.title.slice(0,300),kind:hostMatches(item.host,learned)&&!hostMatches(item.host,TRUSTED_HOSTS)?"learned":"news",grounded:true}))};
 }
 const judge=(p:any,items:NewsItem[],learned:string[])=>judgeNews(items,String(p.name),{trusted:h=>hostMatches(h,TRUSTED_HOSTS)||hostMatches(h,learned),namesSchool:t=>namesSchool(p.college||"",t),since:seasonStart(Number(p.draft_class))});
+
+export function newsQuery(p:any){
+  const name=String(p.name).replace(/"/g,"").replace(/\s+(jr\.?|sr\.?|ii|iii|iv|v)$/i,"");
+  return `"${name}" ${plainSchool(p.college)} ${DECISION_WORDS} after:${seasonStart(Number(p.draft_class))}`;
+}
 
 // Step 2 of a scan: search the news for up to 8 players. Only headlines from trusted outlets count as evidence.
 export async function searchDecisions(playerIds:number[]):Promise<{results:Result[];searchesRun:number}>{
@@ -71,8 +77,7 @@ export async function searchDecisions(playerIds:number[]):Promise<{results:Resul
   const todo=players.filter(p=>!declared.has(Number(p.id))),learned=await loadLearnedHosts(),results:Result[]=[];
   // Four at a time, to stay polite to the news feed.
   for(let i=0;i<todo.length;i+=4)results.push(...await Promise.all(todo.slice(i,i+4).map(async(p):Promise<Result>=>{
-    const name=String(p.name).replace(/"/g,"").replace(/\s+(jr\.?|sr\.?|ii|iii|iv|v)$/i,"");
-    const items=await searchNews(`"${name}" ${plainSchool(p.college)} ${DECISION_WORDS} after:${seasonStart(Number(p.draft_class))}`);
+    const items=await searchNews(newsQuery(p));
     const v=judge(p,items,learned);
     return v?toResult(p,v,learned):{playerId:Number(p.id),decision:"UNDECIDED",confidence:"None",summary:"No qualifying announcement found.",evidence:[]};
   })));

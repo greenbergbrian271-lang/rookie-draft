@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useMemo,useRef,useState} from "react";
-import {Search,ClipboardList,Users,ArrowLeft,ExternalLink,CheckCircle2,AlertTriangle,Plus,X,Settings,UserCheck,Undo2,Moon,RefreshCw,CalendarClock} from "lucide-react";
+import {Search,ClipboardList,Users,ArrowLeft,ExternalLink,CheckCircle2,AlertTriangle,Plus,X,Settings,UserCheck,Undo2,Moon,RefreshCw,CalendarClock,UserSearch} from "lucide-react";
 import styles from "./DraftDeclarationsModal.module.css";
 import {useDraftClass} from "@/lib/use-draft-class";
 import {schoolStyle} from "@/lib/school-colors";
@@ -38,7 +38,8 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
  const [rows,setRows]=useState<Row[]>([]),[showUndecided,setShowUndecided]=useState(false),[applying,setApplying]=useState(false),[reviewKind,setReviewKind]=useState<"scan"|"manual">("scan");
  const [overnight,setOvernight]=useState<{pending:any[];lastRun:any;inWindow:boolean;feed?:{seenAt:string|null;newSince:number};light?:any}|null>(null),[timelineSeen,setTimelineSeen]=useState<string|null>(null),[timelineFilter,setTimelineFilter]=useState<"ALL"|"DECLARED"|"RETURNING"|"AUTO">("ALL"),[fromOvernight,setFromOvernight]=useState(false),[runningNow,setRunningNow]=useState(false),[overnightMsg,setOvernightMsg]=useState("");
  const [entries,setEntries]=useState<{playerId:string;decision:"DECLARED"|"RETURNING";source:string}[]>([{playerId:"",decision:"DECLARED",source:""}]);
- const cancel=useRef(false),[startedAt,setStartedAt]=useState(0);
+ const [recheck,setRecheck]=useState(false); // re-checking Returning players: only "is he declaring now?" matters
+ const runId=useRef(0),cancel=useRef(false),[startedAt,setStartedAt]=useState(0);
  const [decided,setDecided]=useState<{declared:Decided[];returning:Decided[]}>({declared:[],returning:[]}),[decidedTab,setDecidedTab]=useState<"DECLARED"|"RETURNING">("DECLARED"),[decidedSearch,setDecidedSearch]=useState(""),[decidedBusy,setDecidedBusy]=useState(false),[otOpen,setOtOpen]=useState(false),[otSel,setOtSel]=useState<number[]>([]),[otSearch,setOtSearch]=useState(""),[otSource,setOtSource]=useState(""),[otBusy,setOtBusy]=useState(false),[otResults,setOtResults]=useState<Record<number,{ok:boolean;text:string}>>({}),[decidedMsg,setDecidedMsg]=useState<{type:"ok"|"err";text:string}|null>(null),[rateWait,setRateWait]=useState(false);
  const [backFrom,setBackFrom]=useState(""),[backProg,setBackProg]=useState<{id:string;text:string}|null>(null);
  const [prio,setPrio]=useState<any[]>([]),[prioInput,setPrioInput]=useState(""),[prioBusy,setPrioBusy]=useState(""),[prioMsg,setPrioMsg]=useState<{id:string;text:string}|null>(null);
@@ -147,7 +148,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
  }
 
  async function load(){setBusy(true);setError("");try{const [p,t,a]=await Promise.all([fetch("/api/players",{cache:"no-store"}).then(r=>r.json()),fetch("/api/workflow-tags?tag=DECLARES",{cache:"no-store"}).then(r=>r.json()),fetch("/api/workflow-tags?tag=ALL_STAR",{cache:"no-store"}).then(r=>r.json()).catch(()=>[])]);setPlayers(Array.isArray(p)?p:[]);/* an accepted all-star invite counts as declared */setDeclared(new Set([...(Array.isArray(t)?t:[]),...(Array.isArray(a)?a:[])].map((x:any)=>String(x.playerId))))}catch{setError("Could not load players from the cloud database.")}finally{setBusy(false)}}
- useEffect(()=>{if(open){cancel.current=true;setMode("home");setSearch("");setScope("ALL");setPhase("intro");setRows([]);setScanNotes([]);setShowUndecided(false);setEntries([{playerId:"",decision:"DECLARED",source:""}]);setError("");setTrackerEdit(false);setTrackerErr("");setDecidedSearch("");setDecidedTab("DECLARED");setOtOpen(false);setDecidedMsg(null);setFromOvernight(false);setOvernightMsg("");void load();void loadTracker();void loadOvernight();void loadPrio()}else cancel.current=true},[open,draftClass]);
+ useEffect(()=>{if(open){cancel.current=true;setMode("home");setSearch("");setScope("ALL");setPhase("intro");setRows([]);setScanNotes([]);setShowUndecided(false);setEntries([{playerId:"",decision:"DECLARED",source:""}]);setError("");setTrackerEdit(false);setTrackerErr("");setDecidedSearch("");setDecidedTab("DECLARED");setOtOpen(false);setDecidedMsg(null);setFromOvernight(false);setRecheck(false);setOvernightMsg("");void load();void loadTracker();void loadOvernight();void loadPrio()}else cancel.current=true},[open,draftClass]);
 
  const current=useMemo(()=>players.filter(p=>p.draft_class===draftClass),[players,draftClass]);
  const undecidedAll=useMemo(()=>current.filter(p=>!declared.has(String(p.id))).sort((a,b)=>a.position.localeCompare(b.position)||a.name.localeCompare(b.name)),[current,declared]);
@@ -160,6 +161,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
  async function runScan(){
   const targets=scanTargets;if(!targets.length)return;
   cancel.current=false;setError("");setScanNotes([]);setRows([]);setPhase("running");setStartedAt(Date.now());setStage("tracker");setProgress({done:0,total:targets.length});
+  const run=++runId.current,stopped=()=>cancel.current||runId.current!==run;
   const out=new Map<number,any>(),notes:string[]=[],failures=new Map<string,string[]>();
   // Step 1: the master underclassmen tracker, read directly (no AI, fast).
   try{
@@ -176,18 +178,18 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
     }
    }
   }catch{notes.push("Underclassmen tracker check hit a network error, so every player was searched on the web instead.")}
-  if(cancel.current)return;
+  if(stopped())return;
   // Step 2: only players the tracker did not cover get a free news search (headlines from the trusted outlets).
   const rest=targets.filter(p=>!out.has(Number(p.id)));
   setStage("search");setProgress({done:0,total:rest.length});setStartedAt(Date.now());
   const batches:Player[][]=[];for(let i=0;i<rest.length;i+=BATCH)batches.push(rest.slice(i,i+BATCH));
   let next=0,fatal="";
   async function worker(){
-   while(!cancel.current&&!fatal){
+   while(!stopped()&&!fatal){
     const mine=next++;if(mine>=batches.length)return;const b=batches[mine],began=Date.now();
     try{
      let r=await fetch("/api/draft-declarations/scan",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({playerIds:b.map(p=>p.id)})});
-     if(r.status===429&&!cancel.current){setRateWait(true);await new Promise(res=>setTimeout(res,RATE_WAIT_MS));setRateWait(false);if(cancel.current)return;r=await fetch("/api/draft-declarations/scan",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({playerIds:b.map(p=>p.id)})})}
+     if(r.status===429&&!stopped()){setRateWait(true);await new Promise(res=>setTimeout(res,RATE_WAIT_MS));setRateWait(false);if(stopped())return;r=await fetch("/api/draft-declarations/scan",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({playerIds:b.map(p=>p.id)})})}
      const j=await r.json().catch(()=>null);
      if(r.status===503){fatal=(j&&j.error)||"Scanning is not configured.";return}
      if(!r.ok||!j){const why=r.status===429?"the search service is rate limiting requests":(j&&j.error)||(r.status===504?"the search timed out":"HTTP "+r.status);failures.set(why,[...(failures.get(why)||[]),...b.map(p=>p.name)])}
@@ -195,17 +197,57 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
     }catch{const why="network error";failures.set(why,[...(failures.get(why)||[]),...b.map(p=>p.name)])}
     setProgress(pr=>({...pr,done:Math.min(pr.total,pr.done+b.length)}));
     // Stay under the search service's per-minute limit: one request at a time, spaced out.
-    const wait=MIN_GAP_MS-(Date.now()-began);if(wait>0&&next<batches.length&&!cancel.current)await new Promise(res=>setTimeout(res,wait));
+    const wait=MIN_GAP_MS-(Date.now()-began);if(wait>0&&next<batches.length&&!stopped())await new Promise(res=>setTimeout(res,wait));
    }
   }
   await Promise.all(Array.from({length:CONCURRENCY},worker));
-  if(cancel.current)return;
+  if(stopped())return;
   if(fatal&&!out.size){setError(fatal);setPhase("intro");return}
   if(fatal)notes.push("Web search was skipped: "+fatal);
   for(const [why,names] of failures)notes.push(names.length+" player"+(names.length===1?"":"s")+" not searched ("+why+"): "+names.slice(0,6).join(", ")+(names.length>6?" and "+(names.length-6)+" more":"")+". Run the scan again to retry just the undecided players.");
   const built:Row[]=targets.filter(p=>out.has(Number(p.id))).map(p=>{const x=out.get(Number(p.id));const sure=x.decision!=="UNDECIDED"&&(x.confidence==="High"||x.confidence==="Medium");return toRow(p,{assessment:x.decision,confidence:x.confidence,summary:x.summary||"",evidence:x.evidence||[],call:sure?x.decision:"SKIP"})});
   setScanNotes(notes);setRows(built);setReviewKind("scan");setPhase("review");
  }
+
+ // Re-check everyone marked Returning: has anyone since declared? Same sources as a scan, same review table, nothing saved until approved.
+ async function runRecheck(){
+  const run=++runId.current,stopped=()=>cancel.current||runId.current!==run;
+  cancel.current=false;setRecheck(true);setFromOvernight(false);setMode("scan");setError("");setScanNotes([]);setRows([]);setShowUndecided(false);setDecidedMsg(null);
+  setPhase("running");setStage("tracker");setProgress({done:0,total:0});setStartedAt(Date.now());
+  const get=async(qs:string)=>{const r=await fetch(`/api/draft-declarations/recheck?draftClass=${draftClass}${qs}`,{cache:"no-store"}),j=await r.json().catch(()=>null);if(!r.ok||!j)throw Object.assign(new Error(j?.error||(r.status===504?"the search timed out":"HTTP "+r.status)),{status:r.status});return j};
+  const notes:string[]=[],out=new Map<number,any>(),failures=new Map<string,string[]>();
+  let list:{id:number;name:string;position:string;college:string}[]=[];
+  try{list=(await get("")).players||[]}catch(e:any){if(!stopped()){setError("Could not load the returning players: "+(e?.message||"failed"));setPhase("review")}return}
+  if(stopped())return;
+  if(list.length){
+   try{
+    const j=await get("&step=sources"),bad=(j.priority?.sources||[]).filter((x:any)=>!x.ok);
+    for(const x of j.results||[])out.set(Number(x.playerId),x);
+    if(!j.tracker?.ok)notes.push("The underclassmen tracker could not be read ("+(j.tracker?.error||"unknown reason")+").");
+    if(bad.length)notes.push("Couldn't read: "+bad.map((x:any)=>x.label).join(", ")+".");
+   }catch(e:any){notes.push("The tracker and your priority sources could not be checked ("+(e?.message||"failed")+"), so this is news only.")}
+   if(stopped())return;
+   const rest=list.filter(p=>!out.has(p.id));
+   setStage("search");setProgress({done:0,total:rest.length});setStartedAt(Date.now());
+   for(let i=0;i<rest.length;i+=BATCH){
+    const b=rest.slice(i,i+BATCH),began=Date.now(),qs="&step=news&ids="+b.map(p=>p.id).join(",");
+    try{
+     let j:any;
+     try{j=await get(qs)}catch(e:any){if(e?.status!==429||stopped())throw e;setRateWait(true);await new Promise(r=>setTimeout(r,RATE_WAIT_MS));setRateWait(false);if(stopped())return;j=await get(qs)}
+     for(const x of j.results||[])out.set(Number(x.playerId),x);
+    }catch(e:any){const why=e?.status===429?"the search service is rate limiting requests":e?.message||"network error";failures.set(why,[...(failures.get(why)||[]),...b.map(p=>p.name)])}
+    if(stopped())return;
+    setProgress(pr=>({...pr,done:Math.min(pr.total,pr.done+b.length)}));
+    const wait=MIN_GAP_MS-(Date.now()-began);if(wait>0&&i+BATCH<rest.length)await new Promise(r=>setTimeout(r,wait));
+    if(stopped())return;
+   }
+  }
+  for(const [why,names] of failures)notes.push(names.length+" player"+(names.length===1?"":"s")+" not searched ("+why+"): "+names.slice(0,6).join(", ")+(names.length>6?" and "+(names.length-6)+" more":"")+". Run the re-check again to retry.");
+  setRows(list.filter(p=>out.has(p.id)).map(p=>{const x=out.get(p.id),sure=x.decision==="DECLARED"&&(x.confidence==="High"||x.confidence==="Medium");return {playerId:p.id,name:p.name,position:p.position,college:p.college||"",assessment:x.decision,confidence:x.confidence,summary:x.summary||"",evidence:x.evidence||[],call:sure?"DECLARED":"SKIP"} as Row}));
+  if(list.length&&!out.size)setError("None of the "+list.length+" returning players could be checked, so this is not a result. Try again in a few minutes.");
+  setScanNotes(notes);setReviewKind("scan");setPhase("review");
+ }
+ function backToReturning(){cancel.current=true;setRecheck(false);setPhase("intro");setRows([]);setError("");setDecidedSearch("");setDecidedTab("RETURNING");setMode("decided");void loadDecided()}
 
  function buildManualReview(){
   const list:Row[]=[];
@@ -233,7 +275,12 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
   for(const r of rows){
    if(r.call==="SKIP"||r.state==="ok")continue;
    try{
-    if(r.call==="DECLARED"){
+    if(recheck){
+     // Returning -> Declared: back into this class with his scouting report, and the sources saved with the decision.
+     const res=await fetch("/api/draft-declarations/overturn",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({playerId:r.playerId,draftClass,to:"DECLARED",sources:r.evidence.filter(e=>e.url).map(e=>({outlet:e.outlet,url:e.url,headline:e.headline||""}))})});
+     const j=await res.json().catch(()=>({}));if(!res.ok)throw new Error(j.error||"Could not change the decision");
+     setRows(rs=>rs.map(x=>x.playerId===r.playerId?{...x,state:"ok",message:`Declared · back in ${draftClass}`}:x));
+    }else if(r.call==="DECLARED"){
      const src=r.evidence.map(e=>e.outlet).filter((v,i,a)=>a.indexOf(v)===i).join(", ")||r.source||"";
      const res=await fetch("/api/workflow-tags",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({playerId:r.playerId,tag:"DECLARES",detail:("Yes"+(src?" · "+src:"")+" · "+new Date().toISOString().slice(0,10)).slice(0,300)})});
      if(!res.ok)throw new Error((await res.json().catch(()=>({}))).error||"Could not save status");
@@ -256,7 +303,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
   setApplying(false);
  }
 
- function home(){setFromOvernight(false);setMode("home");setPhase("intro");setRows([]);setError("");cancel.current=true}
+ function home(){setFromOvernight(false);setRecheck(false);setMode("home");setPhase("intro");setRows([]);setError("");cancel.current=true}
  if(!open)return null;
  const visibleRows=rows.filter(r=>showUndecided||r.assessment!=="UNDECIDED"||r.state||r.call!=="SKIP");
  const hiddenCount=rows.length-visibleRows.length;
@@ -310,6 +357,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
     <button className={"card "+styles.tile} onClick={()=>setMode("manual")}><ClipboardList size={18}/><h3>Manual Draft Declaration</h3><p className="muted">Enter players and their status; sources teach future scans.</p></button>
     <button className={"card "+styles.tile} onClick={()=>{setSearch("");setMode("undecided")}}><Users size={18}/><h3>View Undecided Players</h3><p className="muted">{busy?"Loading…":`${undecidedAll.length} undecided · ${declared.size?current.length-undecidedAll.length:0} declared`}</p></button>
     <button className={"card "+styles.tile} onClick={()=>{setDecidedSearch("");setDecidedTab("DECLARED");setOtOpen(false);setDecidedMsg(null);setMode("decided");void loadDecided()}}><UserCheck size={18}/><h3>View Decided Players</h3><p className="muted">Everyone declared or returning; overturn a call.</p></button>
+    <button className={"card "+styles.tile} onClick={()=>{void runRecheck()}}><UserSearch size={18}/><h3>Re-check Returning Players</h3><p className="muted">See if anyone changed his mind and is now declaring.</p></button>
     
    </div>
    <p className={"muted "+styles.noteBelow}>Declared saves the status only. Returning moves the player and his scouting report to {draftClass+1}, so it always waits for your approval.</p></>}
@@ -362,7 +410,8 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
    return <div>
     <div className={styles.listHead}>
      <h3 className={styles.flush}>Decided players <span className="muted">· {draftClass} class</span></h3>
-     <button className={"small ghost "+styles.inline} onClick={openOverturn} disabled={!decided.declared.length&&!decided.returning.length}><Undo2 size={14}/> Overturn Decision</button>
+     <span className={styles.actions}>{decidedTab==="RETURNING"&&<button className={"small "+styles.inline} onClick={()=>{void runRecheck()}} disabled={decidedBusy||!decided.returning.length}><UserSearch size={14}/> Check for changed minds</button>}
+     <button className={"small ghost "+styles.inline} onClick={openOverturn} disabled={!decided.declared.length&&!decided.returning.length}><Undo2 size={14}/> Overturn Decision</button></span>
     </div>
     <div className={styles.tabs}>
      <button className={(decidedTab==="DECLARED"?"small":"small ghost")+" "+styles.count} onClick={()=>setDecidedTab("DECLARED")}>Declared <b className={styles.countValue}>{decided.declared.length}</b></button>
@@ -407,7 +456,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
    <div className={styles.scanControls}><label className={styles.rowCenter}>Position<select value={scope} onChange={e=>setScope(e.target.value)}><option value="ALL">All ({undecidedAll.length})</option>{positions.map(p=><option key={p} value={p}>{p} ({undecidedAll.filter(x=>x.position===p).length})</option>)}</select></label><button disabled={busy||!scanTargets.length} onClick={runScan}>Scan {scanTargets.length} player{scanTargets.length===1?"":"s"}</button></div>
    <p className={"muted "+styles.meta}>The tracker step takes seconds. The search step, for players the tracker does not list, takes about {Math.max(1,Math.ceil(scanTargets.length/BATCH/CONCURRENCY*0.05))}–{Math.max(2,Math.ceil(scanTargets.length/BATCH/CONCURRENCY*0.1))} minutes if nobody is on the tracker. Keep this window open.</p></div>}
 
-  {mode==="scan"&&phase==="running"&&<div><h3>{stage==="tracker"?"Checking the underclassmen tracker…":"Searching news from NFL.com, ESPN, CBS and other trusted outlets…"}</h3><div className={styles.progress}><div style={{height:"100%",width:`${progress.total?progress.done/progress.total*100:0}%`,background:"var(--cyan)",transition:"width .3s"}}/></div><p className="muted">{rateWait?"The search service asked us to slow down. Pausing about 25 seconds, then continuing.":stage==="tracker"?"Reading the master tracker first.":progress.done+" of "+progress.total+" remaining players searched (players found on the tracker are already done)"}{stage==="search"&&progress.done>=BATCH&&startedAt?` · about ${Math.max(1,Math.ceil((Date.now()-startedAt)/progress.done*(progress.total-progress.done)/60000))} min left`:""}</p><p className={"muted "+styles.meta}>Keep this popup open; closing it cancels the scan. You can use other browser tabs meanwhile.</p><button className="ghost small" onClick={()=>{cancel.current=true;setPhase("intro")}}>Cancel</button></div>}
+  {mode==="scan"&&phase==="running"&&<div><h3>{stage==="tracker"?recheck?"Checking the tracker and your priority sources…":"Checking the underclassmen tracker…":"Searching news from NFL.com, ESPN, CBS and other trusted outlets…"}</h3><div className={styles.progress}><div style={{height:"100%",width:`${progress.total?progress.done/progress.total*100:0}%`,background:"var(--cyan)",transition:"width .3s"}}/></div><p className="muted">{rateWait?"The search service asked us to slow down. Pausing about 25 seconds, then continuing.":stage==="tracker"?recheck?"Looking for returning players who are now listed as declaring.":"Reading the master tracker first.":progress.done+" of "+progress.total+(recheck?" returning players searched":" remaining players searched (players found on the tracker are already done)")}{stage==="search"&&progress.done>=BATCH&&startedAt?` · about ${Math.max(1,Math.ceil((Date.now()-startedAt)/progress.done*(progress.total-progress.done)/60000))} min left`:""}</p><p className={"muted "+styles.meta}>Keep this popup open; closing it cancels the {recheck?"check":"scan"}. You can use other browser tabs meanwhile.</p><button className="ghost small" onClick={()=>{if(recheck)return backToReturning();cancel.current=true;setPhase("intro")}}>Cancel</button></div>}
 
   {mode==="manual"&&phase!=="review"&&<div className={styles.manualList}>
    <p className="muted">Add each player and his status. Source is optional; a link's site is remembered so future scans check it too.</p>
@@ -419,21 +468,22 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
    <div className={styles.rowWrap}><button className="ghost small" onClick={()=>setEntries(es=>[...es,{playerId:"",decision:"DECLARED",source:""}])}><Plus size={14}/> Add another player</button><button onClick={buildManualReview}>Review before applying</button></div></div>}
 
   {phase==="review"&&mode!=="home"&&mode!=="undecided"&&<div>
-   <h3>Review {fromOvernight?"overnight findings":reviewKind==="scan"?"scan results":"your entries"} <span className="muted">· {rows.filter(r=>r.assessment!=="UNDECIDED").length} with a decision{reviewKind==="scan"&&!fromOvernight?` of ${rows.length} scanned`:""}</span></h3>
-   <p className="muted">Check each player and source, change the final call if you disagree, then apply. Rows set to Skip are left untouched.</p>
+   {recheck?<><h3>{rows.some(r=>r.assessment==="DECLARED")?<>{rows.filter(r=>r.assessment==="DECLARED").length} returning player{rows.filter(r=>r.assessment==="DECLARED").length===1?"":"s"} may be declaring</>:error?"Re-check didn't finish":"No changed minds found"} <span className="muted">· {rows.length} checked</span></h3>
+   <p className="muted">{rows.some(r=>r.assessment==="DECLARED")?`Check each source, then apply. Approved players move back to the ${draftClass} class as Declared with their scouting reports restored. Everyone else stays Returning.`:rows.length?"No trusted source says any of them is declaring now. Nothing was changed.":error?"":`No players are marked Returning for the ${draftClass} class.`}</p></>:<><h3>Review {fromOvernight?"overnight findings":reviewKind==="scan"?"scan results":"your entries"} <span className="muted">· {rows.filter(r=>r.assessment!=="UNDECIDED").length} with a decision{reviewKind==="scan"&&!fromOvernight?` of ${rows.length} scanned`:""}</span></h3>
+   <p className="muted">Check each player and source, change the final call if you disagree, then apply. Rows set to Skip are left untouched.</p></>}
    {scanNotes.map((n,i)=><div key={i} className={"notice "+styles.gapBottomSmall}><AlertTriangle size={14}/> {n}</div>)}
-   <div className={styles.tableScroll}><table className={styles.table}>
+   {(!recheck||!!visibleRows.length)&&<div className={styles.tableScroll}><table className={styles.table}>
     <thead><tr className={styles.left}><th className={styles.cell}>Player</th><th className={styles.cell}>Assessment</th><th className={styles.cellSources}>Sources</th><th className={styles.cell}>Your call</th></tr></thead>
     <tbody>{visibleRows.map(r=><tr key={r.playerId} className={styles.reviewRow+(r.state==="ok"?" "+styles.handled:"")}>
      <td className={styles.cell}><span className="player-badge" style={schoolStyle(r.college)}>{r.name}</span><div className={"muted "+styles.metaBelow}>{r.position} · {r.college||"College TBD"}</div></td>
-     <td className={styles.cell}><strong style={{color:COLOR[r.assessment]}}>{LABEL[r.assessment]}</strong>{r.confidence!=="None"&&<div className={"muted "+styles.meta}>{r.confidence==="Manual"?"Entered by you":r.confidence+" confidence"}</div>}{r.summary&&r.assessment!=="UNDECIDED"&&reviewKind==="scan"&&<div className={"muted "+styles.metaBelow}>{r.summary}</div>}</td>
+     <td className={styles.cell}><strong style={{color:COLOR[r.assessment]}}>{recheck?(r.assessment==="DECLARED"?"Now declaring":"No change found"):LABEL[r.assessment]}</strong>{r.confidence!=="None"&&<div className={"muted "+styles.meta}>{r.confidence==="Manual"?"Entered by you":r.confidence+" confidence"}</div>}{r.summary&&r.assessment!=="UNDECIDED"&&reviewKind==="scan"&&<div className={"muted "+styles.metaBelow}>{r.summary}</div>}</td>
      <td className={styles.cell}>{r.evidence.length?r.evidence.map((e,i)=><div key={i} className={styles.source}>{e.url?<a href={e.url} target="_blank" rel="noreferrer" className={styles.link}><strong>{e.outlet}</strong><ExternalLink size={12}/></a>:<strong>{e.outlet}</strong>}{e.date&&<span className="muted"> · {e.date}</span>}{e.kind==="social"&&<span className="muted"> · confirm it's his own account</span>}{e.kind!=="manual"&&!e.grounded&&<span className={styles.warn}> · not confirmed by search</span>}{(e.headline||e.claim)&&<div className={"muted "+styles.meta}>{e.headline||e.claim}</div>}</div>):<span className="muted">{reviewKind==="scan"?"No qualifying source":"No source given"}</span>}</td>
-     <td className={styles.cellDecision}><select value={r.call} disabled={applying||r.state==="ok"} onChange={e=>setCall(r.playerId,e.target.value as Call)}><option value="DECLARED">Declared</option><option value="RETURNING">Returning → {draftClass+1}</option><option value="SKIP">Skip</option></select>{r.state==="ok"&&<div className={styles.goodNote}><CheckCircle2 size={12}/> {r.message}</div>}{r.state==="error"&&<div className={styles.badNote}>{r.message}</div>}</td></tr>)}</tbody></table></div>
-   {!visibleRows.length&&<p className={"muted "+styles.gapTop}>{reviewKind==="scan"?"No decisions were found in trusted sources for this group yet.":""}</p>}
-   {hiddenCount>0&&<button className={"small ghost "+styles.gapTopSmall} onClick={()=>setShowUndecided(true)}>Show {hiddenCount} player{hiddenCount===1?"":"s"} with no decision found</button>}
-   {showUndecided&&rows.some(r=>r.assessment==="UNDECIDED")&&<button className={"small ghost "+styles.gapTopSmall} onClick={()=>setShowUndecided(false)}>Hide players with no decision</button>}
+     <td className={styles.cellDecision}><select value={r.call} disabled={applying||r.state==="ok"} onChange={e=>setCall(r.playerId,e.target.value as Call)}>{recheck?<><option value="DECLARED">Declared → back to {draftClass}</option><option value="SKIP">Keep Returning</option></>:<><option value="DECLARED">Declared</option><option value="RETURNING">Returning → {draftClass+1}</option><option value="SKIP">Skip</option></>}</select>{r.state==="ok"&&<div className={styles.goodNote}><CheckCircle2 size={12}/> {r.message}</div>}{r.state==="error"&&<div className={styles.badNote}>{r.message}</div>}</td></tr>)}</tbody></table></div>}
+   {!recheck&&!visibleRows.length&&<p className={"muted "+styles.gapTop}>{reviewKind==="scan"?"No decisions were found in trusted sources for this group yet.":""}</p>}
+   {hiddenCount>0&&<button className={"small ghost "+styles.gapTopSmall} onClick={()=>setShowUndecided(true)}>Show {hiddenCount} player{hiddenCount===1?"":"s"} {recheck?"still returning":"with no decision found"}</button>}
+   {showUndecided&&rows.some(r=>r.assessment==="UNDECIDED")&&<button className={"small ghost "+styles.gapTopSmall} onClick={()=>setShowUndecided(false)}>Hide players {recheck?"still returning":"with no decision"}</button>}
    {nRet>0&&<div className={"notice "+styles.gapTopLarge}><AlertTriangle size={14}/> {nRet} player{nRet===1?"":"s"} will move to the {draftClass+1} class with scouting report and notes. Prior film grades are archived behind the prior-year toggle.</div>}
-   <div className={styles.footer}><span className="muted">{nDecl} to mark Declared · {nRet} to move to {draftClass+1}</span><span className={styles.actions}>{fromOvernight&&<button className="ghost" disabled={applying} onClick={async()=>{await markOvernightReviewed(rows.filter(r=>r.state!=="error").map(r=>r.playerId));home()}} title="Clear these from the overnight list without applying anything">Mark reviewed, apply nothing</button>}<button disabled={applying||!pending.length} onClick={applyAll}>{applying?"Applying…":pending.length?`Apply ${pending.length} decision${pending.length===1?"":"s"}`:"Nothing to apply"}</button></span></div>
+   <div className={styles.footer}><span className="muted">{recheck?`${nDecl} to move back to ${draftClass} as Declared`:`${nDecl} to mark Declared · ${nRet} to move to ${draftClass+1}`}</span><span className={styles.actions}>{fromOvernight&&<button className="ghost" disabled={applying} onClick={async()=>{await markOvernightReviewed(rows.filter(r=>r.state!=="error").map(r=>r.playerId));home()}} title="Clear these from the overnight list without applying anything">Mark reviewed, apply nothing</button>}{recheck&&<button className="ghost" disabled={applying} onClick={backToReturning}>View returning players</button>}<button disabled={applying||!pending.length} onClick={applyAll}>{applying?"Applying…":pending.length?`Apply ${pending.length} decision${pending.length===1?"":"s"}`:"Nothing to apply"}</button></span></div>
   </div>}
 
   {busy&&mode!=="scan"&&<p className="muted">Loading…</p>}

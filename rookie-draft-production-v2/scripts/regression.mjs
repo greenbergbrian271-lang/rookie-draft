@@ -11,6 +11,7 @@ const checks=[
   ["lib/all-star-check.ts",/parseInviteTables/,"invite check reads the bowl's player table row by row"],
   ["lib/all-star-check.ts",/if\(!dryRun\)await saveInvite/,"invite dry run never writes"],
   ["vercel.json",/"\/api\/cron\/draft-declarations",\s*"schedule": "0 8 \* 12,1 \*"/,"overnight declarations check scheduled nightly Dec–Jan"],
+  ["components/DraftDeclarationsModal.tsx",/draft-declarations\/recheck/,"returning players can be re-checked on demand"],
   ["app/api/draft-declarations/scan/route.ts",/draft-declarations-scan/,"popup scan and overnight check share one rule set"],
   ["lib/draft-declarations-auto.ts",/draft_declaration_pending/,"overnight findings are queued for review"],
   ["lib/backup-data.ts",/historical_rankings/,"backup covers historical rankings"],
