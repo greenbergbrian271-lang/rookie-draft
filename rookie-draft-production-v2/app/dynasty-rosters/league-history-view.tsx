@@ -14,8 +14,8 @@ const SIDE_COLORS=["#20e2dd","#ffab3d","#b28dff","#ff5c7f"];
 function ScoreStrip({score,names,detail}:{score:TradeScore;names:Map<number,string>;detail?:boolean}){
   const rows:[string,"pointsShare"|"valueShare","points"|"value",string][]=[["Points","pointsShare","points","starter pts"],["Value","valueShare","value","KTC"]];
   return <div className="lh-score">
-    <div className="lh-verdict">{score.verdict}</div>
-    {rows.map(([label,share,raw,unit])=>{
+    <div className="lh-verdict">{score.verdict}{score.leftOut==="minor"&&<small> · Minor trade, not in records</small>}</div>
+    {score.leftOut!=="faab"&&rows.map(([label,share,raw,unit])=>{
       const any=score.sides.some(x=>x[share]!=null);
       return <div key={label} className="lh-score-row">
         <span className="lh-score-label">{label}</span>
@@ -23,7 +23,7 @@ function ScoreStrip({score,names,detail}:{score:TradeScore;names:Map<number,stri
           :<span className="lh-muted lh-score-none">{label==="Points"?"Not enough games yet":"Nothing from this trade is still held"}</span>}
       </div>;
     })}
-    {detail&&<div className="lh-score-raw">{score.sides.map((x,i)=>{
+    {detail&&score.leftOut!=="faab"&&<div className="lh-score-raw">{score.sides.map((x,i)=>{
       const others=score.sides.filter(o=>o.rosterId!==x.rosterId),dp=x.points-others.reduce((a,o)=>a+o.points,0),dv=x.value-others.reduce((a,o)=>a+o.value,0);
       return <span key={x.rosterId}><i style={{background:SIDE_COLORS[i%4]}}/><b>{names.get(x.rosterId)}</b> {n0(x.points)} pts ({signed(dp)}) · {n0(x.value)} KTC ({signed(dv)})</span>;
     })}</div>}
@@ -87,7 +87,7 @@ function TradeCard({t,leagueKey}:{t:TradeSummary;leagueKey:string}){
 function Trades({data,leagueKey}:{data:LeagueHistory;leagueKey:string}){
   const [team,setTeam]=useState("");const [season,setSeason]=useState("");const [q,setQ]=useState("");const [shown,setShown]=useState(25);const [order,setOrder]=useState<"new"|"lopsided">("new");
   const list=useMemo(()=>{const s=q.trim().toLowerCase();return data.trades.filter(t=>(!team||t.sides.some(x=>String(x.rosterId)===team))&&(!season||String(t.season)===season)&&(!s||t.sides.some(x=>x.got.some(a=>a.label.toLowerCase().includes(s)))))},[data,team,season,q]);
-  const lopsided=(t:TradeSummary)=>Math.max(0,...t.score.sides.map(x=>x.overallShare==null?0:Math.abs(x.overallShare-1/t.score.sides.length)));
+  const lopsided=(t:TradeSummary)=>t.score.leftOut?-1:Math.max(0,...t.score.sides.map(x=>x.overallShare==null?0:Math.abs(x.overallShare-1/t.score.sides.length)));
   const ordered=order==="new"?list:[...list].sort((a,b)=>lopsided(b)-lopsided(a));
   useEffect(()=>setShown(25),[team,season,q,order]);
   return <>
@@ -97,7 +97,7 @@ function Trades({data,leagueKey}:{data:LeagueHistory;leagueKey:string}){
       <select value={order} onChange={e=>setOrder(e.target.value as any)} aria-label="Order"><option value="new">Newest first</option><option value="lopsided">Most lopsided first</option></select>
       <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search a player or pick" aria-label="Search trades"/>
     </div>
-    <p className="lh-count">{list.length} trade{list.length===1?"":"s"}. <b>Points</b> = starter points everything each side got (and later turned it into) has scored for that team since the trade. <b>Value</b> = current KTC of what each side still holds from it. Overall, a side wins when the average of its two shares is more than 5 points above an even split (over 55% in a two-team trade).</p>
+    <p className="lh-count">{list.length} trade{list.length===1?"":"s"}. <b>Points</b> = starter points everything each side got (and later turned it into) has scored for that team since the trade. <b>Value</b> = current KTC of what each side still holds from it. Overall, a side wins when the average of its two shares is more than 5 points above an even split (over 55% in a two-team trade). Minor trades (under 250 points and 2,000 KTC combined, with no 1st-round pick) and trades with FAAB stay out of the records and sort last under Most lopsided.</p>
     {ordered.slice(0,shown).map(t=><TradeCard key={t.id} t={t} leagueKey={leagueKey}/>)}
     {ordered.length>shown&&<button type="button" className="lh-more" onClick={()=>setShown(n=>n+25)}>Show more</button>}
   </>;
@@ -137,7 +137,7 @@ function Managers({data}:{data:LeagueHistory}){
       <div className="lh-stats">
         <span><b>{m.trades}</b>trades</span><span><b>{m.waiverAdds}</b>waiver adds</span><span><b>{m.freeAgentAdds}</b>FA adds</span><span><b>${m.faabSpent}</b>FAAB spent</span>
       </div>
-      <p className="lh-line lh-record"><b>Trade record:</b> {m.tradeRecord.won}-{m.tradeRecord.lost}{m.tradeRecord.even?`-${m.tradeRecord.even}`:""} <span className="lh-muted">(W-L{m.tradeRecord.even?"-even":""}{m.tradeRecord.pending?`, ${m.tradeRecord.pending} too early`:""})</span> · net <span className={m.tradeRecord.netPoints>=0?"pos":"neg"}>{signed(m.tradeRecord.netPoints)} pts</span> · <span className={m.tradeRecord.netValue>=0?"pos":"neg"}>{signed(m.tradeRecord.netValue)} KTC</span></p>
+      <p className="lh-line lh-record"><b>Trade record:</b> {m.tradeRecord.won}-{m.tradeRecord.lost}{m.tradeRecord.even?`-${m.tradeRecord.even}`:""} <span className="lh-muted">(W-L{m.tradeRecord.even?"-even":""}{m.tradeRecord.pending?`, ${m.tradeRecord.pending} too early`:""}{m.tradeRecord.leftOut?`, ${m.tradeRecord.leftOut} minor or FAAB`:""})</span> · net <span className={m.tradeRecord.netPoints>=0?"pos":"neg"}>{signed(m.tradeRecord.netPoints)} pts</span> · <span className={m.tradeRecord.netValue>=0?"pos":"neg"}>{signed(m.tradeRecord.netValue)} KTC</span></p>
       {m.partners.length>0&&<p className="lh-line"><b>Top partners:</b> {m.partners.slice(0,3).map(p=>`${p.name} (${p.count})`).join(", ")}</p>}
       {m.biggestBid&&<p className="lh-line"><b>Biggest bid:</b> ${m.biggestBid.amount} on {m.biggestBid.player} ({m.biggestBid.season})</p>}
       <div className="lh-origins" aria-label="Where the current roster came from">{(Object.keys(m.origins) as (keyof ManagerHistory["origins"])[]).filter(k=>m.origins[k]).map(k=><div key={k} style={{flex:m.origins[k]}} className={"o-"+k} title={`${ORIGIN_LABEL[k]}: ${m.origins[k]}`}>{m.origins[k]}</div>)}</div>
@@ -208,7 +208,7 @@ export default function LeagueHistoryView({leagueKey}:{leagueKey:string}){
       .o-drafted{background:#20d4a6}.o-startup{background:#56a9ff}.o-traded{background:#ffd88a}.o-waivers{background:#ff9db3}.o-freeAgent{background:#b28dff}.o-other{background:#5d7393}
       .lh-legend{display:flex;flex-wrap:wrap;gap:8px;font-size:10px;color:var(--muted);margin:4px 0}.lh-legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:3px}
       .lh-detail h5{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:10px 0 4px}.lh-detail ul{list-style:none;padding:0;margin:0;font-size:11px}.lh-detail li{margin:3px 0}.lh-arrived{display:inline-block;min-width:86px;color:#6c84a6;font-size:10px;font-variant-numeric:tabular-nums}.lh-detail p{font-size:11px;margin:0}.lh-detail table{font-size:11px;border-collapse:collapse}.lh-detail td,.lh-detail th{padding:2px 10px 2px 0;text-align:left}
-      .lh-score{margin-top:8px;border-top:1px dashed var(--line);padding-top:6px}.lh-verdict{font-size:12px;font-weight:800;color:#dce8f6;margin-bottom:4px}
+      .lh-score{margin-top:8px;border-top:1px dashed var(--line);padding-top:6px}.lh-verdict small{font-size:11px;font-weight:600;color:var(--muted)}.lh-verdict{font-size:12px;font-weight:800;color:#dce8f6;margin-bottom:4px}
       .lh-score-row{display:grid;grid-template-columns:48px minmax(0,1fr);align-items:center;gap:6px;margin:3px 0}.lh-score-label{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
       .lh-bar{display:flex;height:16px;border-radius:5px;overflow:hidden;gap:2px}.lh-bar i{display:grid;place-items:center;font-style:normal;font-size:10px;font-weight:900;color:var(--sidebar);min-width:3px}.lh-score-none{font-size:10px}
       .lh-score-raw{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11px;margin-top:5px;color:#c4d4ea}.lh-score-raw i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}

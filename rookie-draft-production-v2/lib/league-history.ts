@@ -64,7 +64,8 @@ export type TreeNode = {
 
 /** One side's result: everything it got in the trade, followed to today. Shares are of the trade's total (null = nothing to compare yet). */
 export type SideScore = { rosterId: number; points: number; value: number; pointsShare: number | null; valueShare: number | null; overallShare: number | null; result: "won" | "lost" | "even" | "pending" };
-export type TradeScore = { sides: SideScore[]; verdict: string };
+/** leftOut = why this trade is not in anyone's record: "faab" can't be scored fairly, "minor" never amounted to much. */
+export type TradeScore = { sides: SideScore[]; verdict: string; leftOut: "faab" | "minor" | null };
 
 export type TradeSummary = {
   id: string;
@@ -107,7 +108,7 @@ export type ManagerHistory = {
   roster: { name: string; position: string | null; how: string; howKind: keyof ManagerHistory["origins"]; season: number | null; arrived: number | null }[];
   futurePicks: { season: number; round: number; label: string; via: string | null }[];
   /** All-time trade results (each trade scored as described in scoreTrade). */
-  tradeRecord: { won: number; lost: number; even: number; pending: number; netPoints: number; netValue: number };
+  tradeRecord: { won: number; lost: number; even: number; pending: number; leftOut: number; netPoints: number; netValue: number };
 };
 
 export type LeagueHistory = {
@@ -434,6 +435,8 @@ function viaTrade(ix: Index, view: AssetView, roster: number, tradeId: string, d
 export const MIN_POINTS = 100;
 /** A side within this much of an even split counts as even (e.g. 45–55% in a two-team trade). */
 export const EVEN_BAND = 0.05;
+/** A trade is minor when everything both sides got adds up to less than both of these. Any trade with a 1st-round pick always counts. */
+export const MINOR = { points: 250, value: 2000 };
 
 /**
  * Scores a trade. Each side's points = starter points everything it received (and later turned into) scored for that
@@ -441,7 +444,7 @@ export const EVEN_BAND = 0.05;
  * Overall share = the average of the points and value shares (whichever exist). Won / lost = more than EVEN_BAND above /
  * below an even split.
  */
-export function scoreTrade(sides: { rosterId: number; points: number; value: number }[], names: Map<number, string>): TradeScore {
+export function scoreTrade(sides: { rosterId: number; points: number; value: number }[], names: Map<number, string>, assets: { kind: string; round?: number }[] = []): TradeScore {
   const n = sides.length || 1, fair = 1 / n;
   const tp = sides.reduce((s, x) => s + x.points, 0), tv = sides.reduce((s, x) => s + x.value, 0);
   const scored: SideScore[] = sides.map((x) => {
@@ -458,14 +461,18 @@ export function scoreTrade(sides: { rosterId: number; points: number; value: num
     return (top[key] as number) > fair + EVEN_BAND ? top : null;
   };
   const pl = leader("pointsShare"), vl = leader("valueShare"), nm = (r: number) => names.get(r) || `Roster ${r}`;
+  const pending = scored.every((x) => x.result === "pending");
+  const leftOut: TradeScore["leftOut"] = assets.some((a) => a.kind === "faab") ? "faab"
+    : !pending && tp < MINOR.points && tv < MINOR.value && !assets.some((a) => a.kind === "pick" && a.round === 1) ? "minor" : null;
   let verdict: string;
-  if (scored.every((x) => x.result === "pending")) verdict = "Too early to tell";
+  if (leftOut === "faab") verdict = "Not scored (includes FAAB)";
+  else if (pending) verdict = "Too early to tell";
   else if (pl && vl && pl.rosterId === vl.rosterId) verdict = `${nm(pl.rosterId)} won on production and value`;
   else if (pl && vl) verdict = `${nm(pl.rosterId)} won on production, ${nm(vl.rosterId)} on value`;
   else if (pl) verdict = `${nm(pl.rosterId)} won on production${tv > 0 ? ", value even" : ""}`;
   else if (vl) verdict = `${nm(vl.rosterId)} won on value${tp >= MIN_POINTS ? ", production even" : ""}`;
   else verdict = "Even trade";
-  return { sides: scored, verdict };
+  return { sides: scored, verdict, leftOut };
 }
 
 export function tradeTree(ix: Index, tradeId: string) {
@@ -478,7 +485,7 @@ export function tradeTree(ix: Index, tradeId: string) {
       points: got.reduce((s, x) => s + x.total.points, 0), value: got.reduce((s, x) => s + x.total.value, 0),
     };
   });
-  return { id: t.id, ts: t.ts, season: t.season, sides, score: scoreTrade(sides, new Map(sides.map((x) => [x.rosterId, x.name]))) };
+  return { id: t.id, ts: t.ts, season: t.season, sides, score: scoreTrade(sides, new Map(sides.map((x) => [x.rosterId, x.name])), [...t.got.values()].flat()) };
 }
 
 function summarize(ix: Index): Omit<LeagueHistory, "warnings" | "builtAt"> {
@@ -488,10 +495,11 @@ function summarize(ix: Index): Omit<LeagueHistory, "warnings" | "builtAt"> {
     assetCount: [...t.got.values()].reduce((n, list) => n + list.length, 0),
     score: tradeTree(ix, t.id)!.score,
   }));
-  // All-time trade record per roster (net = this side minus the other sides combined).
+  // All-time trade record per roster (net = this side minus the other sides combined). Minor and FAAB trades are left out.
   const records = new Map<number, ManagerHistory["tradeRecord"]>();
   for (const t of trades) for (const side of t.score.sides) {
-    const rec = records.get(side.rosterId) || { won: 0, lost: 0, even: 0, pending: 0, netPoints: 0, netValue: 0 };
+    const rec = records.get(side.rosterId) || { won: 0, lost: 0, even: 0, pending: 0, leftOut: 0, netPoints: 0, netValue: 0 };
+    if (t.score.leftOut) { rec.leftOut++; records.set(side.rosterId, rec); continue; }
     rec[side.result]++;
     const others = t.score.sides.filter((x) => x.rosterId !== side.rosterId);
     rec.netPoints += side.points - others.reduce((s, x) => s + x.points, 0);
@@ -565,7 +573,7 @@ function summarize(ix: Index): Omit<LeagueHistory, "warnings" | "builtAt"> {
       waiverAdds: adds.filter((w) => w.type === "waiver").length, freeAgentAdds: adds.filter((w) => w.type === "free_agent").length,
       faabSpent: adds.reduce((s, w) => s + w.bid, 0), faabBySeason, biggestBid: biggest,
       origins, roster,
-      tradeRecord: (() => { const rec = records.get(r) || { won: 0, lost: 0, even: 0, pending: 0, netPoints: 0, netValue: 0 }; return { ...rec, netPoints: Math.round(rec.netPoints), netValue: Math.round(rec.netValue) }; })(),
+      tradeRecord: (() => { const rec = records.get(r) || { won: 0, lost: 0, even: 0, pending: 0, leftOut: 0, netPoints: 0, netValue: 0 }; return { ...rec, netPoints: Math.round(rec.netPoints), netValue: Math.round(rec.netValue) }; })(),
       futurePicks: (ix.futurePicks.get(r) || []).sort((a, b) => a.season - b.season || a.round - b.round)
         .map((p) => ({ season: p.season, round: p.round, label: `${p.season} ${ord(p.round)}`, via: p.orig !== r ? curName(ix, p.orig) : null })),
     };

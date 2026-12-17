@@ -59,4 +59,12 @@ const early=scoreTrade([{rosterId:1,points:3,value:0},{rosterId:2,points:2,value
 assert.equal(early.verdict,"Too early to tell");assert.equal(early.sides[0].result,"pending");
 const even=scoreTrade([{rosterId:1,points:100,value:1000},{rosterId:2,points:105,value:980}],new Map());
 assert.equal(even.verdict,"Even trade");assert.equal(even.sides[0].result,"even");
+// Minor and FAAB trades are left out of the records; a trade with a 1st never is.
+const two=(p,v)=>[{rosterId:1,points:p,value:v},{rosterId:2,points:0,value:0}],names=new Map([[1,"A"],[2,"B"]]),pick=round=>({kind:"pick",round});
+assert.equal(scoreTrade(two(120,500),names,[pick(5),pick(4)]).leftOut,"minor");
+assert.equal(scoreTrade(two(120,500),names,[pick(1),pick(4)]).leftOut,null);
+assert.equal(scoreTrade(two(260,0),names,[pick(3)]).leftOut,null);
+assert.equal(scoreTrade(two(0,2500),names,[pick(3)]).leftOut,null);
+assert.equal(scoreTrade(two(10,0),names,[pick(3)]).leftOut,null,"too early to tell is not the same as minor");
+assert.equal(scoreTrade(two(900,5000),names,[pick(1),{kind:"faab"}]).leftOut,"faab");
 console.log("league-history tests passed");
