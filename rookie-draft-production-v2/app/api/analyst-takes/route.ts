@@ -20,7 +20,7 @@ async function uploadedTakes(c:any,player:DbPlayer,draftClass:number,signedIn:bo
   try{sets=rows(await c.execute({sql:"select analyst,max(analyst_name) name,max(outlet) outlet from analyst_reports where draft_class=? group by analyst order by name",args:[draftClass]}))}catch(e){if(!isMissingTable(e))throw e}
   if(!sets.some(s=>s.analyst===BRUGLER.key))sets.unshift({analyst:BRUGLER.key,name:BRUGLER.name,outlet:BRUGLER.outlet,waiting:true});
   return Promise.all(sets.map(async s=>{
-    const base={key:String(s.analyst),name:String(s.name),outlet:String(s.outlet||""),ranking:null,grade:null,report:null,clips:[]};
+    const base={key:String(s.analyst),name:String(s.name),outlet:s.analyst===BRUGLER.key?BRUGLER.outlet:String(s.outlet||""),ranking:null,grade:null,report:null,clips:[]};
     if(s.waiting)return {...base,status:"waiting" as const};
     if(!signedIn)return {...base,status:"locked" as const};
     // Same last-name start is enough to catch one-letter spelling differences without reading the whole guide.

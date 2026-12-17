@@ -182,18 +182,18 @@ export function useNflse(draftClass:number){
 /** Brian's own pick if there is one, otherwise NFLSE's. `source` is the small tag beside the field label. */
 export function scoutInput(manual:any,nflse:Nflse|undefined,field:"projection"|"archetype"):{value:string;source:string}{
   const own=String(manual??"").trim();
-  if(own&&!(field==="projection"&&nflse?.rank!=null&&nflse.replaces===own))return {value:own,source:"Scout"};
   const auto=nflse?.[field];
+  if(own&&!(field==="projection"&&nflse?.rank!=null&&nflse.replaces===own))return {value:own,source:field==="archetype"&&own===auto?"NFLSE":"Scout"};
   if(auto)return {value:auto,source:field==="projection"?"NFLSE #"+nflse!.rank:"NFLSE"};
   return {value:"",source:field==="projection"&&nflse&&nflse.rank==null?"Not on NFLSE's board":"Scout"};
 }
 /** Call before saving a projection Brian just picked, so it counts as his even if it equals the old copied one. */
 export function keepOwnProjection(nflse:Nflse|undefined){if(nflse)nflse.replaces=null}
-/** "Scout" for Brian's own value, NFLSE's logo and overall rank for a filled projection, and nothing for a filled archetype. */
+/** "Scout" for Brian's own value. NFLSE's badge for theirs: with the overall rank on a projection, without it on an archetype. */
 function SourceTag({source}:{source:string}){
   if(!source.startsWith("NFLSE"))return <em>{source}</em>;
   const rank=source.split("#")[1];
-  return rank?<NflseBadge rank={rank} title="Filled in from NFLSE's big board (overall rank shown). Pick a value to use your own."/>:null;
+  return <NflseBadge rank={rank} title={rank?"Filled in from NFLSE's big board (overall rank shown). Pick a value to use your own.":"NFLSE's archetype. Pick a different one to use your own."}/>;
 }
 
 export function ConstrainedField({label,value,options,onCommit,source="Scout"}:{label:string,value:string,options:readonly string[],onCommit:(v:string)=>void|Promise<any>,source?:string}){

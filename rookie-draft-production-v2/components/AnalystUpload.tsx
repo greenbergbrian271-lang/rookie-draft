@@ -63,9 +63,9 @@ export default function AnalystUpload(){
 
   return <div className="card" id="analyst-reports">
     <h2>Analyst reports</h2>
-    <p className="muted">Upload a draft guide or rankings, and they show on each player&apos;s Analyst Reports tab. They never change your grades. Trevor and Connor update on their own.</p>
+    <p className="muted">Upload a draft guide or rankings, and they show on each player&apos;s Analyst Reports tab. They never change your grades. Trevor and Connor update on their own from NFLSE.</p>
     <div className="stat-grid">
-      <label>Analyst<select value={kind} disabled={!!busy} onChange={e=>{reset();setKind(e.target.value as "beast"|"csv")}}><option value="beast">Dane Brugler · The Beast (PDF)</option><option value="csv">Someone else (CSV)</option></select></label>
+      <label>Analyst<select value={kind} disabled={!!busy} onChange={e=>{reset();setKind(e.target.value as "beast"|"csv")}}><option value="beast">Dane Brugler, The Athletic · The Beast (PDF)</option><option value="csv">Someone else (CSV)</option></select></label>
       {kind==="csv"&&<><label>Analyst&apos;s name<input value={name} onChange={e=>{setName(e.target.value);setCheck(null);setRows(null)}}/></label><label>Outlet (optional)<input value={outlet} onChange={e=>setOutlet(e.target.value)}/></label></>}
       <label>Draft class<input type="number" min="2020" max="2040" value={draftClass} disabled={!!busy} onChange={e=>changeClass(Number(e.target.value))}/></label>
     </div>

@@ -6,7 +6,7 @@
 .head img{display:block;object-fit:contain}
 .ranks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-3)}
 .rank small{display:block;margin-top:2px;font-size:12px;color:var(--muted)}
-.take{margin:0}.take h3{margin:0 0 var(--space-2)}.take h3 small{font-size:13px;font-weight:600}
+.take{margin:0}.take h4{margin:0 0 var(--space-2);font-size:18px}
 .take p{margin:0;font-size:15px;line-height:1.55}.take p+p{margin-top:var(--space-3)}
 .take ul{list-style:none;display:grid;gap:6px;margin:var(--space-3) 0 0;padding:var(--space-3) 0 0;border-top:1px solid var(--line);font-size:13px}
 .take a{color:var(--cyan);font-weight:700}
@@ -15,3 +15,4 @@
 .drop span{font-size:13px}
 .uploads{display:grid;gap:var(--space-2);margin-top:var(--space-3)}.uploads>div{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap}.uploads button{margin-left:auto}
 .drop input{position:absolute;width:1px;height:1px;opacity:0}.drop{position:relative}.drop:focus-within{outline:2px solid var(--cyan);outline-offset:2px}
+.lead{margin:0;font-size:13px}.org{display:grid;gap:var(--space-4)}.org+.org{padding-top:var(--space-4);border-top:1px solid var(--line-strong)}.head h3{margin:0}

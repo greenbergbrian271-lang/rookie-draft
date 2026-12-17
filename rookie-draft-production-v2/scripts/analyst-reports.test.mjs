@@ -30,5 +30,5 @@ assert.throws(()=>checkAnalystUpload({analyst:"",draftClass:2027,rows:list}),/na
 assert.throws(()=>checkAnalystUpload({analyst:"Trevor Sikkema",draftClass:2027,rows:list}),/automatically/);
 assert.throws(()=>checkAnalystUpload({analyst:"X",draftClass:27,rows:list}),/class/);
 const ok=checkAnalystUpload({analyst:"Dane Brugler",draftClass:2027,rows:[...list,list[0],{name:"Edge",position:"EDGE"}]});
-assert.equal(ok.rows.length,3);assert.equal(ok.analyst.key,"dane-brugler");assert.equal(ok.analyst.outlet,"The Beast");
+assert.equal(ok.rows.length,3);assert.equal(ok.analyst.key,"dane-brugler");assert.equal(ok.analyst.outlet,"The Athletic");
 console.log("Analyst reports test passed");

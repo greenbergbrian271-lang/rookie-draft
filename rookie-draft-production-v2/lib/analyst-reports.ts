@@ -3,7 +3,7 @@
 import {levenshteinDistance,playerNameKey} from "./player-name";
 import type {AnalystRow} from "./beast-parse";
 
-export const BRUGLER={key:"dane-brugler",name:"Dane Brugler",outlet:"The Beast"};
+export const BRUGLER={key:"dane-brugler",name:"Dane Brugler",outlet:"The Athletic"};
 export const ANALYST_REPORTS_TABLE=`create table if not exists analyst_reports(analyst text not null,analyst_name text not null,outlet text,draft_class integer not null,name_key text not null,name text not null,position text not null,college text not null default '',position_rank integer,overall_rank integer,grade text,report text,uploaded_at text not null,primary key(analyst,draft_class,position,name_key,college))`;
 export const analystKey=(name:string)=>name.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
 export const isMissingTable=(e:unknown)=>String(e instanceof Error?e.message:e).toLowerCase().includes("no such table");

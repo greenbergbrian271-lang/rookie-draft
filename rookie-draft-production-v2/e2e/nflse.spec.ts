@@ -11,7 +11,7 @@ test("Scouting: NFLSE fills blank fields, saves nothing by itself, and my own pi
   const badge=projection.getByRole("img",{name:"NFLSE"});
   await expect(badge).toBeVisible();await expect(projection).toContainText("#7");
   await expect(projection.locator("select")).toHaveValue("Top 10");
-  await expect(archetype).toContainText("X WR");await expect(archetype).not.toContainText("#7");await expect(archetype.getByRole("img")).toHaveCount(0);
+  await expect(archetype).toContainText("X WR");await expect(archetype).not.toContainText("#7");await expect(archetype).toContainText("NFLSE");await expect(archetype).not.toContainText("Scout");
   expect(saves).toEqual([]);
   await projection.locator("select").selectOption("Round 2");
   await expect(projection).toContainText("Scout");
@@ -55,12 +55,15 @@ test("Player card: Analyst Reports shows ranks, reports and what is awaiting upl
   await page.route("**/api/analyst-takes*",r=>r.fulfill({json:{position:"WR",draftClass:2027,hasNflse:true,board:{rank:7,projection:"Top 10"},note:null,boardDate:"2026-12-16",reportsError:null,bigBoard:{overall:8,position:3,fantasy:5},
     takes:[{key:"trevor",name:"Trevor Sikkema",outlet:"NFLSE",status:"ready",grade:null,ranking:{overall:7,position:2,fantasy:4},report:"Made-up report for testing. He separates quickly and plays bigger than his size.",clips:[{episode:"WR scouting",date:"Jul 20, 2026",time:"1:22:04",url:"https://www.youtube.com/watch?v=test"}]},
       {key:"connor",name:"Connor Rogers",outlet:"NFLSE",status:"ready",grade:null,ranking:null,report:null,clips:[]},
-      {key:"dane-brugler",name:"Dane Brugler",outlet:"The Beast",status:"waiting",grade:null,ranking:null,report:null,clips:[]}]}}));
+      {key:"dane-brugler",name:"Dane Brugler",outlet:"The Athletic",status:"waiting",grade:null,ranking:null,report:null,clips:[]}]}}));
   await page.goto("/final-draft-board");
   await page.getByRole("button",{name:"Marcus Testwell"}).first().click();
   const card=page.locator(".player-profile-modal");
   await expect(card.getByText("Projected Top 10 (NFLSE #7)")).toBeVisible();
+  await expect(page.locator(".profile-tabs button").last()).toHaveText("Analyst Reports");
   await page.locator(".profile-tabs").getByRole("button",{name:"Analyst Reports"}).click();
+  const athletic=card.getByRole("region",{name:"The Athletic"}),nflse=card.getByRole("region",{name:"NFL Stock Exchange"});
+  await expect(athletic).toContainText("Dane Brugler");await expect(athletic).not.toContainText("Trevor");await expect(nflse).not.toContainText("Dane Brugler");
   await expect(card.getByText("#7",{exact:true})).toBeVisible();
   await expect(card.getByText("Top 10",{exact:true})).toBeVisible();
   await expect(card.getByText("Not ranked")).toBeVisible();
@@ -102,4 +105,15 @@ test("Data Center: The Beast PDF is read in the browser",async({page})=>{
   await expect(page.getByText(/Ready to save: Dane Brugler, 2025 class/)).toBeVisible({timeout:90000});
   expect(body.rows.length).toBeGreaterThan(800);
   if(process.env.SHOT){await page.setViewportSize({width:430,height:932});await page.locator("#analyst-reports").scrollIntoViewIfNeeded();await page.screenshot({path:process.env.SHOT+"beast.png"})}
+});
+
+test("Scouting: an archetype that matches NFLSE's gets their badge, and a different one is mine",async({page})=>{
+  await mockApi(page);await signIn(page);let saved="X WR";
+  await page.route("**/api/evaluations?*",r=>r.request().method()==="GET"?r.fulfill({json:[{player_id:901,category:"Archetype",value:null,commentary:saved}]}):r.fallback());
+  for(const [value,tag] of [["X WR","NFLSE"],["Z WR","Scout"]]){
+    saved=value;await page.goto("/scouting");await page.getByRole("button",{name:"WR Scouting"}).click();
+    const archetype=page.locator("label.qb-field",{hasText:"Archetype"}).first();
+    await expect(archetype).toContainText(value);await expect(archetype).toContainText(tag);
+    if(process.env.SHOT&&tag==="NFLSE")await page.locator(".qb-context-grid").first().screenshot({path:process.env.SHOT+"arch.png"});
+  }
 });
