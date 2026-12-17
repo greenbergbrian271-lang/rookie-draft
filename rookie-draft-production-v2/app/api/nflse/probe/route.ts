@@ -1,14 +1,17 @@
 // Temporary, preview only. Removed before release.
+import {ensureTursoSchema,rows} from "@/lib/turso";
+import {askReader,cleanRead,htmlToText,readerPrompt,videoPart,youtubeId} from "@/lib/analyst-reader";
+import {fetchPublicPage} from "@/lib/safe-fetch";
 export const maxDuration=300;
-const UA={"user-agent":"RookieDraft/1.0 (personal scouting site)"};
+const OK=["https://www.si.com/nfl/2027-nfl-draft-top-50-prospects-after-college-football-regular-season","https://walterfootball.com/wrrankings2027.php","https://www.nbcsports.com/college-football/news/2027-nfl-draft-connor-rogers-preseason-top-50-rankings","https://pff.com/news/draft-early-2027-wide-receiver-rankings","https://www.youtube.com/watch?v=CkTg9iMnMgE","https://www.youtube.com/watch?v=AukEkMaTWVs"];
 export async function GET(req:Request){
   if(process.env.VERCEL_ENV!=="preview")return new Response(null,{status:404});
-  const what=new URL(req.url).searchParams.get("what"),key=process.env.GEMINI_API_KEY||"";
-  if(what==="logo"){
-    const urls=["https://commons.wikimedia.org/wiki/Special:FilePath/The_Athletic_wordmark_black.svg","https://upload.wikimedia.org/wikipedia/commons/a/a0/The_Athletic_wordmark_black.svg","https://en.wikipedia.org/wiki/Special:FilePath/The_Athletic_wordmark_black.svg","https://www.nytimes.com/athletic/favicon.ico","https://theathletic.com/static/img/apple-touch-icon.png"];
-    return Response.json(await Promise.all(urls.map(async u=>{try{const r=await fetch(u,{headers:UA}),t=await r.text();return [u,r.status,r.url,r.headers.get("content-type"),t.length,t.slice(0,160)]}catch(e:any){return [u,String(e?.message)]}})));
-  }
-  if(what==="athletic"){const r=await fetch("https://www.nytimes.com/athletic/nfl/",{headers:{"user-agent":"Mozilla/5.0"}}),t=await r.text();return Response.json({s:r.status,n:t.length,m:[...new Set(t.match(/https?:[^"'\s)]+(?:logo|icon)[^"'\s)]*/gi)||[])].slice(0,40)})}
-  if(what==="models"){const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",{headers:{"x-goog-api-key":key}}),j=await r.json();return Response.json({s:r.status,m:(j.models||[]).filter((m:any)=>/flash/.test(m.name)).map((m:any)=>[m.name,m.inputTokenLimit,m.outputTokenLimit])})}
-  return Response.json({});
+  const q=new URL(req.url).searchParams,link=OK[Number(q.get("n"))],t=Date.now();if(!link)return Response.json({});
+  try{
+    const c=await ensureTursoSchema(),known=rows(await c.execute("select name from players where draft_class=2027")).map((p:any)=>p.name),id=youtubeId(link),analyst=q.get("a")||"";
+    if(id){const a=await askReader([videoPart(id),{text:readerPrompt({kind:"video",analyst,draftClass:2027,known})}],true);return Response.json({ms:Date.now()-t,model:a.model,tokens:a.tokens,...cleanRead(a.json)})}
+    const p=await fetchPublicPage(link),h=htmlToText(p.body);if(p.status!==200)return Response.json({status:p.status,n:h.text.length});
+    const a=await askReader([{text:readerPrompt({kind:"text",analyst,draftClass:2027,known})+"\n\nDOCUMENT:\n"+h.text}]);
+    return Response.json({ms:Date.now()-t,title:h.title,chars:h.text.length,model:a.model,tokens:a.tokens,...cleanRead(a.json,h.text)});
+  }catch(e:any){return Response.json({ms:Date.now()-t,error:e?.message})}
 }
