@@ -13,19 +13,19 @@ test("Scouting: NFLSE fills blank fields, saves nothing by itself, and my own pi
   await expect(projection.locator("select")).toHaveValue("Top 10");
   await expect(archetype).toContainText("X WR");await expect(archetype).not.toContainText("#7");await expect(archetype.getByRole("img")).toHaveCount(0);
   expect(saves).toEqual([]);
-  await projection.locator("select").selectOption("Day 2");
+  await projection.locator("select").selectOption("Round 2");
   await expect(projection).toContainText("Scout");
-  await expect(projection.locator("select")).toHaveValue("Day 2");
-  await expect.poll(()=>JSON.stringify(saves)).toContain("Day 2");
+  await expect(projection.locator("select")).toHaveValue("Round 2");
+  await expect.poll(()=>JSON.stringify(saves)).toContain("Round 2");
   // Clearing it goes back to NFLSE.
   await projection.locator("select").selectOption("");
   await expect(badge).toBeVisible();
   // "Other" opens a box to type in.
   await projection.locator("select").selectOption("Other");
-  await projection.locator("input").fill("Round 4");
+  await projection.locator("input").fill("Supplemental");
   await projection.locator("input").press("Tab");
   await expect(projection).toContainText("Scout");
-  await expect(projection.locator("input")).toHaveValue("Round 4");
+  await expect(projection.locator("input")).toHaveValue("Supplemental");
 });
 
 test("Scouting: a locked preview shows the real number of games watched, not zero",async({page})=>{
@@ -38,19 +38,68 @@ test("Scouting: a locked preview shows the real number of games watched, not zer
   await expect(page.getByText("2 games watched")).toBeVisible();
 });
 
-test("Player card: Analyst Takes shows each analyst's rank and report",async({page})=>{
+test("Scouting: a projection once copied from NFLSE shows the live one, and a new pick sticks",async({page})=>{
   await mockApi(page);await signIn(page);
-  await page.route("**/api/analyst-takes*",r=>r.fulfill({json:{position:"WR",reason:null,boardDate:"2026-12-16",reportsError:null,bigBoard:{name:"NFLSE Big Board",ranking:{overall:8,position:3,fantasy:5}},
-    takes:[{key:"trevor",name:"Trevor Sikkema",outlet:"NFLSE",ranking:{overall:7,position:2,fantasy:4},report:"Made-up report for testing. He separates quickly and plays bigger than his size.",clips:[{episode:"WR scouting",date:"Jul 20, 2026",time:"1:22:04",url:"https://www.youtube.com/watch?v=test"}]},
-      {key:"connor",name:"Connor Rogers",outlet:"NFLSE",ranking:null,report:null,clips:[]}]}}));
+  await page.route("**/api/evaluations?*",r=>r.request().method()==="GET"?r.fulfill({json:[{player_id:902,category:"Draft Projection",value:null,commentary:"UDFA"}]}):r.fallback());
+  await page.goto("/scouting");
+  await page.getByRole("button",{name:"RB Scouting"}).click();
+  const projection=page.locator("label.qb-field",{hasText:"Draft projection"}).first();
+  await expect(projection.locator("select")).toHaveValue("Round 5");await expect(projection).toContainText("#150");
+  // Picking the very value that was replaced still counts as mine.
+  await projection.locator("select").selectOption("UDFA");
+  await expect(projection.locator("select")).toHaveValue("UDFA");await expect(projection).toContainText("Scout");
+});
+
+test("Player card: Analyst Reports shows ranks, reports and what is awaiting upload",async({page})=>{
+  await mockApi(page);await signIn(page);
+  await page.route("**/api/analyst-takes*",r=>r.fulfill({json:{position:"WR",draftClass:2027,hasNflse:true,board:{rank:7,projection:"Top 10"},note:null,boardDate:"2026-12-16",reportsError:null,bigBoard:{overall:8,position:3,fantasy:5},
+    takes:[{key:"trevor",name:"Trevor Sikkema",outlet:"NFLSE",status:"ready",grade:null,ranking:{overall:7,position:2,fantasy:4},report:"Made-up report for testing. He separates quickly and plays bigger than his size.",clips:[{episode:"WR scouting",date:"Jul 20, 2026",time:"1:22:04",url:"https://www.youtube.com/watch?v=test"}]},
+      {key:"connor",name:"Connor Rogers",outlet:"NFLSE",status:"ready",grade:null,ranking:null,report:null,clips:[]},
+      {key:"dane-brugler",name:"Dane Brugler",outlet:"The Beast",status:"waiting",grade:null,ranking:null,report:null,clips:[]}]}}));
   await page.goto("/final-draft-board");
   await page.getByRole("button",{name:"Marcus Testwell"}).first().click();
-  await page.locator(".profile-tabs").getByRole("button",{name:"Analyst Takes"}).click();
   const card=page.locator(".player-profile-modal");
+  await expect(card.getByText("Projected Top 10 (NFLSE #7)")).toBeVisible();
+  await page.locator(".profile-tabs").getByRole("button",{name:"Analyst Reports"}).click();
   await expect(card.getByText("#7",{exact:true})).toBeVisible();
+  await expect(card.getByText("Top 10",{exact:true})).toBeVisible();
   await expect(card.getByText("Not ranked")).toBeVisible();
   await expect(card.getByText(/separates quickly/)).toBeVisible();
   await expect(card.getByText("No written report yet.")).toBeVisible();
+  await expect(card.getByText("Awaiting upload",{exact:true})).toBeVisible();
+  await expect(card.getByRole("link",{name:"Upload the 2027 guide"})).toHaveAttribute("href","/data-center#analyst-reports");
   await expect(card.getByRole("link",{name:/WR scouting at 1:22:04/})).toHaveAttribute("href",/youtube/);
   if(process.env.SHOT){for(const [n,w,h] of [["d",1440,900],["m",430,932]] as const){await page.setViewportSize({width:w,height:h});await page.waitForTimeout(300);await page.screenshot({path:process.env.SHOT+n+".png"})}}
+});
+
+test("Data Center: rankings from another analyst are checked first and saved only when I say so",async({page})=>{
+  await mockApi(page);await signIn(page);
+  const posts:{url:string;body:any}[]=[];
+  await page.route("**/api/analyst-reports*",r=>{
+    if(r.request().method()==="GET")return r.fulfill({json:{uploads:[]}});
+    const body=r.request().postDataJSON(),save=r.request().url().includes("save=1");posts.push({url:r.request().url(),body});
+    return r.fulfill({json:{analyst:body.analyst,draftClass:body.draftClass,total:body.rows.length,reports:1,players:3,matched:1,missing:["Dante Fixture (RB, Navy)"],saved:save}});
+  });
+  await page.goto("/data-center");
+  const card=page.locator("#analyst-reports");
+  await card.locator("select").selectOption("csv");
+  await card.getByLabel("Analyst's name").fill("Test Analyst");
+  await card.locator("input[type=file]").setInputFiles({name:"ranks.csv",mimeType:"text/csv",buffer:Buffer.from('Name,Position,School,Rank,Report\nMarcus Testwell,WR2,Army,14,"Quick, and strong."\nEdge Man,EDGE,Army,3,No\n')});
+  await expect(card.getByText(/Ready to save: Test Analyst/)).toBeVisible();
+  expect(posts).toHaveLength(1);expect(posts[0].url).not.toContain("save=1");
+  expect(posts[0].body.rows).toEqual([{name:"Marcus Testwell",position:"WR",college:"Army",positionRank:2,overallRank:14,grade:null,report:"Quick, and strong."}]);
+  await card.getByRole("button",{name:"Save to player cards"}).click();
+  await expect(card.getByText(/Saved: Test Analyst/)).toBeVisible();expect(posts[1].url).toContain("save=1");
+});
+
+// Needs a real copy of the guide, which can't live in this repository: BEAST=/path/to/file.pdf npx playwright test nflse
+test("Data Center: The Beast PDF is read in the browser",async({page})=>{
+  test.skip(!process.env.BEAST,"no PDF supplied");test.setTimeout(120000);
+  await mockApi(page);await signIn(page);let body:any=null;
+  await page.route("**/api/analyst-reports*",r=>{if(r.request().method()==="GET")return r.fulfill({json:{uploads:[]}});body=r.request().postDataJSON();return r.fulfill({json:{analyst:body.analyst,draftClass:body.draftClass,total:body.rows.length,reports:body.rows.filter((x:any)=>x.report).length,players:139,matched:139,missing:[],saved:false}})});
+  await page.goto("/data-center");
+  await page.locator("#analyst-reports input[type=file]").setInputFiles(process.env.BEAST!);
+  await expect(page.getByText(/Ready to save: Dane Brugler, 2025 class/)).toBeVisible({timeout:90000});
+  expect(body.rows.length).toBeGreaterThan(800);
+  if(process.env.SHOT){await page.setViewportSize({width:430,height:932});await page.locator("#analyst-reports").scrollIntoViewIfNeeded();await page.screenshot({path:process.env.SHOT+"beast.png"})}
 });

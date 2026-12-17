@@ -35,7 +35,7 @@ export function collegeSchedule(){
 }
 
 const RESPONSES:Record<string,(url:URL,req:Request)=>any>={
-  "/api/nflse":()=>({values:{901:{rank:7,projection:"Top 10",archetype:"X WR"}}}),
+  "/api/nflse":()=>({values:{901:{rank:7,projection:"Top 10",archetype:"X WR",replaces:null},902:{rank:150,projection:"Round 5",archetype:null,replaces:"UDFA"}}}),
   "/api/draft-class":()=>({activeDraftClass:CLASS,lockedDraftClasses:[2020,2021,2022,2023,2024,2025,2026],analysisSeason:2025}),
   "/api/players":()=>PLAYERS,
   "/api/final-board/live":()=>BOARD,

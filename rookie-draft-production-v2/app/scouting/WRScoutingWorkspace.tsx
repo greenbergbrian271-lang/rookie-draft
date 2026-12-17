@@ -10,7 +10,7 @@ import {wrProductionGrade} from "@/lib/wr-grades";
 import {combineGrade,percentRankInc} from "@/lib/combine-formulas";
 import {usePlayerProfile} from "@/components/PlayerProfile";
 import PriorFilmReport from "@/components/PriorFilmReport";
-import {ConstrainedField,useNflse,scoutInput,DRAFT_PROJECTION_OPTIONS,DraftAdjustmentPanel,EarlyDeclareField,CombineTestingSection,ScoutingPlayerHero,MultiSelectField,earlyDeclareStatus,resolveDraftContext,useDraftFeed,GradeSlider,useGradeMemo,useRankLock,RankLockBar} from "./ScoutingShared";import PlayerComps from "@/components/PlayerComps";
+import {ConstrainedField,keepOwnProjection,useNflse,scoutInput,DRAFT_PROJECTION_OPTIONS,DraftAdjustmentPanel,EarlyDeclareField,CombineTestingSection,ScoutingPlayerHero,MultiSelectField,earlyDeclareStatus,resolveDraftContext,useDraftFeed,GradeSlider,useGradeMemo,useRankLock,RankLockBar} from "./ScoutingShared";import PlayerComps from "@/components/PlayerComps";
 
 type Player={
   id:string|number;name:string;position:"QB"|"RB"|"WR"|"TE";college?:string;draft_class:number;
@@ -384,7 +384,7 @@ export default function WRScoutingWorkspace({players,vals,setVals,imports,glossa
         <div className="qb-context-grid">
           <ConstrainedField label="Expected role" value={inputValue(evalFor(p,"Expected Role"))} options={[...ROLE_OPTIONS]} onCommit={v=>persist(p,"Expected Role",v)}/>
           <MultiSelectField label="Archetype" {...nflseInput(p,"Archetype")} options={ARCHETYPE_OPTIONS} onCommit={v=>persist(p,"Archetype",v)}/>
-          <ConstrainedField label="Draft projection" {...nflseInput(p,"Draft Projection")} options={[...PROJECTION_OPTIONS]} onCommit={v=>persist(p,"Draft Projection",v)}/>
+          <ConstrainedField label="Draft projection" {...nflseInput(p,"Draft Projection")} options={[...PROJECTION_OPTIONS]} onCommit={v=>{keepOwnProjection(nflse[String(p.id)]);return persist(p,"Draft Projection",v)}}/>
         </div>
         <div className="qb-film-grid">{FILM.map(trait=>{const n=num(evalFor(p,trait));return <div className="qb-trait-card" key={trait} style={{"--heat":heatColor((n??50)/100)} as any}>
           <div className="qb-trait-head"><div><span>{trait}</span><small>{scoreLabel(n)}</small></div><strong>{n==null?"—":n.toFixed(2)}</strong></div>

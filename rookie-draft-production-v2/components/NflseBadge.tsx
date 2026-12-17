@@ -1,4 +1,4 @@
-import styles from "./AnalystTakes.module.css";
+import styles from "./AnalystReports.module.css";
 /** NFLSE's own icon, loaded from their site, with a rank beside it. */
 export default function NflseBadge({rank,title}:{rank:string|number;title?:string}){
   // eslint-disable-next-line @next/next/no-img-element

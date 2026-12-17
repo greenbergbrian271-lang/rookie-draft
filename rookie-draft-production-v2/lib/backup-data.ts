@@ -11,7 +11,7 @@ export const CORE_TABLES=[
   "player_identity_aliases","player_school_history","all_star_game_settings","all_star_invites",
   "mock_draft_history","yearly_power_rankings",
   "all_star_offlist","draft_decision_sources","draft_declaration_checks","draft_declaration_pending",
-  "player_x_search","combine_invite_sources","combine_invites",
+  "player_x_search","combine_invite_sources","combine_invites","analyst_reports",
 ] as const;
 
 // Large, import-driven tables (PFF and NFL grade imports). Written only when they change.
@@ -32,7 +32,7 @@ const LEGACY_KEYS:Record<string,string>={players:"players",evaluations:"evaluati
 export const LEGACY_TABLES=Object.keys(LEGACY_KEYS);
 
 // settings is backed up selectively, see SETTINGS_EXCLUDED_KEYS.
-const SETTINGS_EXCLUDED_KEYS=["integrations","sleeper_adp","critical-data-backup","nflse_board_v2","nflse_reports_path"];
+const SETTINGS_EXCLUDED_KEYS=["integrations","sleeper_adp","critical-data-backup","nflse_board_v2","nflse_board_v3","nflse_reports_path"];
 
 export type TableResult={data:Record<string,Record<string,unknown>[]>;missing:string[];failed:{table:string;error:string}[]};
 

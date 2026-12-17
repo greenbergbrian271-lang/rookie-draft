@@ -3,8 +3,9 @@ import {useEffect,useMemo,useRef,useState} from "react";
 import PlayerName from "@/components/PlayerName";
 import PlayerImage from "@/components/PlayerImage";
 import NflseBadge from "@/components/NflseBadge";
+import {OLD_PROJECTIONS,PROJECTIONS} from "@/lib/nflse";
 
-export const DRAFT_PROJECTION_OPTIONS=["Top 5","Top 10","First Round","Day 2","Early Day 3","Late Day 3","UDFA"] as const;
+export const DRAFT_PROJECTION_OPTIONS=PROJECTIONS;
 
 export type DraftPick={overall:number;round?:number;result?:string;pos:"QB"|"RB"|"WR"|"TE";name:string;team:string;college?:string;teamScore:number;draftCapitalScore:number};
 const norm=(v:any)=>String(v??"").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]/g,"");
@@ -165,7 +166,7 @@ export function DraftAdjustmentPanel({preDraft,finalGrade,draftResult,draftTeam,
 }
 
 function splitMulti(value:any){return String(value??"").split(/\s*[|,]\s*/).map(x=>x.trim()).filter(Boolean)}
-type Nflse={rank:number;projection:string|null;archetype:string|null};
+export type Nflse={rank:number|null;projection:string|null;archetype:string|null;replaces?:string|null};
 const nflseCache=new Map<number,Promise<Record<string,Nflse>>>();
 /** NFLSE's projection and archetype per player id. Kept apart from the saved scouting values, so it can't reach a grade or be saved. */
 export function useNflse(draftClass:number){
@@ -181,10 +182,13 @@ export function useNflse(draftClass:number){
 /** Brian's own pick if there is one, otherwise NFLSE's. `source` is the small tag beside the field label. */
 export function scoutInput(manual:any,nflse:Nflse|undefined,field:"projection"|"archetype"):{value:string;source:string}{
   const own=String(manual??"").trim();
-  if(own)return {value:own,source:"Scout"};
+  if(own&&!(field==="projection"&&nflse?.rank!=null&&nflse.replaces===own))return {value:own,source:"Scout"};
   const auto=nflse?.[field];
-  return auto?{value:auto,source:field==="projection"?"NFLSE #"+nflse!.rank:"NFLSE"}:{value:"",source:"Scout"};
+  if(auto)return {value:auto,source:field==="projection"?"NFLSE #"+nflse!.rank:"NFLSE"};
+  return {value:"",source:field==="projection"&&nflse&&nflse.rank==null?"Not on NFLSE's board":"Scout"};
 }
+/** Call before saving a projection Brian just picked, so it counts as his even if it equals the old copied one. */
+export function keepOwnProjection(nflse:Nflse|undefined){if(nflse)nflse.replaces=null}
 /** "Scout" for Brian's own value, NFLSE's logo and overall rank for a filled projection, and nothing for a filled archetype. */
 function SourceTag({source}:{source:string}){
   if(!source.startsWith("NFLSE"))return <em>{source}</em>;
@@ -194,10 +198,10 @@ function SourceTag({source}:{source:string}){
 
 export function ConstrainedField({label,value,options,onCommit,source="Scout"}:{label:string,value:string,options:readonly string[],onCommit:(v:string)=>void|Promise<any>,source?:string}){
   const [typing,setTyping]=useState(false);
-  const custom=Boolean(value)&&!options.includes(value),other=typing||custom;
+  const old=OLD_PROJECTIONS.includes(value)&&!options.includes(value),custom=Boolean(value)&&!old&&!options.includes(value),other=typing||custom;
   return <label className="qb-field"><span>{label}<SourceTag source={source}/></span><div className="qb-constrained">
     <select value={other?"Other":value} onChange={e=>{const v=e.target.value;if(v==="Other"){setTyping(true);return}setTyping(false);void onCommit(v)}}>
-      <option value="">Select…</option>{options.map(x=><option key={x}>{x}</option>)}<option>Other</option>
+      <option value="">Select…</option>{options.map(x=><option key={x}>{x}</option>)}{old&&<option value={value}>{value} (old label)</option>}<option>Other</option>
     </select>
     {other&&<input key={custom?value:"new"} defaultValue={custom?value:""} autoFocus={typing} onBlur={e=>{const v=e.target.value.trim();setTyping(false);if(v!==(custom?value:""))void onCommit(v)}} placeholder={"Other "+label.toLowerCase()+"…"}/>}
   </div></label>;
