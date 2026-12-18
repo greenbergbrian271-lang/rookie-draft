@@ -41,6 +41,7 @@ const checks=[
   ["lib/comp-profiles/index.ts",/compProfiles2019/,"2019 analytics-only profiles registered"],
   ["lib/comp-profiles/index.ts",/compProfiles2018/,"2018 analytics-only profiles registered"],
   ["lib/comp-profiles/index.ts",/compProfiles2017/,"2017 analytics-only profiles registered"],
+  ["lib/comp-profiles/index.ts",/compProfiles2016/,"2016 analytics-only profiles registered"],
   ["lib/comp-profiles/index.ts",/compProfiles2024/,"2024 analytics-only profiles registered"],
   ["lib/comp-profiles/index.ts",/compProfiles2023/,"2023 analytics-only profiles registered"],
   ["lib/comp-profiles/index.ts",/compProfiles2022/,"2022 analytics-only profiles registered"],
