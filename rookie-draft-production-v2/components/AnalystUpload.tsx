@@ -1,7 +1,7 @@
 "use client";
 import Papa from "papaparse";
 import {useEffect,useRef,useState} from "react";
-import {parseAnalystCsv,parseBeast,type PdfText} from "@/lib/beast-parse";
+import {beastLayout,parseAnalystCsv,parseBeast,type PdfText} from "@/lib/beast-parse";
 import {mergeReads,youtubeId,type ReadRow} from "@/lib/analyst-reader";
 import {BRUGLER,X_HANDLES} from "@/lib/analyst-reports";
 import styles from "./AnalystReports.module.css";
@@ -33,15 +33,15 @@ async function readPdf(file:File,progress:(s:string)=>void):Promise<PdfText[][]>
     for(let n=1;n<=doc.numPages;n++){
       if(n%10===1)progress(`Reading page ${n} of ${doc.numPages}…`);
       const page=await doc.getPage(n),content=await page.getTextContent();
-      const items=content.items.flatMap((i:any)=>typeof i.str==="string"?[{s:i.str as string,x:i.transform[4] as number,y:i.transform[5] as number,h:i.height as number}]:[]);
+      const items=content.items.flatMap((i:any)=>typeof i.str==="string"?[{s:i.str as string,x:i.transform[4] as number,y:i.transform[5] as number,h:i.height as number,w:i.width as number}]:[]);
       page.cleanup();
-      if(items.some(i=>i.h>=19&&/^OFFENSIVE (TACKLES|LINEMEN)$/.test(i.s.trim()))&&isBeast(pages))break;
+      if(items.some(i=>/^OFFENSIVE ?(TACKLES|LINEMEN)$/.test(i.s.trim())&&(i.h>=19||(i.h>=12&&beastLayout(pages)==="legacy")))&&isBeast(pages))break;
       pages.push(items);
     }
   }finally{await task.destroy()}
   return pages;
 }
-const isBeast=(pages:PdfText[][])=>pages.some(p=>p.some(i=>/^THE BEAST \|/.test(i.s.trim())));
+const isBeast=(pages:PdfText[][])=>beastLayout(pages)!=null;
 function pageText(items:PdfText[]){
   const lines:{y:number;items:PdfText[]}[]=[];
   for(const i of items){if(!i.s.trim())continue;const l=lines.find(l=>Math.abs(l.y-i.y)<3);if(l)l.items.push(i);else lines.push({y:i.y,items:[i]})}

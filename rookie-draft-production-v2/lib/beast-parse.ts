@@ -1,6 +1,6 @@
 // Reads Dane Brugler's draft guide, The Beast, from the text in its PDF: rank, round grade and summary for QB, RB, WR and TE.
 // The file is read in the browser (it is too big to send to the server) and only these rows are uploaded.
-export type PdfText={s:string;x:number;y:number;h:number};
+export type PdfText={s:string;x:number;y:number;h:number;w?:number};
 export type AnalystRow={name:string;position:string;college:string;positionRank:number|null;overallRank:number|null;grade:string|null;report:string|null};
 const SECTIONS:Record<string,string>={QUARTERBACKS:"QB","RUNNING BACKS":"RB","WIDE RECEIVERS":"WR","TIGHT ENDS":"TE"};
 
@@ -12,7 +12,15 @@ function toLines(items:PdfText[]):Line[]{
 }
 const gradeText=(g:string)=>/^FA$/i.test(g)?"Free agent":g;
 
-export function parseBeast(pages:PdfText[][]):{rows:AnalystRow[];draftClass:number|null;problems:string[]}{
+/** Which edition's layout this is: 2025 on ("QB1 Name" write-ups, "THE BEAST |" page headers), the older one ("1. NAME | School" write-ups, through 2024), or not The Beast. */
+export function beastLayout(pages:PdfText[][]):"current"|"legacy"|null{
+  if(pages.some(p=>p.some(i=>/^THE BEAST \|/.test(i.s.trim()))))return "current";
+  const has=(re:RegExp)=>pages.some(p=>p.some(i=>re.test(i.s.trim())));
+  return has(/^SUMMARY:/)&&has(/^BACKGROUND:/)&&has(/^[A-Z][A-Z.'’\- ]+ \| \S/)?"legacy":null;
+}
+export type BeastResult={rows:AnalystRow[];draftClass:number|null;problems:string[]};
+export function parseBeast(pages:PdfText[][]):BeastResult{
+  if(beastLayout(pages)==="legacy")return parseLegacyBeast(pages);
   const rows:AnalystRow[]=[],listed:{position:string;rank:number;name:string}[]=[];
   let position="",player:AnalystRow|null=null,summary:string[]|null=null,rest=false,lastY=0,lastSeason=0;
   const finish=()=>{if(player){player.report=summary?.join("").trim()||null;rows.push(player)}player=null;summary=null};
@@ -45,6 +53,70 @@ export function parseBeast(pages:PdfText[][]):{rows:AnalystRow[];draftClass:numb
   }
   finish();
   const problems=listed.filter(l=>!rows.some(r=>r.position===l.position&&r.positionRank===l.rank)).map(l=>`${l.position}${l.rank} ${l.name}`);
+  return {rows,draftClass:lastSeason?lastSeason+1:null,problems};
+}
+
+// ---- The older layout (2024 and before) ----
+// Its text has stray spaces inside words ("con cepts", "thr ee", "20 -plus"). A word that appears whole elsewhere in the guide is closed up
+// when it is at least ten times as common as one of its halves, so "for mer" becomes "former" but "stand out" and "a way" stay as written.
+const LEGACY_SECTIONS:Record<string,string>={QUARTERBACKS:"QB",RUNNINGBACKS:"RB",WIDERECEIVERS:"WR",TIGHTENDS:"TE"};
+function vocabulary(pages:PdfText[][]){
+  const count=new Map<string,number>();
+  for(const p of pages)for(const i of p)for(const w of i.s.toLowerCase().split(/[^a-z’']+/))if(w)count.set(w,(count.get(w)||0)+1);
+  return count;
+}
+export function mend(text:string,count:Map<string,number>){
+  const n=(w:string)=>count.get(w.toLowerCase())||0;
+  return text.replace(/(\d) -(?=[a-z\d])/g,"$1-").replace(/(\w)- (?=[a-z])/g,"$1-")
+    .replace(/([A-Za-z’']+) (?=([A-Za-z]+))/g,(m,a:string,b:string)=>/^[a-z]/.test(b)&&n(a+b)>=3&&Math.min(n(a),n(b))<Math.max(2,n(a+b)/10)?a:m);
+}
+function legacyLines(items:PdfText[]):Line[]{
+  const lines:{y:number;items:PdfText[]}[]=[];
+  for(const i of items){const l=lines.find(l=>Math.abs(l.y-i.y)<3);if(l)l.items.push(i);else lines.push({y:i.y,items:[i]})}
+  return lines.sort((a,b)=>b.y-a.y).flatMap(l=>{
+    const cells:string[]=[];let cell="",end=-Infinity,space=false;
+    for(const i of l.items.sort((a,b)=>a.x-b.x)){
+      if(!i.s.trim()){if(cell)space=true;continue}
+      const gap=i.x-end;
+      if(cell&&(i.w==null||gap>4)){cells.push(cell);cell="";space=false}
+      cell+=(cell&&(space||gap>1.5)?" ":"")+i.s;space=false;end=i.x+(i.w??0);
+    }
+    if(cell)cells.push(cell);
+    const clean=cells.map(c=>c.replace(/\s+/g," ").trim()).filter(Boolean);
+    return clean.length?[{y:l.y,h:Math.max(...l.items.map(i=>i.h)),cells:clean}]:[];
+  });
+}
+/** "J.J. MCCARTHY" to "J.J. McCarthy". Names already in mixed case are left alone. */
+export function nameCase(name:string){
+  if(/[a-z]/.test(name))return name;
+  return name.split(" ").map(w=>/^(II|III|IV|V|[A-Z]J|J[BCDFGHKLMNPRSTVWXZ])$/.test(w)?w:w.toLowerCase().replace(/(^|[-'’.])([a-z])/g,(_,p,c)=>p+c.toUpperCase()).replace(/^Mc([a-z])/,(_,c)=>"Mc"+c.toUpperCase())).join(" ");
+}
+function parseLegacyBeast(pages:PdfText[][]):BeastResult{
+  const words=vocabulary(pages),rows:AnalystRow[]=[],listed:{position:string;rank:number;name:string}[]=[];
+  let position="",player:AnalystRow|null=null,summary:string[]|null=null,lastY=0,lastSeason=0;
+  const finish=()=>{if(player){player.report=summary?mend(summary.join("").trim(),words)||null:null;rows.push(player)}player=null;summary=null};
+  for(const page of pages){
+    let first=true;
+    for(const line of legacyLines(page)){
+      const text=line.cells.join(" ");
+      if(/^BACK TO TABLE OF CONTENTS|^\[Type here\]/.test(text))continue;
+      if(line.h>=12&&line.cells.length===1&&/^[A-Z ]{4,}$/.test(text)){finish();position=LEGACY_SECTIONS[text.replace(/ /g,"")]||"";continue}
+      if(!position)continue;
+      const head=/^\d+\.$/.test(line.cells[0])&&line.cells[1]?.includes("|")&&text.match(/^(\d+)\.\s+([^|]+?)\s*\|\s*(.+?)\s+\d{4}\s*\|/);
+      if(head){finish();player={name:nameCase(head[2].trim()),position,college:head[3].trim(),positionRank:Number(head[1]),overallRank:null,grade:null,report:null};continue}
+      if(!player&&/^\d+\.$/.test(line.cells[0])&&line.cells.length>=4){listed.push({position,rank:parseInt(line.cells[0]),name:line.cells[1]});continue}
+      if(!player)continue;
+      const season=text.match(/^(20\d\d): ?\(/);if(season)lastSeason=Math.max(lastSeason,Number(season[1]));
+      const grade=text.match(/^GRADE\s*:\s*(.+)$/);
+      if(grade&&summary){const top=grade[1].match(/\(No\.\s*(\d+) overall\)/i);player.grade=gradeText(grade[1].replace(/\s*\(.*\)\s*$/,"").trim());player.overallRank=top?Number(top[1]):null;finish();continue}
+      const start=text.match(/^SUMMARY:\s*(.*)$/);
+      if(start)summary=[start[1]];
+      else if(summary)summary.push(!first&&lastY-line.y>15?"\n\n"+text:" "+text);
+      lastY=line.y;first=false;
+    }
+  }
+  finish();
+  const problems=listed.filter(l=>!rows.some(r=>r.position===l.position&&r.positionRank===l.rank&&r.report)).map(l=>`${l.position}${l.rank} ${l.name}`);
   return {rows,draftClass:lastSeason?lastSeason+1:null,problems};
 }
 

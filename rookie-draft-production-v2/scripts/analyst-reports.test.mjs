@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {parseAnalystCsv,parseBeast} from "../lib/beast-parse.ts";
+import {beastLayout,nameCase,parseAnalystCsv,parseBeast} from "../lib/beast-parse.ts";
 import {cleanRead,clockSeconds,htmlToText,mergeReads,youtubeId} from "../lib/analyst-reader.ts";
 import {isPrivateAddress} from "../lib/safe-fetch.ts";
 import {checkAnalystUpload,findAnalystRow,xHandle} from "../lib/analyst-reports.ts";
@@ -19,6 +19,23 @@ assert.deepEqual(beast.rows,[
   {name:"Cy Extra",position:"QB",college:"Air Force",positionRank:3,overallRank:null,grade:null,report:null}]);
 // A ranked player whose write-up can't be found is reported, not dropped quietly.
 assert.deepEqual(parseBeast([p1.filter(i=>!/^QB1|^Abe Test/.test(i.s))]).problems,["QB1 ABE TEST","QB2 BO SAMPLE JR."]);
+
+// The older layout (2024 and before): "1. NAME | School" write-ups, and stray spaces inside words that are closed up.
+const old=(rows)=>{let oy=800;return rows.map(([h,gap,...cells])=>{oy-=gap;let x=36;return cells.flatMap(s=>{const w=s.length*4,i={s,x,y:oy,h,w};x+=w+(s===" "?0.5:30);return [i]})}).flat()};
+// Words the rest of the guide spells whole, on an earlier page.
+const intro=["three","former","concepts"].flatMap(w=>[1,2,3].map(n=>({s:`a ${w} b`,x:36,y:700-n*10,h:8.3,w:40})));
+const q1=[...old([[12.8,20,"QUARTERBACKS"],[8.3,12,"PROSPECT","SCHOOL","GRADE","YEAR"],[9,11,"1.","ABE TEST","Army","1st","4SR"],[9,11,"2.","AJ SAMPLE JR.","Navy","PFA","5SR"],
+  [9.8,40,"1.","ABE TEST | Army","6011 | 214 lbs. | 4SR","Town (High)"],[8.3,12,"BACKGROUND: Grew up here."],[8.3,12,"2023: (13/13) 1-2"],[8.3,12,"SUMMARY: A two-"],[8.3,10,"year starter with thr ee"],[8.3,10,"con"," ","cepts and 20 -plus plays."],[8.3,10,"BACK TO TABLE OF CONTENTS 4"]])];
+const q2=old([[8.3,20,"A for mer walk-on."],[8.3,20,"New paragraph."],[8.3,12,"GRADE",": 1st Round (No. 13 overall)"],
+  [9.8,30,"2.","AJ SAMPLE JR. | Navy","6000 | 200 lbs. | 5SR"],[8.3,12,"SUMMARY: Short."],[8.3,12,"GRADE: Priority Free Agent"],[12.8,30,"OFFENSIVE TACKLES"],[9.8,30,"1.","NOT HIM | Army","6060 | 300 lbs. | 4SR"],[8.3,12,"SUMMARY: No."],[8.3,12,"GRADE: 1st Round"]]);
+assert.equal(beastLayout([intro,q1,q2]),"legacy");assert.equal(beastLayout([p1]),"current");assert.equal(beastLayout([[{s:"Some PDF",x:0,y:0,h:9}]]),null);
+const legacy=parseBeast([intro,q1,q2]);
+assert.equal(legacy.draftClass,2024);assert.deepEqual(legacy.problems,[]);
+assert.deepEqual(legacy.rows,[
+  {name:"Abe Test",position:"QB",college:"Army",positionRank:1,overallRank:13,grade:"1st Round",report:"A two-year starter with three concepts and 20-plus plays. A former walk-on.\n\nNew paragraph."},
+  {name:"AJ Sample Jr.",position:"QB",college:"Navy",positionRank:2,overallRank:null,grade:"Priority Free Agent",report:"Short."}]);
+assert.deepEqual(parseBeast([intro,q1.filter(i=>!/^ABE TEST \|/.test(i.s)),q2]).problems,["QB1 ABE TEST"]);
+assert.equal(nameCase("J.J. MCCARTHY"),"J.J. McCarthy");assert.equal(nameCase("JA’TAVION SANDERS"),"Ja’Tavion Sanders");assert.equal(nameCase("JOE MILTON III"),"Joe Milton III");assert.equal(nameCase("Already Fine"),"Already Fine");
 
 assert.deepEqual(parseAnalystCsv([{Player:"A B",Pos:"WR3",School:"Army",Rank:"#12",Notes:"ok"},{Player:"C D",Pos:"CB"}]),[{name:"A B",position:"WR",college:"Army",positionRank:3,overallRank:12,grade:null,report:"ok"}]);
 
