@@ -1,7 +1,7 @@
 {
  "draftClass": 2021,
  "season": 2020,
- "note": "Analytics-only comp profiles. The 2021 class has no scouting profiles on the site, so every player here is analytics-only. ALL drafted QB/RB/WR/TE are included regardless of NFL production; UDFAs only if they have scored NFL fantasy points (Sleeper, Dec 2026). Picks from the 259-pick 2021 list (Wikipedia; rounds: 1-32, 33-64, 65-105, 106-144, 145-184, 185-228, 229-259); FB Ben Mason (pick 184) left out as a fullback. 2020 was the COVID season: players who opted out are built from their 2019 season instead (Brian, Dec 17 2026).",
+ "note": "Analytics-only comp profiles. The 2021 class has no scouting profiles on the site, so every player here is analytics-only. ALL drafted QB/RB/WR/TE are included regardless of NFL production; UDFAs only if they have scored NFL fantasy points (Sleeper, Dec 2026). Picks from the 259-pick 2021 list (Wikipedia; rounds: 1-32, 33-64, 65-105, 106-144, 145-184, 185-228, 229-259); FB Ben Mason (pick 184) left out as a fullback. 2020 was the COVID season: players who opted out (Ja'Marr Chase, Nico Collins, Kenneth Gainwell) are built from their 2019 season instead, marked \"season\": 2019 (Brian, Dec 17 2026).",
  "players": [
   {
    "name": "Trevor Lawrence",
@@ -18,6 +18,15 @@
    "overall": 4,
    "round": 1,
    "team": "Falcons"
+  },
+  {
+   "name": "Ja'Marr Chase",
+   "pos": "WR",
+   "college": "LSU",
+   "overall": 5,
+   "round": 1,
+   "team": "Bengals",
+   "season": 2019
   },
   {
    "name": "Jaylen Waddle",
@@ -213,6 +222,15 @@
    "team": "49ers"
   },
   {
+   "name": "Nico Collins",
+   "pos": "WR",
+   "college": "Michigan",
+   "overall": 89,
+   "round": 3,
+   "team": "Texans",
+   "season": 2019
+  },
+  {
    "name": "Anthony Schwartz",
    "pos": "WR",
    "college": "Auburn",
@@ -340,6 +358,15 @@
    "round": 5,
    "team": "Texans",
    "csv_pos": "WR"
+  },
+  {
+   "name": "Kenneth Gainwell",
+   "pos": "RB",
+   "college": "Memphis",
+   "overall": 150,
+   "round": 5,
+   "team": "Eagles",
+   "season": 2019
   },
   {
    "name": "Ihmir Smith-Marsette",
@@ -592,21 +619,6 @@
    "name": "Trey Lance",
    "pos": "QB",
    "reason": "drafted (North Dakota State, FCS) - not in the 2020-season PFF files"
-  },
-  {
-   "name": "Ja'Marr Chase",
-   "pos": "WR",
-   "reason": "drafted - opted out of the 2020 season; to be built from the 2019-season files"
-  },
-  {
-   "name": "Nico Collins",
-   "pos": "WR",
-   "reason": "drafted - opted out of the 2020 season; to be built from the 2019-season files"
-  },
-  {
-   "name": "Kenneth Gainwell",
-   "pos": "RB",
-   "reason": "drafted - opted out of the 2020 season; to be built from the 2019-season files"
   },
   {
    "name": "Zach Davidson",

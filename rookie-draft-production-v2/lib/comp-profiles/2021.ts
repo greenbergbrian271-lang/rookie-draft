@@ -136,6 +136,70 @@ export const compProfiles2021:CompProfile[]=[
   ]
  },
  {
+  "name": "Ja'Marr Chase",
+  "position": "WR",
+  "college": "LSU",
+  "draftClass": 2021,
+  "draftResult": "1.5, Bengals",
+  "fields": [
+   {
+    "group": "Season Stats",
+    "label": "Yards/Rec",
+    "value": 21.2
+   },
+   {
+    "group": "Season Stats",
+    "label": "Yards/Tgt",
+    "value": 14.71
+   },
+   {
+    "group": "Season Stats",
+    "label": "Catch %",
+    "value": 0.6942
+   },
+   {
+    "group": "Season Stats",
+    "label": "Games",
+    "value": 14.0
+   },
+   {
+    "group": "Analytical Stats",
+    "label": "Drop %",
+    "value": 0.056
+   },
+   {
+    "group": "Analytical Stats",
+    "label": "Catch in Traffic %",
+    "value": 0.5
+   },
+   {
+    "group": "Analytical Stats",
+    "label": "Y/RR",
+    "value": 3.52
+   },
+   {
+    "group": "Analytical Stats",
+    "label": "Y/RR vs Man",
+    "value": 4.25
+   },
+   {
+    "group": "Analytical Stats",
+    "label": "Y/RR vs Zone",
+    "value": 3.75
+   },
+   {
+    "group": "Analytical Stats",
+    "label": "YAC/Rec",
+    "value": 8.1
+   },
+   {
+    "group": "Analytical Stats",
+    "label": "ADOT",
+    "value": 14.3
+   }
+  ]
+ },
+ {
   "name": "Jaylen Waddle",
   "position": "WR",
   "college": "Alabama",
@@ -1657,6 +1721,70 @@ export const compProfiles2021:CompProfile[]=[
   ]
  },
  {
+  "name": "Nico Collins",
+  "position": "WR",
+  "college": "Michigan",
+  "draftClass": 2021,
+  "draftResult": "3.89, Texans",
+  "fields": [
+   {
+    "group": "Season Stats",
+    "label": "Yards/Rec",
+    "value": 19.7
+   },
+   {
+    "group": "Season Stats",
+    "label": "Yards/Tgt",
+    "value": 11.05
+   },
+   {
+    "group": "Season Stats",
+    "label": "Catch %",
+    "value": 0.5606
+   },
+   {
+    "group": "Season Stats",
+    "label": "Games",
+    "value": 12.0
+   },
+   {
+    "group": "Analytical Stats",
+    "label": "Drop %",
+    "value": 0.098
+   },
+   {
+    "group": "Analytical Stats",
+    "label": "Catch in Traffic %",
+    "value": 0.522
+   },
+   {
+    "group": "Analytical Stats",
+    "label": "Y/RR",
+    "value": 2.31
+   },
+   {
+    "group": "Analytical Stats",
+    "label": "Y/RR vs Man",
+    "value": 1.74
+   },
+   {
+    "group": "Analytical Stats",
+    "label": "Y/RR vs Zone",
+    "value": 2.7
+   },
+   {
+    "group": "Analytical Stats",
+    "label": "YAC/Rec",
+    "value": 6.3
+   },
+   {
+    "group": "Analytical Stats",
+    "label": "ADOT",
+    "value": 14.8
+   }
+  ]
+ },
+ {
   "name": "Anthony Schwartz",
   "position": "WR",
   "college": "Auburn",
@@ -2632,6 +2760,60 @@ export const compProfiles2021:CompProfile[]=[
     "group": "Analytical Stats",
     "label": "Run Block Grade",
     "value": 62.5
+   }
+  ]
+ },
+ {
+  "name": "Kenneth Gainwell",
+  "position": "RB",
+  "college": "Memphis",
+  "draftClass": 2021,
+  "draftResult": "5.150, Eagles",
+  "fields": [
+   {
+    "group": "Season Stats",
+    "label": "Yards/Carry",
+    "value": 6.4
+   },
+   {
+    "group": "Season Stats",
+    "label": "Yards/Touch",
+    "value": 7.41
+   },
+   {
+    "group": "Season Stats",
+    "label": "Carries",
+    "value": 229.0
+   },
+   {
+    "group": "Season Stats",
+    "label": "Games",
+    "value": 14.0
+   },
+   {
+    "group": "Analytical Stats",
+    "label": "Elusive Rating",
+    "value": 93.8
+   },
+   {
+    "group": "Analytical Stats",
+    "label": "Breakaway %",
+    "value": 0.509
+   },
+   {
+    "group": "Analytical Stats",
+    "label": "YAC/Rec",
+    "value": 9.8
+   },
+   {
+    "group": "Analytical Stats",
+    "label": "ADOT",
+    "value": 2.5
+   },
+   {
+    "group": "Analytical Stats",
+    "label": "Pass Block Grade",
+    "value": 84.6
    }
   ]
  },

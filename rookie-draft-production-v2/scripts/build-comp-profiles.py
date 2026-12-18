@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Build lib/comp-profiles/<class>.ts (analytics-only comp profiles) from PFF CSV exports.
 
-usage: python3 scripts/build-comp-profiles.py <inputs.json> <csv_dir> [file_suffix]
+usage: python3 scripts/build-comp-profiles.py <inputs.json> <csv_dir> [file_suffix] [<season>=<csv_dir> ...]
+  <season>=<csv_dir>: extra season folders for players marked "season": <season> in the inputs
+    (2021 class: 2020 opt-outs are built from their 2019 season).
   inputs: scripts/comp-profile-inputs/<class>.json
   csv_dir: folder with {QB,RB,WR,TE}_{primary,below_primary}.csv (PFF exports; <pos>_*secondary.csv are not needed)
 
@@ -32,8 +34,7 @@ MAP={
 }
 TEAM_LIKE=lambda a,b:nk(a)[:5]==nk(b)[:5] or nk(a) in nk(b) or nk(b) in nk(a)
 
-def main(inputs,csv_dir,suffix=''):
-    cfg=json.load(open(inputs));cls=cfg['draftClass']
+def load_rows(csv_dir,suffix=''):
     rows={}
     for pos in MAP:
         for kind in ('primary','below_primary'):
@@ -41,10 +42,21 @@ def main(inputs,csv_dir,suffix=''):
             if not os.path.exists(fn):continue
             for r in csv.DictReader(open(fn,encoding='utf-8-sig')):
                 rows.setdefault((nk(r['Player']),pos),[]).append(r)
+    return rows
+
+def main(inputs,csv_dir,suffix='',extra=None):
+    cfg=json.load(open(inputs));cls=cfg['draftClass']
+    rows=load_rows(csv_dir,suffix)
+    by_season={str(k):load_rows(v,suffix) for k,v in (extra or {}).items()}
     out=[];report=[]
     for p in cfg['players']:
         # csv_pos: PFF filed a few players under another position (2021: TE Brevin Jordan is in the WR files).
-        hits=rows.get((nk(p.get('csv_name') or p['name']),p.get('csv_pos') or p['pos']),[])
+        src=rows
+        if p.get('season') and str(p['season'])!=str(cfg.get('season')):
+            if str(p['season']) not in by_season:
+                report.append(f"SKIP {p['name']} ({p['pos']}): needs the {p['season']}-season folder ({p['season']}=<csv_dir>)");continue
+            src=by_season[str(p['season'])]
+        hits=src.get((nk(p.get('csv_name') or p['name']),p.get('csv_pos') or p['pos']),[])
         if len(hits)>1:hits=[h for h in hits if TEAM_LIKE(h['College'],p['college'])] or hits
         if len(hits)!=1:
             report.append(f"SKIP {p['name']} ({p['pos']}): {len(hits)} matching CSV rows");continue
@@ -58,7 +70,7 @@ def main(inputs,csv_dir,suffix=''):
             draft=f"{rd}.{p['overall']}, {p['team']}"
         else:draft="UDFA"
         out.append({'name':p['name'],'position':p['pos'],'college':r['College'],'draftClass':cls,'draftResult':draft,'fields':fields})
-        report.append(f"OK   {p['name']} ({p['pos']}, {r['College']}, {draft}): {len(fields)} fields")
+        report.append(f"OK   {p['name']} ({p['pos']}, {r['College']}, {draft}{', '+str(p['season'])+' season' if p.get('season') else ''}): {len(fields)} fields")
     # overlay: stats/analytics for players who already have a scouting profile (comp-only; fills labels the site data lacks)
     ov=[]
     for p in cfg.get('overlay_players',[]):
@@ -81,4 +93,7 @@ def main(inputs,csv_dir,suffix=''):
         f"import type {{CompProfile}} from \"@/lib/comp-profiles/types\";\nexport const compProfiles{cls}:CompProfile[]="+json.dumps(out,ensure_ascii=False,indent=1)+";\n")
     dest=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','lib','comp-profiles',f'{cls}.ts')
     open(dest,'w').write(ts);print("\n".join(report));print(f"wrote {len(out)} profiles -> lib/comp-profiles/{cls}.ts")
-if __name__=='__main__':main(sys.argv[1],sys.argv[2],sys.argv[3] if len(sys.argv)>3 else '')
+if __name__=='__main__':
+    rest=sys.argv[3:]
+    suffix=rest.pop(0) if rest and '=' not in rest[0] else ''
+    main(sys.argv[1],sys.argv[2],suffix,dict(a.split('=',1) for a in rest))
