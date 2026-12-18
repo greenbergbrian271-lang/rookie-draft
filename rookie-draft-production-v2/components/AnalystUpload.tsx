@@ -114,6 +114,8 @@ export default function AnalystUpload(){
       if(parsed.problems.length)throw new Error(`${parsed.problems.length} ranked players couldn't be read (${parsed.problems.slice(0,3).join(", ")}…), so nothing was saved.`);
       return {rows:plain(parsed.rows),ai:false,source:{title:"The Beast",url:null},year:parsed.draftClass||undefined};
     }
+    // Brugler's write-ups are kept word for word, never as an AI summary. A Beast whose layout isn't recognized stops here.
+    if(brugler)throw new Error("This PDF wasn't recognized as The Beast, so its summaries couldn't be copied word for word. Nothing was saved. Send it over and its layout can be added.");
     const text=pages.map(pageText).join("\n");
     if(text.trim().length>200)return {...await readText(text,id),ai:true,source:from};
     if(f.size>3_000_000)throw new Error("This PDF is made of pictures and is over 3 MB, which is too big to read. Try a web link or a CSV.");
