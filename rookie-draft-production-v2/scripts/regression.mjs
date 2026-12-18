@@ -36,6 +36,7 @@ const checks=[
   ["lib/player-comps.ts",/MISSING_PRIOR/,"comps shrink thin candidates instead of letting them win on fewer features"],
   ["lib/player-comps.ts",/allCompProfiles/,"analytics-only comp profiles feed the comp pool"],
   ["lib/comp-profiles/index.ts",/compProfiles2025/,"2025 analytics-only profiles registered"],
+  ["lib/comp-profiles/index.ts",/compProfiles2021/,"2021 analytics-only profiles registered"],
   ["lib/comp-profiles/index.ts",/compProfiles2024/,"2024 analytics-only profiles registered"],
   ["lib/comp-profiles/index.ts",/compProfiles2023/,"2023 analytics-only profiles registered"],
   ["lib/comp-profiles/index.ts",/compProfiles2022/,"2022 analytics-only profiles registered"],

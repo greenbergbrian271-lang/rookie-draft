@@ -43,7 +43,8 @@ def main(inputs,csv_dir,suffix=''):
                 rows.setdefault((nk(r['Player']),pos),[]).append(r)
     out=[];report=[]
     for p in cfg['players']:
-        hits=rows.get((nk(p.get('csv_name') or p['name']),p['pos']),[])
+        # csv_pos: PFF filed a few players under another position (2021: TE Brevin Jordan is in the WR files).
+        hits=rows.get((nk(p.get('csv_name') or p['name']),p.get('csv_pos') or p['pos']),[])
         if len(hits)>1:hits=[h for h in hits if TEAM_LIKE(h['College'],p['college'])] or hits
         if len(hits)!=1:
             report.append(f"SKIP {p['name']} ({p['pos']}): {len(hits)} matching CSV rows");continue
