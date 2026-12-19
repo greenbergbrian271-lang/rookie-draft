@@ -1,4 +1,5 @@
 import {ensureTursoSchema,rows} from "@/lib/turso";
+import {sheetPriorReportsForClass} from "@/lib/historical-prior-reports";
 
 type Pos="QB"|"RB"|"WR"|"TE";
 const FILM:Record<Pos,string[]>={
@@ -76,7 +77,11 @@ export async function GET(req:Request){
       await reconcilePriorCycle(c,Number(row.playerId),snapshot);
       reports.push(reportFrom(row,snapshot));
     }
-    return Response.json({reports});
+    // Google Sheet era lookbacks (players who went back to school before the site existed).
+    // Read-only, bundled with the code; never written to the database and never feeds grades.
+    let sheetReports:any[]=[];
+    try{const all:any[]=rows(await c.execute("select id,name,draft_class from players")) as any[];sheetReports=sheetPriorReportsForClass(all.filter(p=>Number(p.draft_class)===draftClass),draftClass,all)}catch{sheetReports=[]}
+    return Response.json({reports,sheetReports});
   }catch(e:any){
     return Response.json({error:"Could not load returning-player history",detail:e?.message},{status:500});
   }
