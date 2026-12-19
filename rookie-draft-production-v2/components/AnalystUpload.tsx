@@ -1,7 +1,7 @@
 "use client";
 import Papa from "papaparse";
 import {useEffect,useRef,useState} from "react";
-import {beastLayout,parseAnalystCsv,parseBeast,type PdfText} from "@/lib/beast-parse";
+import {beastHeadings,beastLayout,parseAnalystCsv,parseBeast,type PdfText} from "@/lib/beast-parse";
 import {mergeReads,youtubeId,type ReadRow} from "@/lib/analyst-reader";
 import {BRUGLER,X_HANDLES} from "@/lib/analyst-reports";
 import styles from "./AnalystReports.module.css";
@@ -35,7 +35,7 @@ async function readPdf(file:File,progress:(s:string)=>void):Promise<PdfText[][]>
       const page=await doc.getPage(n),content=await page.getTextContent();
       const items=content.items.flatMap((i:any)=>typeof i.str==="string"?[{s:i.str as string,x:i.transform[4] as number,y:i.transform[5] as number,h:i.height as number,w:i.width as number}]:[]);
       page.cleanup();
-      if(items.some(i=>/^OFFENSIVE ?(TACKLES|LINEMEN)$/.test(i.s.trim())&&(i.h>=19||(i.h>=12&&beastLayout(pages)==="legacy")))&&isBeast(pages))break;
+      if(isBeast(pages)&&beastHeadings(items).some(h=>/^OFFENSIVE(TACKLES|LINEMEN)$/.test(h)))break;
       pages.push(items);
     }
   }finally{await task.destroy()}

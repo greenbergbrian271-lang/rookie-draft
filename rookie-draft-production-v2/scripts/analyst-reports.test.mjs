@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {beastLayout,nameCase,parseAnalystCsv,parseBeast} from "../lib/beast-parse.ts";
+import {beastHeadings,beastLayout,nameCase,parseAnalystCsv,parseBeast} from "../lib/beast-parse.ts";
 import {cleanRead,clockSeconds,htmlToText,mergeReads,youtubeId} from "../lib/analyst-reader.ts";
 import {isPrivateAddress} from "../lib/safe-fetch.ts";
 import {checkAnalystUpload,findAnalystRow,xHandle} from "../lib/analyst-reports.ts";
@@ -36,6 +36,12 @@ assert.deepEqual(legacy.rows,[
   {name:"AJ Sample Jr.",position:"QB",college:"Navy",positionRank:2,overallRank:null,grade:"Priority Free Agent",report:"Short."}]);
 assert.deepEqual(parseBeast([intro,q1.filter(i=>!/^ABE TEST \|/.test(i.s)),q2]).problems,["QB1 ABE TEST"]);
 assert.equal(nameCase("J.J. MCCARTHY"),"J.J. McCarthy");assert.equal(nameCase("JA’TAVION SANDERS"),"Ja’Tavion Sanders");assert.equal(nameCase("JOE MILTON III"),"Joe Milton III");assert.equal(nameCase("Already Fine"),"Already Fine");
+
+// 2019-2023 variations on the older layout: a heading drawn as overlapping letter pairs, "TIGHT ENDS/FULLBACKS", "[17] CONTENTS" footers, "(#15 overall)".
+const pairs=["T","TI","IG","GH","HT","TE","EN","ND","DS","S"].map((s,k)=>({s,x:36+Math.max(0,k-1)*7,y:780,h:12.7,w:s.length*7+1}));
+const o1=[...pairs.map(i=>({...i,y:790})),...old([[12.7,20,"TIGHT ENDS/FULLBACKS"],[9,11,"1.","ZED TEST","Army","1st","4SR"],[9.8,40,"1.","ZED TEST | Army","6040 | 250 lbs. | 4SR"],[8.3,12,"BACKGROUND: Here."],[8.3,12,"SUMMARY: One."],[8.3,40,"[17] CONTENTS"]])],o2=old([[8.3,20,"Two."],[8.3,12,"GRADE: 1st Round (#15 overall)"]]);
+assert.deepEqual(parseBeast([intro,o1,o2]).rows,[{name:"Zed Test",position:"TE",college:"Army",positionRank:1,overallRank:15,grade:"1st Round",report:"One. Two."}]);
+assert.deepEqual(beastHeadings(pairs),["TIGHTENDS"]);
 
 // The 2026 layout: "QB1 · Name · School" heading, a GRADE / OVR. RANK box (long grades wrap above and below the values row), SUMMARY heading.
 const box=(rows)=>{let y=800;return rows.map(([h,gap,...cells])=>{y-=gap;let x=36;return cells.map(s=>{const w=s.length*4,i={s,x,y,h,w};x+=w+30;return i})}).flat()};

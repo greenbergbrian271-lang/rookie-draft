@@ -48,7 +48,7 @@ export function parseBeast(pages:PdfText[][]):BeastResult{
       if(!player)continue;
       const season=text.match(/^(20\d\d): ?\(/);if(season)lastSeason=Math.max(lastSeason,Number(season[1]));
       const grade=text.match(/^GRADE:\s*(.+)$/);
-      if(grade&&summary){const top=grade[1].match(/\(No\.\s*(\d+) overall\)/i);player.grade=gradeText(grade[1].replace(/\s*\(.*\)\s*$/,"").trim());player.overallRank=top?Number(top[1]):null;finish();continue}
+      if(grade&&summary){const top=grade[1].match(/\((?:No\.\s*|#)(\d+) overall\)/i);player.grade=gradeText(grade[1].replace(/\s*\(.*\)\s*$/,"").trim());player.overallRank=top?Number(top[1]):null;finish();continue}
       const start=text.match(/^SUMMARY:\s*(.*)$/);
       if(start){summary=[start[1]]}
       else if(summary)summary.push(!first&&lastY-line.y>15?"\n\n"+text:" "+text);
@@ -83,12 +83,18 @@ function legacyLines(items:PdfText[]):Line[]{
       if(!i.s.trim()){if(cell)space=true;continue}
       const gap=i.x-end;
       if(cell&&(i.w==null||gap>4)){cells.push(cell);cell="";space=false}
+      // 2023 draws spaced-out headings as overlapping letter pairs ("Q", "QU", "UA" … "KS", "S"); each pair adds one new letter.
+      if(cell&&i.w!=null&&gap<-2&&cell.at(-1)===i.s[0]){cell+=i.s.slice(1);end=Math.max(end,i.x+i.w);continue}
       cell+=(cell&&(space||gap>1.5)?" ":"")+i.s;space=false;end=i.x+(i.w??0);
     }
     if(cell)cells.push(cell);
     const clean=cells.map(c=>c.replace(/\s+/g," ").trim()).filter(Boolean);
     return clean.length?[{y:l.y,h:Math.max(...l.items.map(i=>i.h)),cells:clean}]:[];
   });
+}
+/** The large all-caps headings on a page ("OFFENSIVE TACKLES"), in any edition's layout. Used to stop reading once the skill positions are done. */
+export function beastHeadings(items:PdfText[]){
+  return legacyLines(items).filter(l=>l.h>=12&&l.cells.length===1&&/^[A-Z /]{4,}$/.test(l.cells[0])).map(l=>l.cells[0].replace(/ /g,""));
 }
 /** "J.J. MCCARTHY" to "J.J. McCarthy". Names already in mixed case are left alone. */
 export function nameCase(name:string){
@@ -103,8 +109,9 @@ function parseLegacyBeast(pages:PdfText[][]):BeastResult{
     let first=true;
     for(const line of legacyLines(page)){
       const text=line.cells.join(" ");
-      if(/^BACK TO TABLE OF CONTENTS|^\[Type here\]/.test(text))continue;
-      if(line.h>=12&&line.cells.length===1&&/^[A-Z ]{4,}$/.test(text)){finish();position=LEGACY_SECTIONS[text.replace(/ /g,"")]||"";continue}
+      // Page furniture: "BACK TO TABLE OF CONTENTS 4" (2024), "[17] CONTENTS" (2023), "[Type here]".
+      if(/^BACK TO TABLE OF CONTENTS|^\[Type here\]|^(\[\d+\] ?)?CONTENTS$|^\[\d+\]$/.test(text))continue;
+      if(line.h>=12&&line.cells.length===1&&/^[A-Z /]{4,}$/.test(text)){finish();position=LEGACY_SECTIONS[text.replace(/ /g,"").replace(/\/.*$/,"")]||"";continue}
       if(!position)continue;
       const head=/^\d+\.$/.test(line.cells[0])&&line.cells[1]?.includes("|")&&text.match(/^(\d+)\.\s+([^|]+?)\s*\|\s*(.+?)\s+\d{4}\s*\|/);
       if(head){finish();player={name:nameCase(head[2].trim()),position,college:head[3].trim(),positionRank:Number(head[1]),overallRank:null,grade:null,report:null};continue}
@@ -112,7 +119,7 @@ function parseLegacyBeast(pages:PdfText[][]):BeastResult{
       if(!player)continue;
       const season=text.match(/^(20\d\d): ?\(/);if(season)lastSeason=Math.max(lastSeason,Number(season[1]));
       const grade=text.match(/^GRADE\s*:\s*(.+)$/);
-      if(grade&&summary){const top=grade[1].match(/\(No\.\s*(\d+) overall\)/i);player.grade=gradeText(grade[1].replace(/\s*\(.*\)\s*$/,"").trim());player.overallRank=top?Number(top[1]):null;finish();continue}
+      if(grade&&summary){const top=grade[1].match(/\((?:No\.\s*|#)(\d+) overall\)/i);player.grade=gradeText(grade[1].replace(/\s*\(.*\)\s*$/,"").trim());player.overallRank=top?Number(top[1]):null;finish();continue}
       const start=text.match(/^SUMMARY:\s*(.*)$/);
       if(start)summary=[start[1]];
       else if(summary)summary.push(!first&&lastY-line.y>15?"\n\n"+text:" "+text);
