@@ -31,7 +31,8 @@ function PlayerPicker({options,value,onChange}:{options:Player[];value:string;on
   </div>}
  </div>;
 }
-export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boolean;onClose:()=>void;onDone?:()=>void}){
+export type DeclarationsStart="home"|"timeline"|"review"|"decided"|"returning"|"undecided";
+export default function DraftDeclarationsModal({open,onClose,onDone,startAt="home"}:{open:boolean;onClose:()=>void;onDone?:()=>void;startAt?:DeclarationsStart}){
  const draftClass=useDraftClass();
  const [mode,setMode]=useState<Mode>("home"),[players,setPlayers]=useState<Player[]>([]),[declared,setDeclared]=useState<Set<string>>(new Set()),[search,setSearch]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const [scope,setScope]=useState("ALL"),[phase,setPhase]=useState<"intro"|"running"|"review">("intro"),[progress,setProgress]=useState({done:0,total:0}),[scanNotes,setScanNotes]=useState<string[]>([]),[stage,setStage]=useState<"tracker"|"search">("tracker");
@@ -114,7 +115,8 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
 
  // Overnight check (Dec 1 – Jan 31): findings wait here until reviewed; nothing is applied automatically.
  async function loadOvernight(){
-  try{const j=await fetch(`/api/draft-declarations/overnight?draftClass=${draftClass}`,{cache:"no-store"}).then(r=>r.json());if(Array.isArray(j?.pending))setOvernight({pending:j.pending,lastRun:j.lastRun||null,inWindow:!!j.inWindow,feed:j.feed||undefined,light:j.light||null})}catch{}
+  try{const j=await fetch(`/api/draft-declarations/overnight?draftClass=${draftClass}`,{cache:"no-store"}).then(r=>r.json());if(Array.isArray(j?.pending)){const o={pending:j.pending,lastRun:j.lastRun||null,inWindow:!!j.inWindow,feed:j.feed||undefined,light:j.light||null};setOvernight(o);return o}}catch{}
+  return null;
  }
  async function runOvernightNow(){
   setRunningNow(true);setOvernightMsg("");
@@ -126,18 +128,18 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
   finally{setRunningNow(false)}
  }
  // Decision Timeline: every decision by date, newest first, with everything since the last visit marked New.
- async function openTimeline(){
-  setTimelineSeen(overnight?.feed?.seenAt||null);setTimelineFilter("ALL");setMode("timeline");setDecidedMsg(null);
+ async function openTimeline(seenAt:string|null=overnight?.feed?.seenAt||null){
+  setTimelineSeen(seenAt);setTimelineFilter("ALL");setMode("timeline");setDecidedMsg(null);
   await loadDecided();
   await fetch("/api/draft-declarations/overnight",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"seen",draftClass})}).catch(()=>{});
   window.dispatchEvent(new Event("rookie-draft:declarations-reviewed"));
   void loadOvernight();
  }
- function reviewOvernight(){
-  const list=overnight?.pending||[];if(!list.length)return;
+ function reviewOvernight(src:typeof overnight=overnight){
+  const list=src?.pending||[];if(!list.length)return;
   cancel.current=true;
   setRows(list.map((p:any)=>({playerId:Number(p.playerId),name:p.name,position:p.position,college:p.college||"",assessment:p.decision,confidence:p.confidence||"None",summary:p.summary||"",evidence:Array.isArray(p.evidence)?p.evidence:[],call:(p.confidence==="High"||p.confidence==="Medium")?p.decision:"SKIP"})));
-  setScanNotes(["Found by the overnight check"+(overnight?.lastRun?.finishedAt?" (last run "+new Date(overnight.lastRun.finishedAt).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})+")":"")+". Apply the ones you agree with; when you're done, everything here is cleared from the overnight list, and the same call won't come back."]);
+  setScanNotes(["Found by the overnight check"+(src?.lastRun?.finishedAt?" (last run "+new Date(src.lastRun.finishedAt).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})+")":"")+". Apply the ones you agree with; when you're done, everything here is cleared from the overnight list, and the same call won't come back."]);
   setShowUndecided(false);setReviewKind("scan");setFromOvernight(true);setMode("scan");setPhase("review");setError("");
  }
  async function markOvernightReviewed(ids:number[]){
@@ -148,7 +150,14 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
  }
 
  async function load(){setBusy(true);setError("");try{const [p,t,a]=await Promise.all([fetch("/api/players",{cache:"no-store"}).then(r=>r.json()),fetch("/api/workflow-tags?tag=DECLARES",{cache:"no-store"}).then(r=>r.json()),fetch("/api/workflow-tags?tag=ALL_STAR",{cache:"no-store"}).then(r=>r.json()).catch(()=>[])]);setPlayers(Array.isArray(p)?p:[]);/* an accepted all-star invite counts as declared */setDeclared(new Set([...(Array.isArray(t)?t:[]),...(Array.isArray(a)?a:[])].map((x:any)=>String(x.playerId))))}catch{setError("Could not load players from the cloud database.")}finally{setBusy(false)}}
- useEffect(()=>{if(open){cancel.current=true;setMode("home");setSearch("");setScope("ALL");setPhase("intro");setRows([]);setScanNotes([]);setShowUndecided(false);setEntries([{playerId:"",decision:"DECLARED",source:""}]);setError("");setTrackerEdit(false);setTrackerErr("");setDecidedSearch("");setDecidedTab("DECLARED");setOtOpen(false);setDecidedMsg(null);setFromOvernight(false);setRecheck(false);setOvernightMsg("");void load();void loadTracker();void loadOvernight();void loadPrio()}else cancel.current=true},[open,draftClass]);
+ useEffect(()=>{if(open){cancel.current=true;setMode("home");setSearch("");setScope("ALL");setPhase("intro");setRows([]);setScanNotes([]);setShowUndecided(false);setEntries([{playerId:"",decision:"DECLARED",source:""}]);setError("");setTrackerEdit(false);setTrackerErr("");setDecidedSearch("");setDecidedTab("DECLARED");setOtOpen(false);setDecidedMsg(null);setFromOvernight(false);setRecheck(false);setOvernightMsg("");void load();void loadTracker();void loadPrio();
+  // Opened from the Command Center: jump straight to the section that was clicked.
+  void loadOvernight().then(o=>{
+   if(startAt==="timeline")void openTimeline(o?.feed?.seenAt||null);
+   else if(startAt==="review"&&o?.pending?.length)reviewOvernight(o);
+   else if(startAt==="decided"||startAt==="returning"){setDecidedTab(startAt==="returning"?"RETURNING":"DECLARED");setMode("decided");void loadDecided()}
+   else if(startAt==="undecided")setMode("undecided");
+  })}else cancel.current=true},[open,draftClass]);
 
  const current=useMemo(()=>players.filter(p=>p.draft_class===draftClass),[players,draftClass]);
  const undecidedAll=useMemo(()=>current.filter(p=>!declared.has(String(p.id))).sort((a,b)=>a.position.localeCompare(b.position)||a.name.localeCompare(b.name)),[current,declared]);
@@ -343,7 +352,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone}:{open:boole
     <div className={styles.panelHead}>
      <strong className={styles.inline}><Moon size={15}/>{overnight?.pending?.length?`Overnight check: ${overnight.pending.length} finding${overnight.pending.length===1?"":"s"} need${overnight.pending.length===1?"s":""} your review`:"Overnight check"}</strong>
      <div className={styles.row}>
-      {!!overnight?.pending?.length&&<button className="small success" onClick={reviewOvernight}>Review</button>}
+      {!!overnight?.pending?.length&&<button className="small success" onClick={()=>reviewOvernight()}>Review</button>}
       <button className="small ghost" disabled={runningNow} onClick={runOvernightNow} title="Run tonight's check now"><RefreshCw size={14}/> {runningNow?"Checking…":"Run now"}</button>
      </div>
     </div>

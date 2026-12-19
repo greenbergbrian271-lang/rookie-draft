@@ -9,10 +9,11 @@ export const dynamic="force-dynamic";
 // Declared = DECLARES or ALL_STAR tag. Returning = moved out of that class by the returning-player flow.
 export async function GET(req:Request){
   try{
-    const draftClass=Number(new URL(req.url).searchParams.get("draftClass")||0);
+    const sp=new URL(req.url).searchParams,draftClass=Number(sp.get("draftClass")||0),summary=sp.get("summary")==="1";
     if(!draftClass)return Response.json({error:"draftClass required"},{status:400});
     const c=await ensureTursoSchema();
-    await syncAllBowls(c,draftClass);
+    // summary=1 (Command Center panel): read-only, no bowl sync and no source lookups, so the home page stays fast.
+    if(!summary)await syncAllBowls(c,draftClass);
     const tagRows=rows(await c.execute({sql:"select w.player_id as playerId,w.tag,w.detail,w.updated_at as updatedAt,p.name,p.position,p.college,p.headshot_url as headshotUrl,p.jersey_number as jersey,p.watch_order as watchOrder from workflow_tags w join players p on p.id=w.player_id where w.tag in ('DECLARES','ALL_STAR') and p.draft_class=? order by p.position,p.watch_order,p.name",args:[draftClass]})) as any[];
     const byId=new Map<number,any>();
     for(const r of tagRows){
@@ -25,6 +26,7 @@ export async function GET(req:Request){
     const declared:any[]=[...byId.values()].map(x=>({...x,decidedAt:dates.get(x.playerId)||x.updatedAt,note:x.notes.join(" · ")}));
     const returning:any[]=(rows(await c.execute({sql:"select r.player_id as playerId,r.to_draft_class as toDraftClass,r.moved_at as movedAt,p.name,p.position,p.college,p.headshot_url as headshotUrl,p.jersey_number as jersey from returning_player_reports r join players p on p.id=r.player_id where r.from_draft_class=? and p.draft_class=r.to_draft_class order by p.position,p.name",args:[draftClass]})) as any[]).map(x=>({playerId:Number(x.playerId),name:x.name,position:x.position,college:x.college||"",headshotUrl:x.headshotUrl||"",jersey:x.jersey||"",toDraftClass:Number(x.toDraftClass),movedAt:x.movedAt,note:"Moved to the "+x.toDraftClass+" class"}));
 
+    if(summary)return Response.json({draftClass,declared:declared.map(({notes,...x})=>x),returning});
     // Attach the sources behind each decision (clickable on the screen).
     await ensureDecisionSources(c);
     const stored=rows(await c.execute({sql:"select player_id as playerId,outlet,url,headline from draft_decision_sources where draft_class=? order by id",args:[draftClass]})) as any[];
