@@ -3978,42 +3978,47 @@ export const compProfiles2019:CompProfile[]=[
    {
     "group": "Season Stats",
     "label": "Yards/Carry",
-    "value": 10.82
+    "value": 6.18
    },
    {
     "group": "Season Stats",
     "label": "Yards/Touch",
-    "value": 10.82
+    "value": 7.03
    },
    {
     "group": "Season Stats",
     "label": "Carries",
-    "value": 11.0
+    "value": 188.0
    },
    {
     "group": "Season Stats",
     "label": "Games",
-    "value": 2.0
+    "value": 14.0
    },
    {
     "group": "Analytical Stats",
     "label": "Elusive Rating",
-    "value": 285.1
+    "value": 66.4
    },
    {
     "group": "Analytical Stats",
     "label": "Breakaway %",
-    "value": 0.798
+    "value": 0.461
+   },
+   {
+    "group": "Analytical Stats",
+    "label": "YAC/Rec",
+    "value": 15.7
    },
    {
     "group": "Analytical Stats",
     "label": "ADOT",
-    "value": -6.0
+    "value": 2.5
    },
    {
     "group": "Analytical Stats",
     "label": "Pass Block Grade",
-    "value": 79.1
+    "value": 73.7
    }
   ]
  },

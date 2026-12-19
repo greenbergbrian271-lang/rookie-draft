@@ -1827,6 +1827,55 @@ export const compProfiles2018:CompProfile[]=[
   ]
  },
  {
+  "name": "Antonio Callaway",
+  "position": "WR",
+  "college": "Florida",
+  "draftClass": 2018,
+  "draftResult": "4.105, Browns",
+  "fields": [
+   {
+    "group": "Season Stats",
+    "label": "Yards/Rec",
+    "value": 13.4
+   },
+   {
+    "group": "Season Stats",
+    "label": "Yards/Tgt",
+    "value": 8.48
+   },
+   {
+    "group": "Season Stats",
+    "label": "Catch %",
+    "value": 0.6353
+   },
+   {
+    "group": "Season Stats",
+    "label": "Games",
+    "value": 12.0
+   },
+   {
+    "group": "Analytical Stats",
+    "label": "Drop %",
+    "value": 0.115
+   },
+   {
+    "group": "Analytical Stats",
+    "label": "Y/RR",
+    "value": 2.17
+   },
+   {
+    "group": "Analytical Stats",
+    "label": "YAC/Rec",
+    "value": 6.9
+   },
+   {
+    "group": "Analytical Stats",
+    "label": "ADOT",
+    "value": 11.1
+   }
+  ]
+ },
+ {
   "name": "Chris Herndon",
   "position": "TE",
   "college": "Miami (FL)",
