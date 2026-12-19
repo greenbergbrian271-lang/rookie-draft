@@ -164,8 +164,13 @@ export const compProfiles2017:CompProfile[]=[
    },
    {
     "group": "Analytical Stats",
+    "label": "Y/RR vs Man",
+    "value": 3.57
+   },
+   {
+    "group": "Analytical Stats",
     "label": "Y/RR vs Zone",
-    "value": 0.0
+    "value": 3.57
    },
    {
     "group": "Analytical Stats",
@@ -2424,8 +2429,13 @@ export const compProfiles2017:CompProfile[]=[
    },
    {
     "group": "Analytical Stats",
+    "label": "Y/RR vs Man",
+    "value": 3.13
+   },
+   {
+    "group": "Analytical Stats",
     "label": "Y/RR vs Zone",
-    "value": 45.0
+    "value": 3.13
    },
    {
     "group": "Analytical Stats",

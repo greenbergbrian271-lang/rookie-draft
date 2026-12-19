@@ -1,7 +1,7 @@
 {
   "draftClass": 2016,
   "season": 2015,
-  "note": "Analytics-only comp profiles from the 2015-season PFF files (Brian, Dec 18 2026). The 2016 class has no scouting profiles on the site. ALL drafted QB/RB/WR/TE are included regardless of NFL production; UDFAs only if they scored NFL fantasy points (Sleeper, Dec 2026) and have a 2015 row in the PFF files. Picks from the 253-pick 2016 list (Wikipedia); FBs Andy Janovich (176), Dan Vitale (197) and Derek Watt (198) left out as fullbacks. Sleeper's earliest season is 2015, so the UDFA probe also returned veterans; only players with a 2015 college row (or a confirmed 2016 UDFA signing) were kept. Thomas Duarte is an NFL TE that PFF filed as a WR in 2015 (csv_pos). csv_name: Will Fuller (Will Fuller V).",
+  "note": "Analytics-only comp profiles from the 2015-season PFF files (Brian, Dec 18 2026). The 2016 class has no scouting profiles on the site. ALL drafted QB/RB/WR/TE are included regardless of NFL production; UDFAs only if they scored NFL fantasy points (Sleeper, Dec 2026) and have a 2015 row in the PFF files. Picks from the 253-pick 2016 list (Wikipedia); FBs Andy Janovich (176), Dan Vitale (197) and Derek Watt (198) left out as fullbacks. Sleeper's earliest season is 2015, so the UDFA probe also returned veterans; only players with a 2015 college row (or a confirmed 2016 UDFA signing) were kept. Thomas Duarte is an NFL TE that PFF filed as a WR in 2015 (csv_pos). csv_name: Will Fuller (Will Fuller V). copy_cols: Michael Thomas, Aaron Burbridge, Jalin Marshall had junk Y/RR vs Man/Zone values in the PFF file (0 or far above their overall Y/RR); both splits use the overall Y/RR instead (Brian, Dec 18 2026).",
   "not_buildable": [
     {
       "name": "Carson Wentz",
@@ -182,7 +182,11 @@
       "college": "Ohio State",
       "overall": 47,
       "round": 2,
-      "team": "Saints"
+      "team": "Saints",
+      "copy_cols": {
+        "Y/RR vs Man": "Y/RR",
+        "Y/RR vs Zone": "Y/RR"
+      }
     },
     {
       "name": "Christian Hackenberg",
@@ -534,7 +538,11 @@
       "college": "Michigan State",
       "overall": 213,
       "round": 6,
-      "team": "49ers"
+      "team": "49ers",
+      "copy_cols": {
+        "Y/RR vs Man": "Y/RR",
+        "Y/RR vs Zone": "Y/RR"
+      }
     },
     {
       "name": "Darius Jackson",
@@ -719,7 +727,11 @@
     {
       "name": "Jalin Marshall",
       "pos": "WR",
-      "college": "Ohio State"
+      "college": "Ohio State",
+      "copy_cols": {
+        "Y/RR vs Man": "Y/RR",
+        "Y/RR vs Zone": "Y/RR"
+      }
     },
     {
       "name": "Bryce Treggs",

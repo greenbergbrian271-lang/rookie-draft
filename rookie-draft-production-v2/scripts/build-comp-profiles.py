@@ -6,6 +6,8 @@ usage: python3 scripts/build-comp-profiles.py <inputs.json> <csv_dir> [file_suff
     (2021 class: 2020 opt-outs are built from their 2019 season).
   inputs: scripts/comp-profile-inputs/<class>.json
   csv_dir: folder with {QB,RB,WR,TE}_{primary,below_primary}.csv (PFF exports; <pos>_*secondary.csv are not needed)
+  per-player "copy_cols": {"<dest col>":"<source col>"} replaces a bad PFF value with another column of the same row
+    (e.g. a junk Y/RR vs Zone of 0 or 45 -> the player's overall Y/RR; Brian, Dec 18 2026).
 
 These profiles feed Player Comps ONLY. They never touch grades, boards or the scouting tab.
 Percent columns arrive in percent units (65.2); the site stores fractions (0.652), so they are divided by 100.
@@ -60,7 +62,8 @@ def main(inputs,csv_dir,suffix='',extra=None):
         if len(hits)>1:hits=[h for h in hits if TEAM_LIKE(h['College'],p['college'])] or hits
         if len(hits)!=1:
             report.append(f"SKIP {p['name']} ({p['pos']}): {len(hits)} matching CSV rows");continue
-        r=hits[0];fields=[]
+        r=dict(hits[0]);fields=[]
+        for dst,srccol in (p.get('copy_cols') or {}).items():r[dst]=r.get(srccol)
         for col,grp,label,pct in MAP[p['pos']]:
             v=num(r.get(col))
             if v is None:continue

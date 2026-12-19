@@ -42,6 +42,8 @@ const checks=[
   ["lib/comp-profiles/index.ts",/compProfiles2018/,"2018 analytics-only profiles registered"],
   ["lib/comp-profiles/index.ts",/compProfiles2017/,"2017 analytics-only profiles registered"],
   ["lib/comp-profiles/index.ts",/compProfiles2016/,"2016 analytics-only profiles registered"],
+  ["lib/player-comps.ts",/THIN_GAMES=6,THIN_FACTOR=\.8/,"comps with a player under 6 college games are loosened and labelled thin sample"],
+  ["scripts/build-comp-profiles.py",/copy_cols/,"comp profile builder can replace junk PFF values from another column"],
   ["lib/comp-profiles/index.ts",/compProfiles2024/,"2024 analytics-only profiles registered"],
   ["lib/comp-profiles/index.ts",/compProfiles2023/,"2023 analytics-only profiles registered"],
   ["lib/comp-profiles/index.ts",/compProfiles2022/,"2022 analytics-only profiles registered"],
