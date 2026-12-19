@@ -181,7 +181,7 @@ const NOTE_MIN_CHARS=150;
 export type PoolEntry={
   key:string;name:string;college:string|null;draftClass:number;position:Pos;
   raw:Record<string,number|null>;tokens:string[];notesChars:number;
-  draftResult:string|null;overall:number|null;compOnly?:boolean;
+  draftResult:string|null;overall:number|null;compOnly?:boolean;games:number|null;
 };
 
 export function parseDraftResult(v:unknown):{text:string|null;overall:number|null}{
@@ -205,6 +205,9 @@ function extract(position:Pos,rows:EvalRow[],grades?:Record<string,unknown>|null
   return out;
 }
 
+/** College games in the season the stats come from (null when the profile has no Games row). */
+function gamesOf(rows:EvalRow[],grades?:Record<string,unknown>|null){return G(makeCtx(rows,grades),["Games"])}
+
 let POOL:PoolEntry[]|null=null;
 export function getPool():PoolEntry[]{
   if(POOL)return POOL;
@@ -221,7 +224,7 @@ export function getPool():PoolEntry[]{
       out.push({
         key:compKey(year,position,snap.name),name:snap.name,college:snap.college,draftClass:year,position,
         raw:extract(position,evals,snap.grades as Record<string,unknown>),
-        tokens:tokens(notes),notesChars:notes.length,draftResult:dr.text,overall:dr.overall,
+        tokens:tokens(notes),notesChars:notes.length,draftResult:dr.text,overall:dr.overall,games:gamesOf(evals,snap.grades as Record<string,unknown>),
       });
     }
   }
@@ -230,7 +233,7 @@ export function getPool():PoolEntry[]{
     const evals:EvalRow[]=cp.fields.map(f=>({category:`${f.group} · ${f.label}`,value:f.value}));
     const dr=parseDraftResult(cp.draftResult);
     out.push({key:compKey(cp.draftClass,cp.position,cp.name),name:cp.name,college:cp.college,draftClass:cp.draftClass,position:cp.position,
-      raw:extract(cp.position,evals,null),tokens:[],notesChars:0,draftResult:dr.text,overall:dr.overall,compOnly:true});
+      raw:extract(cp.position,evals,null),tokens:[],notesChars:0,draftResult:dr.text,overall:dr.overall,compOnly:true,games:gamesOf(evals,null)});
   }
   POOL=out;return out;
 }
@@ -280,7 +283,7 @@ export type Trait={label:string;target:string;comp:string};
 export type CompMatch={
   key:string;name:string;college:string|null;draftClass:number;position:Pos;draftResult:string|null;overall:number|null;
   similarity:number;matchPct:number;coverage:string;groupsUsed:string[];compOnly:boolean;
-  shared:string[];difference:Trait|null;
+  shared:string[];difference:Trait|null;thinSample:boolean;
 };
 export type CompResult={
   position:Pos;poolSize:number;candidates:CompMatch[];targetFeatureCount:number;
@@ -301,6 +304,9 @@ const fmtVal=(spec:FeatureSpec,v:number)=>{
 const DATA_GROUPS:Group[]=["meas","prod","anal"];
 /** typical similarity of two unrelated players on one group (rms z-diff about 1.4 -> e^-1) */
 const MISSING_PRIOR=.4;
+/** Thin samples (Brian, Dec 18 2026): a stat line from fewer than half a season (6 games) is a loose comp at best,
+ *  so any match where either player has fewer than THIN_GAMES games keeps THIN_FACTOR of its similarity and is labelled. */
+export const THIN_GAMES=6,THIN_FACTOR=.8;
 const GROUP_LABEL:Record<Group|"notes",string>={meas:"measurables",prod:"production",anal:"analytics",skill:"scouting ratings",grade:"grades",notes:"notes"};
 const minShared=(count:number)=>Math.min(count,Math.max(2,Math.ceil(count*.4)));
 
@@ -315,18 +321,18 @@ function traitLabel(spec:FeatureSpec,high:boolean){
 }
 
 type MatchOpts={limit?:number;excludeKeys?:Set<string>;weights?:Weights};
-type MatchInput={position:Pos;draftClass:number;targetKey:string;targetRaw:Record<string,number|null>;targetVec:ReturnType<typeof vec>|null};
+type MatchInput={position:Pos;draftClass:number;targetKey:string;targetRaw:Record<string,number|null>;targetVec:ReturnType<typeof vec>|null;targetGames:number|null};
 
 export function findComps(target:CompTarget,opts:MatchOpts={}):CompResult{
   const position=target.position,notesText=String(target.notes||"");
-  return matchPool({position,draftClass:target.draftClass,targetKey:compKey(target.draftClass,position,target.name),targetRaw:extract(position,target.evaluations,target.grades),targetVec:notesText.length>=NOTE_MIN_CHARS?vec(tokens(notesText)):null},opts);
+  return matchPool({position,draftClass:target.draftClass,targetKey:compKey(target.draftClass,position,target.name),targetRaw:extract(position,target.evaluations,target.grades),targetVec:notesText.length>=NOTE_MIN_CHARS?vec(tokens(notesText)):null,targetGames:gamesOf(target.evaluations,target.grades)},opts);
 }
 
 /** Comps for a player who is already in the comp pool (used by the Comps Database). Same engine, same weights. */
 export function findCompsForKey(key:string,opts:MatchOpts={}):CompResult|null{
   const e=getPool().find(p=>p.key===key);
   if(!e)return null;
-  return matchPool({position:e.position,draftClass:e.draftClass,targetKey:e.key,targetRaw:e.raw,targetVec:e.notesChars>=NOTE_MIN_CHARS?vec(e.tokens):null},opts);
+  return matchPool({position:e.position,draftClass:e.draftClass,targetKey:e.key,targetRaw:e.raw,targetVec:e.notesChars>=NOTE_MIN_CHARS?vec(e.tokens):null,targetGames:e.games},opts);
 }
 
 export type ReverseHit={targetKey:string|null;name:string;college:string|null;draftClass:number;position:Pos;source:"pool"|"prospect";matchPct:number;shared:string[];difference:CompMatch["difference"];coverage:string;compOnly:boolean};
@@ -343,7 +349,7 @@ export function findReverseForKey(key:string,opts:{minPct:number;weights?:Weight
   for(const t of getPool()){
     if(t.position!==me.position||t.draftClass<=me.draftClass)continue;
     consider({targetKey:t.key,name:t.name,college:t.college,draftClass:t.draftClass,source:"pool",compOnly:!!t.compOnly},
-      matchPool({position:t.position,draftClass:t.draftClass,targetKey:t.key,targetRaw:t.raw,targetVec:t.notesChars>=NOTE_MIN_CHARS?vec(t.tokens):null},{limit:5000,weights:opts.weights}));
+      matchPool({position:t.position,draftClass:t.draftClass,targetKey:t.key,targetRaw:t.raw,targetVec:t.notesChars>=NOTE_MIN_CHARS?vec(t.tokens):null,targetGames:t.games},{limit:5000,weights:opts.weights}));
   }
   for(const t of opts.extraTargets||[]){
     if(t.position!==me.position||t.draftClass<=me.draftClass)continue;
@@ -402,7 +408,8 @@ function matchPool(t:MatchInput,opts:MatchOpts):CompResult{
     // comps that can be compared on more of the target's own data groups get fuller credit
     // a data group the target has but this candidate lacks counts as an average-quality match (shrinkage), so thin comps can't win by having fewer ways to mismatch
     const missingW=DATA_GROUPS.reduce((a,g)=>a+(targetHasData.has(g)&&!used.includes(g)?GROUP_WEIGHT[g]:0),0);
-    const similarity=(simSum+missingW*MISSING_PRIOR)/(wSum+missingW);
+    const thinGames=[t.targetGames,e.games].filter((g):g is number=>g!=null&&g<THIN_GAMES);
+    const similarity=(simSum+missingW*MISSING_PRIOR)/(wSum+missingW)*(thinGames.length?THIN_FACTOR:1);
 
     const shared=diffs.filter(d=>Math.abs(d.zt)>=.8&&Math.abs(d.zc)>=.8&&Math.sign(d.zt)===Math.sign(d.zc)&&Math.abs(d.zt-d.zc)<=.6)
       .sort((a,b)=>(Math.abs(b.zt)+Math.abs(b.zc))-(Math.abs(a.zt)+Math.abs(a.zc))).slice(0,4)
@@ -412,8 +419,8 @@ function matchPool(t:MatchInput,opts:MatchOpts):CompResult{
     scored.push({
       key:e.key,name:e.name,college:e.college,draftClass:e.draftClass,position,draftResult:e.draftResult,overall:e.overall,
       similarity,matchPct:Math.round(similarity*100),
-      coverage:`${sharedCount} shared data points across ${used.map(g=>GROUP_LABEL[g as Group|"notes"]).join(", ")}`,
-      groupsUsed:used,shared,difference,compOnly:!!e.compOnly,
+      coverage:`${sharedCount} shared data points across ${used.map(g=>GROUP_LABEL[g as Group|"notes"]).join(", ")}`+(thinGames.length?` · thin sample (${Math.min(...thinGames)} games)`:""),
+      groupsUsed:used,shared,difference,compOnly:!!e.compOnly,thinSample:thinGames.length>0,
     });
   }
   scored.sort((a,b)=>b.similarity-a.similarity);

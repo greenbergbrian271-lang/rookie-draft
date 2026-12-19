@@ -647,57 +647,57 @@ export const compProfiles2021:CompProfile[]=[
    {
     "group": "Season Stats",
     "label": "Yards/Rec",
-    "value": 13.1
+    "value": 20.3
    },
    {
     "group": "Season Stats",
     "label": "Yards/Tgt",
-    "value": 8.58
+    "value": 12.83
    },
    {
     "group": "Season Stats",
     "label": "Catch %",
-    "value": 0.6545
+    "value": 0.6316
    },
    {
     "group": "Season Stats",
     "label": "Games",
-    "value": 5.0
+    "value": 13.0
    },
    {
     "group": "Analytical Stats",
     "label": "Drop %",
-    "value": 0.143
+    "value": 0.077
    },
    {
     "group": "Analytical Stats",
     "label": "Catch in Traffic %",
-    "value": 0.4
+    "value": 0.632
    },
    {
     "group": "Analytical Stats",
     "label": "Y/RR",
-    "value": 3.45
+    "value": 3.48
    },
    {
     "group": "Analytical Stats",
     "label": "Y/RR vs Man",
-    "value": 4.54
+    "value": 2.63
    },
    {
     "group": "Analytical Stats",
     "label": "Y/RR vs Zone",
-    "value": 3.34
+    "value": 4.01
    },
    {
     "group": "Analytical Stats",
     "label": "YAC/Rec",
-    "value": 5.3
+    "value": 6.1
    },
    {
     "group": "Analytical Stats",
     "label": "ADOT",
-    "value": 10.4
+    "value": 16.7
    }
   ]
  },
@@ -4224,47 +4224,47 @@ export const compProfiles2021:CompProfile[]=[
    {
     "group": "Season Stats",
     "label": "Yards/Carry",
-    "value": 3.87
+    "value": 5.55
    },
    {
     "group": "Season Stats",
     "label": "Yards/Touch",
-    "value": 7.68
+    "value": 5.85
    },
    {
     "group": "Season Stats",
     "label": "Carries",
-    "value": 15.0
+    "value": 243.0
    },
    {
     "group": "Season Stats",
     "label": "Games",
-    "value": 3.0
+    "value": 13.0
    },
    {
     "group": "Analytical Stats",
     "label": "Elusive Rating",
-    "value": 77.9
+    "value": 74.8
    },
    {
     "group": "Analytical Stats",
     "label": "Breakaway %",
-    "value": 0.0
+    "value": 0.427
    },
    {
     "group": "Analytical Stats",
     "label": "YAC/Rec",
-    "value": 9.8
+    "value": 10.7
    },
    {
     "group": "Analytical Stats",
     "label": "ADOT",
-    "value": 0.7
+    "value": 1.3
    },
    {
     "group": "Analytical Stats",
     "label": "Pass Block Grade",
-    "value": 42.2
+    "value": 62.6
    }
   ]
  },

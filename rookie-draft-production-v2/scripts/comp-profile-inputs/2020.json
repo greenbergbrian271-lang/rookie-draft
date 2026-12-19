@@ -709,7 +709,11 @@
   {
    "name": "Dan Chisena",
    "pos": "WR",
-   "college": "Penn State"
+   "college": "Penn State",
+   "copy_cols": {
+    "Y/RR vs Man": "Y/RR",
+    "Y/RR vs Zone": "Y/RR"
+   }
   },
   {
    "name": "Isaiah Zuber",

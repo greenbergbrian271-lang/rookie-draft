@@ -5454,12 +5454,12 @@ export const compProfiles2020:CompProfile[]=[
    {
     "group": "Analytical Stats",
     "label": "Y/RR vs Man",
-    "value": 0.0
+    "value": 0.74
    },
    {
     "group": "Analytical Stats",
     "label": "Y/RR vs Zone",
-    "value": 1.16
+    "value": 0.74
    },
    {
     "group": "Analytical Stats",

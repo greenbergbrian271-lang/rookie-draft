@@ -1,0 +1,772 @@
+{
+  "draftClass": 2016,
+  "season": 2015,
+  "note": "Analytics-only comp profiles from the 2015-season PFF files (Brian, Dec 18 2026). The 2016 class has no scouting profiles on the site. ALL drafted QB/RB/WR/TE are included regardless of NFL production; UDFAs only if they scored NFL fantasy points (Sleeper, Dec 2026) and have a 2015 row in the PFF files. Picks from the 253-pick 2016 list (Wikipedia); FBs Andy Janovich (176), Dan Vitale (197) and Derek Watt (198) left out as fullbacks. Sleeper's earliest season is 2015, so the UDFA probe also returned veterans; only players with a 2015 college row (or a confirmed 2016 UDFA signing) were kept. Thomas Duarte is an NFL TE that PFF filed as a WR in 2015 (csv_pos). csv_name: Will Fuller (Will Fuller V). copy_cols: Michael Thomas, Aaron Burbridge, Jalin Marshall had junk Y/RR vs Man/Zone values in the PFF file (0 or far above their overall Y/RR); both splits use the overall Y/RR instead (Brian, Dec 18 2026).",
+  "not_buildable": [
+    {
+      "name": "Carson Wentz",
+      "pos": "QB",
+      "reason": "drafted (North Dakota State, FCS) - not in the 2015-season PFF files"
+    },
+    {
+      "name": "Seth DeValve",
+      "pos": "TE",
+      "reason": "drafted (Princeton, FCS) - not in the 2015-season PFF files"
+    },
+    {
+      "name": "Jonathan Williams",
+      "pos": "RB",
+      "reason": "drafted (Arkansas) - missed the 2015 season injured, so there is no 2015 row (the only Jonathan Williams row is a Wake Forest WR)"
+    },
+    {
+      "name": "Tyreek Hill",
+      "pos": "WR",
+      "reason": "drafted (West Alabama, D-II) - not in the 2015-season PFF files"
+    },
+    {
+      "name": "Temarrick Hemingway",
+      "pos": "TE",
+      "reason": "drafted (South Carolina State, FCS) - not in the 2015-season PFF files"
+    },
+    {
+      "name": "Moritz Böhringer",
+      "pos": "WR",
+      "reason": "drafted (no college; German Football League) - not in the PFF files"
+    },
+    {
+      "name": "Keenan Reynolds",
+      "pos": "WR",
+      "reason": "drafted as a WR (Navy) - PFF filed his 2015 season as a QB, so there is no WR-format row"
+    },
+    {
+      "name": "Rico Gathers",
+      "pos": "TE",
+      "reason": "drafted (Baylor basketball; did not play college football) - not in the PFF files"
+    },
+    {
+      "name": "Beau Sandland",
+      "pos": "TE",
+      "reason": "drafted (Montana State, FCS) - not in the 2015-season PFF files"
+    },
+    {
+      "name": "J.D. McKissic",
+      "pos": "RB",
+      "reason": "UDFA (Arkansas State) - PFF filed his 2015 season as a WR, so there is no RB-format row"
+    },
+    {
+      "name": "D.J. Foster",
+      "pos": "RB",
+      "reason": "UDFA (Arizona State) - PFF filed his 2015 season as a WR, so there is no RB-format row"
+    },
+    {
+      "name": "Byron Marshall",
+      "pos": "RB",
+      "reason": "UDFA (Oregon) - PFF filed his 2015 season as a WR, so there is no RB-format row"
+    },
+    {
+      "name": "Chester Rogers",
+      "pos": "WR",
+      "reason": "UDFA (Grambling State, FCS) - not in the 2015-season PFF files"
+    },
+    {
+      "name": "Troymaine Pope",
+      "pos": "RB",
+      "reason": "UDFA (Jacksonville State, FCS) - not in the 2015-season PFF files"
+    },
+    {
+      "name": "Ben Braunecker",
+      "pos": "TE",
+      "reason": "UDFA (Harvard, FCS) - not in the 2015-season PFF files"
+    },
+    {
+      "name": "Matt Lengel",
+      "pos": "TE",
+      "reason": "UDFA (Eastern Kentucky, FCS) - not in the 2015-season PFF files"
+    },
+    {
+      "name": "Paul McRoberts",
+      "pos": "WR",
+      "reason": "UDFA (Southeast Missouri State, FCS) - not in the 2015-season PFF files"
+    },
+    {
+      "name": "Cole Wick",
+      "pos": "TE",
+      "reason": "UDFA (Incarnate Word, FCS) - not in the 2015-season PFF files"
+    }
+  ],
+  "players": [
+    {
+      "name": "Jared Goff",
+      "pos": "QB",
+      "college": "California",
+      "overall": 1,
+      "round": 1,
+      "team": "Rams"
+    },
+    {
+      "name": "Ezekiel Elliott",
+      "pos": "RB",
+      "college": "Ohio State",
+      "overall": 4,
+      "round": 1,
+      "team": "Cowboys"
+    },
+    {
+      "name": "Corey Coleman",
+      "pos": "WR",
+      "college": "Baylor",
+      "overall": 15,
+      "round": 1,
+      "team": "Browns"
+    },
+    {
+      "name": "Will Fuller",
+      "pos": "WR",
+      "college": "Notre Dame",
+      "overall": 21,
+      "round": 1,
+      "team": "Texans",
+      "csv_name": "Will Fuller V"
+    },
+    {
+      "name": "Josh Doctson",
+      "pos": "WR",
+      "college": "TCU",
+      "overall": 22,
+      "round": 1,
+      "team": "Washington"
+    },
+    {
+      "name": "Laquon Treadwell",
+      "pos": "WR",
+      "college": "Ole Miss",
+      "overall": 23,
+      "round": 1,
+      "team": "Vikings"
+    },
+    {
+      "name": "Paxton Lynch",
+      "pos": "QB",
+      "college": "Memphis",
+      "overall": 26,
+      "round": 1,
+      "team": "Broncos"
+    },
+    {
+      "name": "Hunter Henry",
+      "pos": "TE",
+      "college": "Arkansas",
+      "overall": 35,
+      "round": 2,
+      "team": "Chargers"
+    },
+    {
+      "name": "Sterling Shepard",
+      "pos": "WR",
+      "college": "Oklahoma",
+      "overall": 40,
+      "round": 2,
+      "team": "Giants"
+    },
+    {
+      "name": "Derrick Henry",
+      "pos": "RB",
+      "college": "Alabama",
+      "overall": 45,
+      "round": 2,
+      "team": "Titans"
+    },
+    {
+      "name": "Michael Thomas",
+      "pos": "WR",
+      "college": "Ohio State",
+      "overall": 47,
+      "round": 2,
+      "team": "Saints",
+      "copy_cols": {
+        "Y/RR vs Man": "Y/RR",
+        "Y/RR vs Zone": "Y/RR"
+      }
+    },
+    {
+      "name": "Christian Hackenberg",
+      "pos": "QB",
+      "college": "Penn State",
+      "overall": 51,
+      "round": 2,
+      "team": "Jets"
+    },
+    {
+      "name": "Tyler Boyd",
+      "pos": "WR",
+      "college": "Pittsburgh",
+      "overall": 55,
+      "round": 2,
+      "team": "Bengals"
+    },
+    {
+      "name": "Kenyan Drake",
+      "pos": "RB",
+      "college": "Alabama",
+      "overall": 73,
+      "round": 3,
+      "team": "Dolphins"
+    },
+    {
+      "name": "Austin Hooper",
+      "pos": "TE",
+      "college": "Stanford",
+      "overall": 81,
+      "round": 3,
+      "team": "Falcons"
+    },
+    {
+      "name": "Braxton Miller",
+      "pos": "WR",
+      "college": "Ohio State",
+      "overall": 85,
+      "round": 3,
+      "team": "Texans"
+    },
+    {
+      "name": "Leonte Carroo",
+      "pos": "WR",
+      "college": "Rutgers",
+      "overall": 86,
+      "round": 3,
+      "team": "Dolphins"
+    },
+    {
+      "name": "C.J. Prosise",
+      "pos": "RB",
+      "college": "Notre Dame",
+      "overall": 90,
+      "round": 3,
+      "team": "Seahawks"
+    },
+    {
+      "name": "Jacoby Brissett",
+      "pos": "QB",
+      "college": "NC State",
+      "overall": 91,
+      "round": 3,
+      "team": "Patriots"
+    },
+    {
+      "name": "Cody Kessler",
+      "pos": "QB",
+      "college": "USC",
+      "overall": 93,
+      "round": 3,
+      "team": "Browns"
+    },
+    {
+      "name": "Nick Vannett",
+      "pos": "TE",
+      "college": "Ohio State",
+      "overall": 94,
+      "round": 3,
+      "team": "Seahawks"
+    },
+    {
+      "name": "Connor Cook",
+      "pos": "QB",
+      "college": "Michigan State",
+      "overall": 100,
+      "round": 4,
+      "team": "Raiders"
+    },
+    {
+      "name": "Chris Moore",
+      "pos": "WR",
+      "college": "Cincinnati",
+      "overall": 107,
+      "round": 4,
+      "team": "Ravens"
+    },
+    {
+      "name": "Tyler Higbee",
+      "pos": "TE",
+      "college": "Western Kentucky",
+      "overall": 110,
+      "round": 4,
+      "team": "Rams"
+    },
+    {
+      "name": "Malcolm Mitchell",
+      "pos": "WR",
+      "college": "Georgia",
+      "overall": 112,
+      "round": 4,
+      "team": "Patriots"
+    },
+    {
+      "name": "Ricardo Louis",
+      "pos": "WR",
+      "college": "Auburn",
+      "overall": 114,
+      "round": 4,
+      "team": "Browns"
+    },
+    {
+      "name": "Pharoh Cooper",
+      "pos": "WR",
+      "college": "South Carolina",
+      "overall": 117,
+      "round": 4,
+      "team": "Rams"
+    },
+    {
+      "name": "Tyler Ervin",
+      "pos": "RB",
+      "college": "San Jose State",
+      "overall": 119,
+      "round": 4,
+      "team": "Texans"
+    },
+    {
+      "name": "Demarcus Robinson",
+      "pos": "WR",
+      "college": "Florida",
+      "overall": 126,
+      "round": 4,
+      "team": "Chiefs"
+    },
+    {
+      "name": "Kenneth Dixon",
+      "pos": "RB",
+      "college": "Louisiana Tech",
+      "overall": 134,
+      "round": 4,
+      "team": "Ravens"
+    },
+    {
+      "name": "Dak Prescott",
+      "pos": "QB",
+      "college": "Mississippi State",
+      "overall": 135,
+      "round": 4,
+      "team": "Cowboys"
+    },
+    {
+      "name": "Devontae Booker",
+      "pos": "RB",
+      "college": "Utah",
+      "overall": 136,
+      "round": 4,
+      "team": "Broncos"
+    },
+    {
+      "name": "Cardale Jones",
+      "pos": "QB",
+      "college": "Ohio State",
+      "overall": 139,
+      "round": 4,
+      "team": "Bills"
+    },
+    {
+      "name": "Tajae Sharpe",
+      "pos": "WR",
+      "college": "Massachusetts",
+      "overall": 140,
+      "round": 5,
+      "team": "Titans"
+    },
+    {
+      "name": "DeAndre Washington",
+      "pos": "RB",
+      "college": "Texas Tech",
+      "overall": 143,
+      "round": 5,
+      "team": "Raiders"
+    },
+    {
+      "name": "Paul Perkins",
+      "pos": "RB",
+      "college": "UCLA",
+      "overall": 149,
+      "round": 5,
+      "team": "Giants"
+    },
+    {
+      "name": "Jordan Howard",
+      "pos": "RB",
+      "college": "Indiana",
+      "overall": 150,
+      "round": 5,
+      "team": "Bears"
+    },
+    {
+      "name": "Wendell Smallwood",
+      "pos": "RB",
+      "college": "West Virginia",
+      "overall": 153,
+      "round": 5,
+      "team": "Eagles"
+    },
+    {
+      "name": "Jordan Payton",
+      "pos": "WR",
+      "college": "UCLA",
+      "overall": 154,
+      "round": 5,
+      "team": "Browns"
+    },
+    {
+      "name": "Kevin Hogan",
+      "pos": "QB",
+      "college": "Stanford",
+      "overall": 162,
+      "round": 5,
+      "team": "Chiefs"
+    },
+    {
+      "name": "Trevor Davis",
+      "pos": "WR",
+      "college": "California",
+      "overall": 163,
+      "round": 5,
+      "team": "Packers"
+    },
+    {
+      "name": "Alex Collins",
+      "pos": "RB",
+      "college": "Arkansas",
+      "overall": 171,
+      "round": 5,
+      "team": "Seahawks"
+    },
+    {
+      "name": "Rashard Higgins",
+      "pos": "WR",
+      "college": "Colorado State",
+      "overall": 172,
+      "round": 5,
+      "team": "Browns"
+    },
+    {
+      "name": "Jerell Adams",
+      "pos": "TE",
+      "college": "South Carolina",
+      "overall": 184,
+      "round": 6,
+      "team": "Giants"
+    },
+    {
+      "name": "Jakeem Grant",
+      "pos": "WR",
+      "college": "Texas Tech",
+      "overall": 186,
+      "round": 6,
+      "team": "Dolphins"
+    },
+    {
+      "name": "Nate Sudfeld",
+      "pos": "QB",
+      "college": "Indiana",
+      "overall": 187,
+      "round": 6,
+      "team": "Washington"
+    },
+    {
+      "name": "David Morgan",
+      "pos": "TE",
+      "college": "UTSA",
+      "overall": 188,
+      "round": 6,
+      "team": "Vikings"
+    },
+    {
+      "name": "Jake Rudock",
+      "pos": "QB",
+      "college": "Michigan",
+      "overall": 191,
+      "round": 6,
+      "team": "Lions"
+    },
+    {
+      "name": "Kolby Listenbee",
+      "pos": "WR",
+      "college": "TCU",
+      "overall": 192,
+      "round": 6,
+      "team": "Bills"
+    },
+    {
+      "name": "Cody Core",
+      "pos": "WR",
+      "college": "Ole Miss",
+      "overall": 199,
+      "round": 6,
+      "team": "Bengals"
+    },
+    {
+      "name": "Brandon Allen",
+      "pos": "QB",
+      "college": "Arkansas",
+      "overall": 201,
+      "round": 6,
+      "team": "Jaguars"
+    },
+    {
+      "name": "Mike Thomas",
+      "pos": "WR",
+      "college": "Southern Miss",
+      "overall": 206,
+      "round": 6,
+      "team": "Rams"
+    },
+    {
+      "name": "Jeff Driskel",
+      "pos": "QB",
+      "college": "Louisiana Tech",
+      "overall": 207,
+      "round": 6,
+      "team": "49ers"
+    },
+    {
+      "name": "Kelvin Taylor",
+      "pos": "RB",
+      "college": "Florida",
+      "overall": 211,
+      "round": 6,
+      "team": "49ers"
+    },
+    {
+      "name": "Aaron Burbridge",
+      "pos": "WR",
+      "college": "Michigan State",
+      "overall": 213,
+      "round": 6,
+      "team": "49ers",
+      "copy_cols": {
+        "Y/RR vs Man": "Y/RR",
+        "Y/RR vs Zone": "Y/RR"
+      }
+    },
+    {
+      "name": "Darius Jackson",
+      "pos": "RB",
+      "college": "Eastern Michigan",
+      "overall": 216,
+      "round": 6,
+      "team": "Cowboys"
+    },
+    {
+      "name": "Brandon Doughty",
+      "pos": "QB",
+      "college": "Western Kentucky",
+      "overall": 223,
+      "round": 7,
+      "team": "Dolphins"
+    },
+    {
+      "name": "Devin Lucien",
+      "pos": "WR",
+      "college": "Arizona State",
+      "overall": 225,
+      "round": 7,
+      "team": "Patriots"
+    },
+    {
+      "name": "Demarcus Ayers",
+      "pos": "WR",
+      "college": "Houston",
+      "overall": 229,
+      "round": 7,
+      "team": "Steelers"
+    },
+    {
+      "name": "Daniel Braverman",
+      "pos": "WR",
+      "college": "Western Michigan",
+      "overall": 230,
+      "round": 7,
+      "team": "Bears"
+    },
+    {
+      "name": "Thomas Duarte",
+      "pos": "TE",
+      "college": "UCLA",
+      "overall": 231,
+      "round": 7,
+      "team": "Dolphins",
+      "csv_pos": "WR"
+    },
+    {
+      "name": "Dwayne Washington",
+      "pos": "RB",
+      "college": "Washington",
+      "overall": 236,
+      "round": 7,
+      "team": "Lions"
+    },
+    {
+      "name": "Daniel Lasco",
+      "pos": "RB",
+      "college": "California",
+      "overall": 237,
+      "round": 7,
+      "team": "Saints"
+    },
+    {
+      "name": "Devin Fuller",
+      "pos": "WR",
+      "college": "UCLA",
+      "overall": 238,
+      "round": 7,
+      "team": "Falcons"
+    },
+    {
+      "name": "Charone Peake",
+      "pos": "WR",
+      "college": "Clemson",
+      "overall": 241,
+      "round": 7,
+      "team": "Jets"
+    },
+    {
+      "name": "Keith Marshall",
+      "pos": "RB",
+      "college": "Georgia",
+      "overall": 242,
+      "round": 7,
+      "team": "Washington"
+    },
+    {
+      "name": "Kenny Lawler",
+      "pos": "WR",
+      "college": "California",
+      "overall": 243,
+      "round": 7,
+      "team": "Seahawks"
+    },
+    {
+      "name": "Zac Brooks",
+      "pos": "RB",
+      "college": "Clemson",
+      "overall": 247,
+      "round": 7,
+      "team": "Seahawks"
+    },
+    {
+      "name": "Robbie Chosen",
+      "pos": "WR",
+      "college": "Temple"
+    },
+    {
+      "name": "Jalen Richard",
+      "pos": "RB",
+      "college": "Southern Miss"
+    },
+    {
+      "name": "Peyton Barber",
+      "pos": "RB",
+      "college": "Auburn"
+    },
+    {
+      "name": "Alex Erickson",
+      "pos": "WR",
+      "college": "Wisconsin"
+    },
+    {
+      "name": "Geronimo Allison",
+      "pos": "WR",
+      "college": "Illinois"
+    },
+    {
+      "name": "Rob Kelley",
+      "pos": "RB",
+      "college": "Tulane"
+    },
+    {
+      "name": "Stephen Anderson",
+      "pos": "TE",
+      "college": "California"
+    },
+    {
+      "name": "Roger Lewis",
+      "pos": "WR",
+      "college": "Bowling Green"
+    },
+    {
+      "name": "Maurice Harris",
+      "pos": "WR",
+      "college": "California"
+    },
+    {
+      "name": "Tommylee Lewis",
+      "pos": "WR",
+      "college": "Northern Illinois"
+    },
+    {
+      "name": "Johnny Holton",
+      "pos": "WR",
+      "college": "Cincinnati"
+    },
+    {
+      "name": "Tanner McEvoy",
+      "pos": "WR",
+      "college": "Wisconsin"
+    },
+    {
+      "name": "Joshua Perkins",
+      "pos": "TE",
+      "college": "Washington"
+    },
+    {
+      "name": "Kenneth Farrow",
+      "pos": "RB",
+      "college": "Houston"
+    },
+    {
+      "name": "Josh Ferguson",
+      "pos": "RB",
+      "college": "Illinois"
+    },
+    {
+      "name": "Jalin Marshall",
+      "pos": "WR",
+      "college": "Ohio State",
+      "copy_cols": {
+        "Y/RR vs Man": "Y/RR",
+        "Y/RR vs Zone": "Y/RR"
+      }
+    },
+    {
+      "name": "Bryce Treggs",
+      "pos": "WR",
+      "college": "California"
+    },
+    {
+      "name": "Paul Turner",
+      "pos": "WR",
+      "college": "Louisiana Tech"
+    },
+    {
+      "name": "Brandon Wilds",
+      "pos": "RB",
+      "college": "South Carolina"
+    },
+    {
+      "name": "Trevone Boykin",
+      "pos": "QB",
+      "college": "TCU"
+    },
+    {
+      "name": "Alex Ellis",
+      "pos": "TE",
+      "college": "Tennessee"
+    },
+    {
+      "name": "Don Jackson",
+      "pos": "RB",
+      "college": "Nevada"
+    },
+    {
+      "name": "Henry Krieger-Coble",
+      "pos": "TE",
+      "college": "Iowa"
+    }
+  ]
+}
