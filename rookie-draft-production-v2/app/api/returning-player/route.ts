@@ -102,7 +102,7 @@ export async function POST(req:Request){
 
     const declared=rows(await c.execute({sql:"select tag from workflow_tags where player_id=? and tag='DECLARES'",args:[playerId]}));
     if(declared.length){
-      return Response.json({error:`${player.name} is already on Declares and is intentionally hidden from Returning Player.`},{status:409});
+      return Response.json({error:`${player.name} is already marked Declared. Overturn that call in Draft Declarations → View Decided Players first.`},{status:409});
     }
 
     const duplicate=rows(await c.execute({sql:"select id from players where lower(name)=lower(?) and draft_class=? and id<>?",args:[player.name,toDraftClass,playerId]}));

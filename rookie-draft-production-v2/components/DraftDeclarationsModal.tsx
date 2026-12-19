@@ -2,7 +2,7 @@
 import {useEffect,useMemo,useRef,useState} from "react";
 import {Search,ClipboardList,Users,ArrowLeft,ExternalLink,CheckCircle2,AlertTriangle,Plus,X,Settings,UserCheck,Undo2,Moon,RefreshCw,CalendarClock,UserSearch} from "lucide-react";
 import styles from "./DraftDeclarationsModal.module.css";
-import {useDraftClass} from "@/lib/use-draft-class";
+import {useDraftClass,setDraftClass} from "@/lib/use-draft-class";
 import {schoolStyle} from "@/lib/school-colors";
 
 type Player={id:string|number;name:string;position:string;college?:string;draft_class:number;scouting_status:string};
@@ -39,7 +39,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone,startAt="hom
  const [rows,setRows]=useState<Row[]>([]),[showUndecided,setShowUndecided]=useState(false),[applying,setApplying]=useState(false),[reviewKind,setReviewKind]=useState<"scan"|"manual">("scan");
  const [overnight,setOvernight]=useState<{pending:any[];lastRun:any;inWindow:boolean;feed?:{seenAt:string|null;newSince:number};light?:any}|null>(null),[timelineSeen,setTimelineSeen]=useState<string|null>(null),[timelineFilter,setTimelineFilter]=useState<"ALL"|"DECLARED"|"RETURNING"|"AUTO">("ALL"),[fromOvernight,setFromOvernight]=useState(false),[runningNow,setRunningNow]=useState(false),[overnightMsg,setOvernightMsg]=useState("");
  const [entries,setEntries]=useState<{playerId:string;decision:"DECLARED"|"RETURNING";source:string}[]>([{playerId:"",decision:"DECLARED",source:""}]);
- const [recheck,setRecheck]=useState(false); // re-checking Returning players: only "is he declaring now?" matters
+ const [recheck,setRecheck]=useState(false),[movedTo,setMovedTo]=useState<number|null>(null); // movedTo: class that Returning players went to (offer to switch there) // re-checking Returning players: only "is he declaring now?" matters
  const runId=useRef(0),cancel=useRef(false),[startedAt,setStartedAt]=useState(0);
  const [decided,setDecided]=useState<{declared:Decided[];returning:Decided[]}>({declared:[],returning:[]}),[decidedTab,setDecidedTab]=useState<"DECLARED"|"RETURNING">("DECLARED"),[decidedSearch,setDecidedSearch]=useState(""),[decidedBusy,setDecidedBusy]=useState(false),[otOpen,setOtOpen]=useState(false),[otSel,setOtSel]=useState<number[]>([]),[otSearch,setOtSearch]=useState(""),[otSource,setOtSource]=useState(""),[otBusy,setOtBusy]=useState(false),[otResults,setOtResults]=useState<Record<number,{ok:boolean;text:string}>>({}),[decidedMsg,setDecidedMsg]=useState<{type:"ok"|"err";text:string}|null>(null),[rateWait,setRateWait]=useState(false);
  const [backFrom,setBackFrom]=useState(""),[backProg,setBackProg]=useState<{id:string;text:string}|null>(null);
@@ -150,7 +150,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone,startAt="hom
  }
 
  async function load(){setBusy(true);setError("");try{const [p,t,a]=await Promise.all([fetch("/api/players",{cache:"no-store"}).then(r=>r.json()),fetch("/api/workflow-tags?tag=DECLARES",{cache:"no-store"}).then(r=>r.json()),fetch("/api/workflow-tags?tag=ALL_STAR",{cache:"no-store"}).then(r=>r.json()).catch(()=>[])]);setPlayers(Array.isArray(p)?p:[]);/* an accepted all-star invite counts as declared */setDeclared(new Set([...(Array.isArray(t)?t:[]),...(Array.isArray(a)?a:[])].map((x:any)=>String(x.playerId))))}catch{setError("Could not load players from the cloud database.")}finally{setBusy(false)}}
- useEffect(()=>{if(open){cancel.current=true;setMode("home");setSearch("");setScope("ALL");setPhase("intro");setRows([]);setScanNotes([]);setShowUndecided(false);setEntries([{playerId:"",decision:"DECLARED",source:""}]);setError("");setTrackerEdit(false);setTrackerErr("");setDecidedSearch("");setDecidedTab("DECLARED");setOtOpen(false);setDecidedMsg(null);setFromOvernight(false);setRecheck(false);setOvernightMsg("");void load();void loadTracker();void loadPrio();
+ useEffect(()=>{if(open){cancel.current=true;setMode("home");setSearch("");setScope("ALL");setPhase("intro");setRows([]);setScanNotes([]);setShowUndecided(false);setEntries([{playerId:"",decision:"DECLARED",source:""}]);setError("");setTrackerEdit(false);setTrackerErr("");setDecidedSearch("");setDecidedTab("DECLARED");setOtOpen(false);setDecidedMsg(null);setFromOvernight(false);setRecheck(false);setMovedTo(null);setOvernightMsg("");void load();void loadTracker();void loadPrio();
   // Opened from the Command Center: jump straight to the section that was clicked.
   void loadOvernight().then(o=>{
    if(startAt==="timeline")void openTimeline(o?.feed?.seenAt||null);
@@ -299,7 +299,8 @@ export default function DraftDeclarationsModal({open,onClose,onDone,startAt="hom
      const res=await fetch("/api/returning-player",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({playerId:r.playerId,fromDraftClass:draftClass})});
      const j=await res.json();if(!res.ok)throw new Error(j.error||j.detail||"Returning-player move failed");
      void saveSources(r,"RETURNING");
-     setRows(rs=>rs.map(x=>x.playerId===r.playerId?{...x,state:"ok",message:`Moved to ${j.toDraftClass} · ${j.preservedScoutingNotes||0} scouting note(s) kept`}:x));
+     setMovedTo(Number(j.toDraftClass)||draftClass+1);
+     setRows(rs=>rs.map(x=>x.playerId===r.playerId?{...x,state:"ok",message:`Moved to ${j.toDraftClass} · ${j.hiddenFilmGrades||0} film grade${j.hiddenFilmGrades===1?"":"s"} archived behind the prior-year toggle · ${j.preservedScoutingNotes||0} scouting note${j.preservedScoutingNotes===1?"":"s"} kept`}:x));
     }
     any=true;
    }catch(e:any){failedIds.add(r.playerId);setRows(rs=>rs.map(x=>x.playerId===r.playerId?{...x,state:"error",message:e?.message||"Failed"}:x))}
@@ -363,7 +364,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone,startAt="hom
    <div className={"grid "+styles.tiles}>
     <button className={"card "+styles.tile+(overnight?.feed?.newSince?" "+styles.highlight:"")} onClick={()=>{void openTimeline()}}><CalendarClock size={18}/><h3>Decision Timeline</h3><p className="muted">{overnight?.feed?.newSince?<strong className={styles.good}>{overnight.feed.newSince} new since your last check</strong>:"Every decision by date, newest first."}</p></button>
     <button className={"card "+styles.tile} onClick={()=>setMode("scan")}><Search size={18}/><h3>Scan for draft decisions</h3><p className="muted">Search trusted sources now and review what it finds.</p></button>
-    <button className={"card "+styles.tile} onClick={()=>setMode("manual")}><ClipboardList size={18}/><h3>Manual Draft Declaration</h3><p className="muted">Enter players and their status; sources teach future scans.</p></button>
+    <button className={"card "+styles.tile} onClick={()=>setMode("manual")}><ClipboardList size={18}/><h3>Manual Draft Declaration</h3><p className="muted">Mark players Declared or Returning (moves him to {draftClass+1}); sources teach future scans.</p></button>
     <button className={"card "+styles.tile} onClick={()=>{setSearch("");setMode("undecided")}}><Users size={18}/><h3>View Undecided Players</h3><p className="muted">{busy?"Loading…":`${undecidedAll.length} undecided · ${declared.size?current.length-undecidedAll.length:0} declared`}</p></button>
     <button className={"card "+styles.tile} onClick={()=>{setDecidedSearch("");setDecidedTab("DECLARED");setOtOpen(false);setDecidedMsg(null);setMode("decided");void loadDecided()}}><UserCheck size={18}/><h3>View Decided Players</h3><p className="muted">Everyone declared or returning; overturn a call.</p></button>
     <button className={"card "+styles.tile} onClick={()=>{void runRecheck()}}><UserSearch size={18}/><h3>Re-check Returning Players</h3><p className="muted">See if anyone changed his mind and is now declaring.</p></button>
@@ -469,6 +470,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone,startAt="hom
 
   {mode==="manual"&&phase!=="review"&&<div className={styles.manualList}>
    <p className="muted">Add each player and his status. Source is optional; a link's site is remembered so future scans check it too.</p>
+   {entries.some(e=>e.decision==="RETURNING")&&<div className={"notice "+styles.gapBottomSmall}><b>Returning moves the player to {draftClass+1}:</b> same player profile, ESPN/headshot overrides, scouting commentary, game notes and identity. Prior film grades are snapshotted, removed from the active grading inputs, and kept behind a read-only prior-year toggle. Players with a scouting report stay Watched; anyone not yet scouted goes into the {draftClass+1} scouting pool. Combine and all-star tags are cleared.</div>}
    {entries.map((e,i)=><div key={i} className={styles.manualRow}>
     <PlayerPicker value={e.playerId} onChange={id=>setEntries(es=>es.map((x,j)=>j===i?{...x,playerId:id}:x))} options={undecidedAll.filter(p=>String(p.id)===e.playerId||!entries.some((x,j)=>j!==i&&x.playerId===String(p.id)))}/>
     <select value={e.decision} onChange={ev=>setEntries(es=>es.map((x,j)=>j===i?{...x,decision:ev.target.value as any}:x))}><option value="DECLARED">Declared</option><option value="RETURNING">Returning</option></select>
@@ -492,7 +494,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone,startAt="hom
    {hiddenCount>0&&<button className={"small ghost "+styles.gapTopSmall} onClick={()=>setShowUndecided(true)}>Show {hiddenCount} player{hiddenCount===1?"":"s"} {recheck?"still returning":"with no decision found"}</button>}
    {showUndecided&&rows.some(r=>r.assessment==="UNDECIDED")&&<button className={"small ghost "+styles.gapTopSmall} onClick={()=>setShowUndecided(false)}>Hide players {recheck?"still returning":"with no decision"}</button>}
    {nRet>0&&<div className={"notice "+styles.gapTopLarge}><AlertTriangle size={14}/> {nRet} player{nRet===1?"":"s"} will move to the {draftClass+1} class with scouting report and notes. Prior film grades are archived behind the prior-year toggle.</div>}
-   <div className={styles.footer}><span className="muted">{recheck?`${nDecl} to move back to ${draftClass} as Declared`:`${nDecl} to mark Declared · ${nRet} to move to ${draftClass+1}`}</span><span className={styles.actions}>{fromOvernight&&<button className="ghost" disabled={applying} onClick={async()=>{await markOvernightReviewed(rows.filter(r=>r.state!=="error").map(r=>r.playerId));home()}} title="Clear these from the overnight list without applying anything">Mark reviewed, apply nothing</button>}{recheck&&<button className="ghost" disabled={applying} onClick={backToReturning}>View returning players</button>}<button disabled={applying||!pending.length} onClick={applyAll}>{applying?"Applying…":pending.length?`Apply ${pending.length} decision${pending.length===1?"":"s"}`:"Nothing to apply"}</button></span></div>
+   <div className={styles.footer}><span className="muted">{recheck?`${nDecl} to move back to ${draftClass} as Declared`:`${nDecl} to mark Declared · ${nRet} to move to ${draftClass+1}`}</span><span className={styles.actions}>{movedTo&&!applying&&<button className="ghost" onClick={()=>{setDraftClass(movedTo);cancel.current=true;onClose()}}>Switch to {movedTo}</button>}{fromOvernight&&<button className="ghost" disabled={applying} onClick={async()=>{await markOvernightReviewed(rows.filter(r=>r.state!=="error").map(r=>r.playerId));home()}} title="Clear these from the overnight list without applying anything">Mark reviewed, apply nothing</button>}{recheck&&<button className="ghost" disabled={applying} onClick={backToReturning}>View returning players</button>}<button disabled={applying||!pending.length} onClick={applyAll}>{applying?"Applying…":pending.length?`Apply ${pending.length} decision${pending.length===1?"":"s"}`:"Nothing to apply"}</button></span></div>
   </div>}
 
   {busy&&mode!=="scan"&&<p className="muted">Loading…</p>}

@@ -13,13 +13,12 @@ import ReorderPlayersModal from "@/components/ReorderPlayersModal";
 import MaybeScoutModal from "@/components/MaybeScoutModal";
 import ArchivePlayerModal from "@/components/ArchivePlayerModal";
 import CombineStatusModal from "@/components/CombineStatusModal";
-import ReturningPlayerModal from "@/components/ReturningPlayerModal";
 import DraftDeclarationsModal from "@/components/DraftDeclarationsModal";
 import MockDraftModal from "@/components/MockDraftModal";
 import ComparePlayersModal from "@/components/ComparePlayersModal";
 import {setDraftClass,useDraftClassState} from "@/lib/use-draft-class";
 type Item={label:string,id:string};
-const groups=[{label:"GM Tools",items:[["Returning Player","returning-player"],["Draft Declarations","declarations"],["Combine Status","combine-status"],["Compare Players","compare"],["Mock Draft Simulator","mock-draft"]]},{label:"Scouting Tools",items:[["Add Player","add-player"],["New Player Watched","new-player-watched"],["Best Unwatched Player","best-unwatched-player"],["Reorder Players","reorder"],["Maybe Scout Player","maybe"],["Archive Player","archive"],["Finished Scouting Player","finished"]]},{label:"Data Tools",items:[["Refresh NCAA Stats","ncaa-stats"],["Refresh Combine Data","combine-refresh"],["Transition to Next Year","transition-year"]]}].map(g=>({...g,items:g.items.map(([label,id])=>({label,id}))}));
+const groups=[{label:"GM Tools",items:[["Draft Declarations","declarations"],["Combine Status","combine-status"],["Compare Players","compare"],["Mock Draft Simulator","mock-draft"]]},{label:"Scouting Tools",items:[["Add Player","add-player"],["New Player Watched","new-player-watched"],["Best Unwatched Player","best-unwatched-player"],["Reorder Players","reorder"],["Maybe Scout Player","maybe"],["Archive Player","archive"],["Finished Scouting Player","finished"]]},{label:"Data Tools",items:[["Refresh NCAA Stats","ncaa-stats"],["Refresh Combine Data","combine-refresh"],["Transition to Next Year","transition-year"]]}].map(g=>({...g,items:g.items.map(([label,id])=>({label,id}))}));
 const playerActions:Record<string,{status?:string,draftClass?:number}>={finished:{status:"FINISHED"}};
 const HISTORICAL_SHEET_URLS:Record<number,string>={
   2020:"https://docs.google.com/spreadsheets/d/144uriskf0hTwx41uiAGGQ_mxMgXVUXoBLUQEibh6HV0/edit",
@@ -31,7 +30,7 @@ const HISTORICAL_SHEET_URLS:Record<number,string>={
   2026:"https://docs.google.com/spreadsheets/d/1uAgs4mZD4XtFj5Lk_7FAG7sGEQ4ZWzlNt5v1qh6Fjm8/edit",
   2027:"https://docs.google.com/spreadsheets/d/1286W2j0GMTBBeRtww_dK7lsssnrEUIwSmdDveuivMYQ/edit"
 };
-export default function ToolMenus(){const {draftClass,activeDraftClass,isLocked}=useDraftClassState();const [open,setOpen]=useState<string|null>(null),[tool,setTool]=useState<Item|null>(null),[addOpen,setAddOpen]=useState(false),[watchedOpen,setWatchedOpen]=useState(false),[bestUnwatchedOpen,setBestUnwatchedOpen]=useState(false),[players,setPlayers]=useState<any[]>([]),[playerId,setPlayerId]=useState(""),[msg,setMsg]=useState(""),[choice,setChoice]=useState(""),[playerId2,setPlayerId2]=useState(""),[gradeRows,setGradeRows]=useState<any[]>([]);const [reorderOpen,setReorderOpen]=useState(false),[maybeOpen,setMaybeOpen]=useState(false),[archiveOpen,setArchiveOpen]=useState(false),[returningOpen,setReturningOpen]=useState(false),[declarationsOpen,setDeclarationsOpen]=useState(false),[combineOpen,setCombineOpen]=useState(false),[mockOpen,setMockOpen]=useState(false),[compareOpen,setCompareOpen]=useState(false),[combineStatus,setCombineStatus]=useState<any>(null);const [transitioning,setTransitioning]=useState(false);const pathname=usePathname(),router=useRouter();const [refreshing,setRefreshing]=useState(false),[report,setReport]=useState<any>(null),[reportOpen,setReportOpen]=useState(false);
+export default function ToolMenus(){const {draftClass,activeDraftClass,isLocked}=useDraftClassState();const [open,setOpen]=useState<string|null>(null),[tool,setTool]=useState<Item|null>(null),[addOpen,setAddOpen]=useState(false),[watchedOpen,setWatchedOpen]=useState(false),[bestUnwatchedOpen,setBestUnwatchedOpen]=useState(false),[players,setPlayers]=useState<any[]>([]),[playerId,setPlayerId]=useState(""),[msg,setMsg]=useState(""),[choice,setChoice]=useState(""),[playerId2,setPlayerId2]=useState(""),[gradeRows,setGradeRows]=useState<any[]>([]);const [reorderOpen,setReorderOpen]=useState(false),[maybeOpen,setMaybeOpen]=useState(false),[archiveOpen,setArchiveOpen]=useState(false),[declarationsOpen,setDeclarationsOpen]=useState(false),[combineOpen,setCombineOpen]=useState(false),[mockOpen,setMockOpen]=useState(false),[compareOpen,setCompareOpen]=useState(false),[combineStatus,setCombineStatus]=useState<any>(null);const [transitioning,setTransitioning]=useState(false);const pathname=usePathname(),router=useRouter();const [refreshing,setRefreshing]=useState(false),[report,setReport]=useState<any>(null),[reportOpen,setReportOpen]=useState(false);
 const [declPending,setDeclPending]=useState(0);
 // Overnight Draft Declarations findings waiting for review -> badge on GM Tools / Draft Declarations.
 useEffect(()=>{let live=true;const load=()=>fetch(`/api/draft-declarations/overnight?draftClass=${activeDraftClass}`,{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>{if(live&&j&&Array.isArray(j.pending))setDeclPending(j.pending.length+Number(j.feed?.newSince||0))}).catch(()=>{});void load();window.addEventListener("rookie-draft:declarations-reviewed",load);return()=>{live=false;window.removeEventListener("rookie-draft:declarations-reviewed",load)}},[activeDraftClass,declarationsOpen]);
@@ -97,7 +96,6 @@ return <><div className="tool-menubar" onMouseLeave={()=>setOpen(null)}>
       else if(i.id==="reorder"){setReorderOpen(true);setTool(null)}
       else if(i.id==="maybe"){setMaybeOpen(true);setTool(null)}
       else if(i.id==="archive"){setArchiveOpen(true);setTool(null)}
-      else if(i.id==="returning-player"){setReturningOpen(true);setTool(null)}
       else if(i.id==="declarations"){setDeclarationsOpen(true);setTool(null)}
       else if(i.id==="combine-status"){setCombineOpen(true);setTool(null)}
       else if(i.id==="compare"){setCompareOpen(true);setTool(null)}
@@ -115,7 +113,6 @@ return <><div className="tool-menubar" onMouseLeave={()=>setOpen(null)}>
 <ReorderPlayersModal open={reorderOpen} onClose={()=>setReorderOpen(false)}/>
 <MaybeScoutModal open={maybeOpen} onClose={()=>setMaybeOpen(false)} onDone={()=>{fetch("/api/players",{cache:"no-store"}).then(r=>r.json()).then(x=>{if(Array.isArray(x))setPlayers(x)}).catch(()=>{})}}/>
 <ArchivePlayerModal open={archiveOpen} onClose={()=>setArchiveOpen(false)} onDone={()=>{fetch("/api/players",{cache:"no-store"}).then(r=>r.json()).then(x=>{if(Array.isArray(x))setPlayers(x)}).catch(()=>{})}}/>
-<ReturningPlayerModal open={returningOpen} onClose={()=>setReturningOpen(false)} onDone={()=>{fetch("/api/players",{cache:"no-store"}).then(r=>r.json()).then(x=>{if(Array.isArray(x))setPlayers(x)}).catch(()=>{})}}/>
 <DraftDeclarationsModal open={declarationsOpen} onClose={()=>setDeclarationsOpen(false)} onDone={()=>{fetch("/api/players",{cache:"no-store"}).then(r=>r.json()).then(x=>{if(Array.isArray(x))setPlayers(x)}).catch(()=>{})}}/>
 <CombineStatusModal open={combineOpen} onClose={()=>setCombineOpen(false)}/>
 <ComparePlayersModal open={compareOpen} onClose={()=>setCompareOpen(false)}/>
