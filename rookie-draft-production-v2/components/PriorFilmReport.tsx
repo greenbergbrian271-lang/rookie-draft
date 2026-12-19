@@ -49,7 +49,7 @@ function SinglePriorFilmReport({report}:{report?:any}){
       aria-expanded={open}
       onClick={e=>{e.preventDefault();e.stopPropagation();setOpen(v=>!v)}}
     >
-      <span><small>PRIOR YEAR LOOKBACK</small><strong>{report.fromDraftClass} scouting report</strong><em>{report.sourceSheet?"From your "+report.fromDraftClass+" Google Sheet. ":""}Kept out of view so the new evaluation starts clean.</em></span>
+      <span><small>PRIOR YEAR LOOKBACK</small><strong>{report.fromDraftClass} scouting report</strong><em>Kept out of view so the new evaluation starts clean.</em></span>
       <b>{open?"Hide prior report ↑":"Show prior report ↓"}</b>
     </button>
     {open&&<div className="prior-year-lookback-body">
