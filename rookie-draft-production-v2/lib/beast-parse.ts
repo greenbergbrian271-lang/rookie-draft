@@ -12,15 +12,19 @@ function toLines(items:PdfText[]):Line[]{
 }
 const gradeText=(g:string)=>/^FA$/i.test(g)?"Free agent":g;
 
-/** Which edition's layout this is: 2025 on ("QB1 Name" write-ups, "THE BEAST |" page headers), the older one ("1. NAME | School" write-ups, through 2024), or not The Beast. */
-export function beastLayout(pages:PdfText[][]):"current"|"legacy"|null{
-  if(pages.some(p=>p.some(i=>/^THE BEAST \|/.test(i.s.trim()))))return "current";
+/** Which edition's layout this is: 2026 on (a SUMMARY heading and GRADE / OVR. RANK box), 2025 ("QB1 Name" write-ups, "THE BEAST |" page headers), the older one ("1. NAME | School" write-ups, through 2024), or not The Beast. */
+export function beastLayout(pages:PdfText[][]):"current"|"headed"|"legacy"|null{
   const has=(re:RegExp)=>pages.some(p=>p.some(i=>re.test(i.s.trim())));
+  // 2026 on: "QB1 · Name · School" write-ups with a GRADE / OVR. RANK box and a SUMMARY heading on its own line.
+  if(has(/^OVR\. RANK$/)&&has(/^SUMMARY$/)&&pages.some(p=>p.some(i=>i.h>=15&&/^(QB|RB|WR|TE)\d+$/.test(i.s.trim()))))return "headed";
+  if(has(/^THE BEAST \|/))return "current";
   return has(/^SUMMARY:/)&&has(/^BACKGROUND:/)&&has(/^[A-Z][A-Z.'’\- ]+ \| \S/)?"legacy":null;
 }
 export type BeastResult={rows:AnalystRow[];draftClass:number|null;problems:string[]};
 export function parseBeast(pages:PdfText[][]):BeastResult{
-  if(beastLayout(pages)==="legacy")return parseLegacyBeast(pages);
+  const layout=beastLayout(pages);
+  if(layout==="legacy")return parseLegacyBeast(pages);
+  if(layout==="headed")return parseHeadedBeast(pages);
   const rows:AnalystRow[]=[],listed:{position:string;rank:number;name:string}[]=[];
   let position="",player:AnalystRow|null=null,summary:string[]|null=null,rest=false,lastY=0,lastSeason=0;
   const finish=()=>{if(player){player.report=summary?.join("").trim()||null;rows.push(player)}player=null;summary=null};
@@ -118,6 +122,49 @@ function parseLegacyBeast(pages:PdfText[][]):BeastResult{
   finish();
   const problems=listed.filter(l=>!rows.some(r=>r.position===l.position&&r.positionRank===l.rank&&r.report)).map(l=>`${l.position}${l.rank} ${l.name}`);
   return {rows,draftClass:lastSeason?lastSeason+1:null,problems};
+}
+
+// ---- The 2026 layout ----
+// Each write-up opens with "QB1 · Name · School" in large type and a GRADE / OVR. RANK box; the summary follows a SUMMARY heading
+// and runs until the next heading, write-up or position.
+const HEADED_SECTIONS:Record<string,string>={QUARTERBACKS:"QB","RUNNING BACKS":"RB","WIDE RECEIVERS":"WR","TIGHT ENDS":"TE"};
+function parseHeadedBeast(pages:PdfText[][]):BeastResult{
+  const rows:AnalystRow[]=[],listed:{position:string;rank:number;name:string}[]=[];
+  let position="",player:AnalystRow|null=null,summary:string[]|null=null,reading=false,box:string[][]|null=null,lastY=0,year=0;
+  const finish=()=>{if(player){player.report=summary?.join("").replace(/(\w)- (?=[a-z])/g,"$1-").trim()||null;rows.push(player)}player=null;summary=null};
+  for(const page of pages){
+    let first=true;
+    for(const line of legacyLines(page)){
+      const text=line.cells.join(" ");
+      const guide=text.match(/^THE BEAST (\d{4}) NFL Draft Guide$/);if(guide){year=Number(guide[1]);continue}
+      if(/^Back to table of contents/i.test(text))continue;
+      if(line.h>=19&&/^[A-Z ]{4,}$/.test(text)){finish();reading=false;position=HEADED_SECTIONS[text]||"";continue}
+      if(!position)continue;
+      const head=line.h>=15&&/^(QB|RB|WR|TE)\d+$/.test(line.cells[0])&&line.cells[0].match(/^([A-Z]+)(\d+)$/);
+      if(head){
+        finish();box=null;reading=false;
+        const rest=line.cells.slice(1),college=rest.length>1?rest.at(-1)!:"",name=(rest.length>1?rest.slice(0,-1):rest).join(" ");
+        player={name:nameCase(name),position:head[1],college,positionRank:Number(head[2]),overallRank:null,grade:null,report:null};continue;
+      }
+      if(!player&&/^\d+$/.test(line.cells[0])&&line.cells.length>=4){listed.push({position,rank:Number(line.cells[0]),name:line.cells[1]});continue}
+      if(!player)continue;
+      if(line.cells[0]==="GRADE"&&line.cells[1]==="OVR. RANK"){box=[];continue}
+      if(box&&!(line.h>=9.3&&line.cells.length===1&&/^[A-Z ]+$/.test(text))){box.push(line.cells);continue}
+      if(box){
+        // The box's values row has a cell for each column; a long grade ("7th round-" / "Free Agent") wraps onto lines above and below it.
+        const values=box.reduce((a,b)=>b.length>a.length?b:a,[] as string[]),wrapped=values.length<8;
+        const grade:string=box.map(b=>b!==values?b.join(" "):wrapped?"":values[0]).join("");
+        const rank=values[wrapped?0:1];
+        player.grade=gradeText(grade.replace(/[\u200b\u00ad]/g,"").replace(/\bround\b/i,"Round").trim())||null;player.overallRank=/^\d+$/.test(rank||"")?Number(rank):null;box=null;
+      }
+      if(line.h>=9.3&&line.cells.length===1&&/^[A-Z ]+$/.test(text)){reading=text==="SUMMARY";if(reading)summary=[];first=true;continue}
+      if(reading&&summary)summary.push(!first&&lastY-line.y>15?"\n\n"+text:(summary.length?" ":"")+text);
+      lastY=line.y;first=false;
+    }
+  }
+  finish();
+  const problems=listed.filter(l=>!rows.some(r=>r.position===l.position&&r.positionRank===l.rank&&r.report)).map(l=>`${l.position}${l.rank} ${l.name}`);
+  return {rows,draftClass:year||null,problems};
 }
 
 /** Rankings from any other analyst, as a spreadsheet saved to CSV. Column names are matched loosely. */

@@ -37,6 +37,21 @@ assert.deepEqual(legacy.rows,[
 assert.deepEqual(parseBeast([intro,q1.filter(i=>!/^ABE TEST \|/.test(i.s)),q2]).problems,["QB1 ABE TEST"]);
 assert.equal(nameCase("J.J. MCCARTHY"),"J.J. McCarthy");assert.equal(nameCase("JA’TAVION SANDERS"),"Ja’Tavion Sanders");assert.equal(nameCase("JOE MILTON III"),"Joe Milton III");assert.equal(nameCase("Already Fine"),"Already Fine");
 
+// The 2026 layout: "QB1 · Name · School" heading, a GRADE / OVR. RANK box (long grades wrap above and below the values row), SUMMARY heading.
+const box=(rows)=>{let y=800;return rows.map(([h,gap,...cells])=>{y-=gap;let x=36;return cells.map(s=>{const w=s.length*4,i={s,x,y,h,w};x+=w+30;return i})}).flat()};
+const n1=box([[26,20,"QUARTERBACKS"],[8,14,"NAME","SCHOOL","GRADE","YEAR"],[8.5,15,"1","ABE TEST","Army","1st","4SR"],[8.5,15,"2","BO SAMPLE","Navy","7th-FA","5SR"],
+  [20,40,"QB1","Abe Test","Army"],[8,30,"GRADE","OVR. RANK","YEAR","BIRTHDAY","AGE","HT","WT","JERSEY"],[8,10,"1st round","3","4JR","Oct 01, 2003","22.56","6'5\"","236 lbs.","No. 15"],
+  [9.5,30,"BACKGROUND"],[9,18,"Grew up here."],[9.5,30,"SUMMARY"],[9,18,"A one-year starter who"],[9,12,"wins."],[9,18,"Second paragraph."],
+  [9,30,"Back to table of contents","2"],[14.4,8,"THE BEAST","2026 NFL Draft Guide"]]);
+const n2=box([[9,20,"Still the summary."],[20,40,"QB2","Bo Sample","Navy"],[8,30,"GRADE","OVR. RANK","YEAR","BIRTHDAY","AGE","HT","WT","JERSEY"],[8,10,"7th round-\u200b"],[8,10,"-","7SR","Jun 16, 2001","24.85","6'3\"","229 lbs.","No. 6"],[8,10,"Free Agent"],
+  [9.5,30,"SUMMARY"],[9,18,"Short."],[9.5,30,"STRENGTHS"],[9,18,"Not this."],[26,30,"OFFENSIVE TACKLES"],[20,40,"OT1","Not Him","Army"]]);
+assert.equal(beastLayout([n1,n2]),"headed");
+const headed=parseBeast([n1,n2]);
+assert.equal(headed.draftClass,2026);assert.deepEqual(headed.problems,[]);
+assert.deepEqual(headed.rows,[
+  {name:"Abe Test",position:"QB",college:"Army",positionRank:1,overallRank:3,grade:"1st Round",report:"A one-year starter who wins.\n\nSecond paragraph. Still the summary."},
+  {name:"Bo Sample",position:"QB",college:"Navy",positionRank:2,overallRank:null,grade:"7th Round-Free Agent",report:"Short."}]);
+
 assert.deepEqual(parseAnalystCsv([{Player:"A B",Pos:"WR3",School:"Army",Rank:"#12",Notes:"ok"},{Player:"C D",Pos:"CB"}]),[{name:"A B",position:"WR",college:"Army",positionRank:3,overallRank:12,grade:null,report:"ok"}]);
 
 const list=[{name:"Sam Same",position:"WR",college:"Army"},{name:"Sam Same",position:"WR",college:"Navy"},{name:"Bo Sample",position:"QB",college:"Navy"}];
