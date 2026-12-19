@@ -90,7 +90,8 @@
    "college": "Minnesota",
    "overall": 27,
    "round": 1,
-   "team": "Ravens"
+   "team": "Ravens",
+   "season": 2019
   },
   {
    "name": "Elijah Moore",
@@ -558,7 +559,8 @@
    "college": "Mississippi State",
    "overall": 256,
    "round": 7,
-   "team": "Packers"
+   "team": "Packers",
+   "season": 2019
   },
   {
    "name": "Jermar Jefferson",
