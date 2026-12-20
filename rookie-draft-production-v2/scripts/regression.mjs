@@ -3,6 +3,9 @@ import {readFile} from "node:fs/promises";
 
 const read=(path)=>readFile(new URL("../"+path,import.meta.url),"utf8");
 const checks=[
+  ["lib/draft-declarations-priority.ts",/to \(enter\|declare for\) the \(20\\d\\d \)\?\(nfl \)\?draft/,"'plans to enter' only means declaring when the draft follows (not the portal)"],
+  ["lib/draft-declarations-priority.ts",/transfer_\?portal/,"@TransferPortal / #TransferPortal posts count as the transfer portal"],
+  ["lib/draft-declarations-auto.ts",/if\(isPortalEntry\(findingText\(r\)\)\)return null/,"a finding that mentions the portal is never auto-declared"],
   ["app/api/draft-declarations/priority-sources/route.ts",/searchBackSource/,"priority sources can search back through older posts"],
   ["lib/draft-declarations-auto.ts",/priorityMatches\(draftClass/,"overnight check reads the user's priority sources before the web search"],
   ["app/api/draft-declarations/scan/route.ts",/priorityMatches\(/,"popup scan reads the user's priority sources before the web search"],

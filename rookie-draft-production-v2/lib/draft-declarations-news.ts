@@ -40,8 +40,10 @@ const ON_FIELD=/\b(injur(y|ies|ed)|practice|lineup|start(er|ing)|action|field|st
 // "Dante Moore returning to Oregon: ..." is about Moore, even if another player is named after the colon.
 const clauses=(title:string)=>title.split(/\s*[:;|—–]\s+|\s+-\s+/).filter(Boolean);
 
-export function isPortalHeadline(title:string){return PORTAL.test(title)}
-export function classifyHeadline(title:string):HeadlineCall{
+const plain=(t:string)=>String(t||"").replace(/[@#]?\b(ncaa)?transfer_?portal\b/gi,"transfer portal");
+export function isPortalHeadline(title:string){return PORTAL.test(plain(title))}
+export function classifyHeadline(raw:string):HeadlineCall{
+  const title=plain(raw);
   if(NOT_NEWS.test(title))return null;
   if(STAYS.test(title))return "RETURNING";
   const d=DECLARES.test(title),p=PORTAL.test(title),r=p||(RETURNS.test(title)&&!ON_FIELD.test(title));

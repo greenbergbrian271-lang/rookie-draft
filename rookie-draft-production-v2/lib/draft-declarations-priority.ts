@@ -38,13 +38,17 @@ export async function savePrioritySources(c:any,list:PrioritySource[]){
 }
 
 const RETURN_RE=/\b(return(s|ing)? (to|for) (school|college|campus|[a-z.&' ]{2,30}for)|will return|is returning|(he'?s|i'?m) returning|returning for (his|a|another|one|the)|run(ning)? it back|one more (year|season|ride)|another (year|season) (at|in|with)|coming back (to|for|in)|back for (his|a|another|one)|staying (in school|at|with|in)|stay(s)? in school|withdraw(s|n|ing)? from the|will not (declare|enter)|won'?t (declare|enter)|not (declaring|entering)|bypass(es|ing)? the)\b/i;
-const DECLARE_RE=/\b(declar(e|es|ed|ing) (for )?the (20\d\d )?(nfl )?draft|declares for|has declared|enter(s|ing|ed)? the (20\d\d )?nfl draft|(intends?|intention|plans?) to enter|forgo(es|ing)? (his )?(remaining|final|senior|last)|turn(s|ing)? pro|going pro|headed to the nfl|accepted (an|his) invit)/i;
+const DECLARE_RE=/\b(declar(e|es|ed|ing) (for )?the (20\d\d )?(nfl )?draft|declares for|has declared|enter(s|ing|ed)? the (20\d\d )?nfl draft|(intends?|intention|plans?|decided|decides) to (enter|declare for) the (20\d\d )?(nfl )?draft|forgo(es|ing)? (his )?(remaining|final|senior|last)|turn(s|ing)? pro|going pro|headed to the nfl|accepted (an|his) invit)/i;
 // Entering the transfer portal counts as RETURNING (he stays in college, at a new school). Brian fixes the rare
 // portal player who later declares by hand. Returning calls always wait for review.
 const PORTAL_RE=/\b(enter(s|ing|ed)?( his name)?( in| into)? the (ncaa )?(transfer )?portal|plans? to (enter|hit) the (ncaa )?(transfer )?portal|(in|into|to) the (ncaa )?transfer portal|transfer portal entry|entering the portal|hit(s|ting)? the portal)\b/i;
-export function isPortalEntry(text:string){return PORTAL_RE.test(text)}
+// Posts as read from X: "[@TransferPortal](https://x.com/TransferPortal)" -> "transfer portal", "#TransferPortal" -> "transfer portal".
+// (Hayes Fawcett writes "plans to enter the @TransferPortal", which the plain "transfer portal" wording never matched.)
+export function plainPost(text:string){return String(text||"").replace(/\[([^\]]*)\]\([^)]*\)/g,"$1").replace(/[@#]?\b(ncaa)?transfer_?portal\b/gi,"transfer portal")}
+export function isPortalEntry(text:string){return PORTAL_RE.test(plainPost(text))}
 
-export function classifyDecision(text:string):"DECLARED"|"RETURNING"|null{
+export function classifyDecision(raw:string):"DECLARED"|"RETURNING"|null{
+  const text=plainPost(raw);
   const r=RETURN_RE.test(text)||PORTAL_RE.test(text),d=DECLARE_RE.test(text);
   if(r&&!d)return "RETURNING";
   if(d&&!r)return "DECLARED";
@@ -157,7 +161,7 @@ export async function priorityMatches(draftClass:number,playerIds:number[],only?
             decision=classify(window||seg.text.slice(0,800));
           }
           if(!decision)continue;
-          const portal=decision==="RETURNING"&&PORTAL_RE.test(window)&&!RETURN_RE.test(window);
+          const portal=decision==="RETURNING"&&PORTAL_RE.test(plainPost(window))&&!RETURN_RE.test(plainPost(window));
           const schoolNamed=namesSchool(p.college,window);
           const confidence=decision==="DECLARED"?(schoolNamed?"High":"Low"):(schoolNamed?"High":"Medium");
           const snippet=window.replace(/\s+/g," ").trim().slice(0,220);

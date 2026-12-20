@@ -1,8 +1,8 @@
 import {ensureTursoSchema,rows} from "@/lib/turso";
 import {trackerMatches,searchDecisions} from "@/lib/draft-declarations-scan";
-import {saveDecisionSources,decisionDates} from "@/lib/draft-declarations";
+import {saveDecisionSources,decisionDates,ensureDecisionSources} from "@/lib/draft-declarations";
 import {recordAudit} from "@/lib/audit";
-import {priorityMatches} from "@/lib/draft-declarations-priority";
+import {priorityMatches,isPortalEntry} from "@/lib/draft-declarations-priority";
 
 // Overnight Draft Declarations check (Dec 1 – Jan 31).
 // Same rules as the "Scan for draft decisions" button: the master underclassmen tracker first, then a trusted-source
@@ -56,6 +56,8 @@ async function saveRun(c:any,s:AutoRunState){
 // Apply a confident Declared finding right away. Returns the player's name when it was applied.
 async function autoDeclare(c:any,draftClass:number,r:any,via:string):Promise<string|null>{
   if(r?.decision!=="DECLARED"||!(r.confidence==="High"||r.confidence==="Medium")||!Array.isArray(r.evidence)||!r.evidence.length)return null;
+  // Safety net: any mention of the transfer portal in the finding means a person decides, never an automatic Declared.
+  if(isPortalEntry(findingText(r)))return null;
   const id=Number(r.playerId),now=new Date().toISOString();
   const p=rows(await c.execute({sql:"select name,draft_class from players where id=?",args:[id]}))[0] as any;
   if(!p||Number(p.draft_class)!==draftClass)return null;
@@ -69,6 +71,32 @@ async function autoDeclare(c:any,draftClass:number,r:any,via:string):Promise<str
   await c.execute({sql:"insert into draft_declaration_pending(player_id,draft_class,decision,confidence,summary,evidence,via,found_at,status,reviewed_at) values(?,?,?,?,?,?,?,?,'applied',?) on conflict(player_id,draft_class) do update set decision=excluded.decision,confidence=excluded.confidence,summary=excluded.summary,evidence=excluded.evidence,via=excluded.via,status='applied',reviewed_at=excluded.reviewed_at",
     args:[id,draftClass,"DECLARED",String(r.confidence||""),String(r.summary||"").slice(0,400),JSON.stringify(r.evidence).slice(0,20000),via,now,now]});
   return String(p.name||"");
+}
+
+const findingText=(r:any)=>[r?.summary,...(Array.isArray(r?.evidence)?r.evidence.flatMap((e:any)=>[e?.headline,e?.claim]):[])].filter(Boolean).join(" \n ");
+
+// Repair: Declared calls the overnight check applied on its own from a post that actually says "transfer portal"
+// (e.g. "plans to enter the @TransferPortal" read as "plans to enter" = declaring). Removes the Declared tag and its
+// sources and puts the player back on the review list as Returning (portal), where Brian approves the move.
+// Only touches automatic calls (detail says "Overnight check"), never one Brian made himself.
+async function repairPortalAutoDeclares(c:any,draftClass:number):Promise<string[]>{
+  const list=rows(await c.execute({sql:"select d.player_id,d.summary,d.evidence,p.name,w.detail from draft_declaration_pending d join workflow_tags w on w.player_id=d.player_id and w.tag='DECLARES' join players p on p.id=d.player_id and p.draft_class=d.draft_class where d.draft_class=? and d.status='applied' and d.decision='DECLARED'",args:[draftClass]})) as any[];
+  const fixed:string[]=[];
+  if(list.length)await ensureDecisionSources(c);
+  for(const x of list){
+    if(!/overnight check/i.test(String(x.detail||"")))continue;
+    let ev:any[]=[];try{ev=JSON.parse(String(x.evidence||"[]"))}catch{}
+    if(!isPortalEntry(findingText({summary:x.summary,evidence:ev})))continue;
+    const id=Number(x.player_id),now=new Date().toISOString();
+    await c.batch([
+      {sql:"delete from workflow_tags where player_id=? and tag='DECLARES'",args:[id]},
+      {sql:"delete from draft_decision_sources where player_id=? and draft_class=? and decision='DECLARED'",args:[id,draftClass]},
+      {sql:"update draft_declaration_pending set decision='RETURNING',confidence='High',summary=?,status='pending',reviewed_at=null,found_at=? where player_id=? and draft_class=?",args:[("Transfer portal (counts as Returning) · corrected: the overnight check had saved this as Declared · "+String(x.summary||"")).slice(0,400),now,id,draftClass]}
+    ],"write");
+    try{await recordAudit(c,{action:"WORKFLOW_TAG_UPDATE",entityType:"workflow_tag",entityId:id+":DECLARES",summary:String(x.name||"Player")+" · DECLARES removed: source was a transfer-portal post (queued for review as Returning)",before:{detail:x.detail},after:null,undoKind:"workflow_tag",undoPayload:{playerId:id,tag:"DECLARES",previous:{detail:x.detail}}})}catch{}
+    fixed.push(String(x.name||id));
+  }
+  return fixed;
 }
 
 // Declared (confident) -> applied now; everything else -> review list.
@@ -101,6 +129,7 @@ export async function runAutoCheck(opts:{hop:number;trigger:"schedule"|"manual";
   await ensureAutoTables(c);
   const draftClass=await activeDraftClass(c),night=nightKey();
   const prev=await loadLastRun(c);
+  try{await repairPortalAutoDeclares(c,draftClass)}catch{}
   // Later short runs of the same night continue the same record; so does the 5:30 AM backup pass (tracker already read).
   const continuing=(opts.hop>0||!!opts.backupPass)&&prev&&prev.night===night&&prev.draftClass===draftClass;
   const applied=new Set<number>();
@@ -250,6 +279,7 @@ export const LIGHT_KEY="draft_declarations_light_last_run";
 export async function runLightPass(){
   const c=await ensureTursoSchema();await ensureAutoTables(c);
   const draftClass=await activeDraftClass(c);
+  try{await repairPortalAutoDeclares(c,draftClass)}catch{}
   const ids=(rows(await c.execute({sql:"select id from players where draft_class=? and id not in (select player_id from workflow_tags where tag in ('DECLARES','ALL_STAR'))",args:[draftClass]})) as any[]).map(r=>Number(r.id));
   const state:AutoRunState={night:nightKey(),draftClass,startedAt:new Date().toISOString(),hops:1,trigger:"schedule",tracker:null,undecided:ids.length,newFindings:0,autoDeclared:0,autoDeclaredNames:[],webSearched:0,webCalls:0,remaining:0,errors:[]};
   const applied=new Set<number>();
