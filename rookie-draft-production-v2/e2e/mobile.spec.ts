@@ -29,3 +29,25 @@ test("iPhone: the Evaluate menu fits on one screen and opens a page",async({page
   await page.getByRole("menuitem",{name:"Final Draft Board"}).click();
   await expect(page).toHaveURL(/final-draft-board/);
 });
+
+test("iPhone: reviewing declarations from the homepage shows readable cards with the call on screen",async({page})=>{
+  await page.clock.setFixedTime(new Date("2026-12-22T14:00:00Z")); // the homepage panel only shows Dec 1 – Jan 31
+  await mockApi(page);await signIn(page);
+  const finding=(playerId:number,name:string,position:string,college:string,headline:string)=>({playerId,name,position,college,decision:"RETURNING",confidence:"Medium",summary:`On3 (2026-12-21): "${headline}"`,via:"news",foundAt:"2026-12-22T11:05:00Z",
+    evidence:[{outlet:"On3",url:"https://www.on3.com/x",headline,date:"2026-12-21",claim:"",kind:"news",grounded:true}]});
+  await page.route("**/api/draft-declarations/overnight*",r=>r.fulfill({json:{lastRun:{finishedAt:"2026-12-22T11:05:00Z",errors:[]},feed:{newSince:0,seenAt:null},
+    pending:[finding(901,"Marcus Testwell","WR","Army","Star Army WR Marcus Testwell will return to the Black Knights in 2027"),finding(902,"Dante Fixture","RB","Navy","Navy RB Dante Fixture is returning to school after entering the transfer portal in his final year of eligibility")]}}));
+  await page.goto("/");
+  await page.getByRole("button",{name:/Needs your review/}).click();
+  const dialog=page.getByRole("dialog",{name:"Draft Declarations"}),rows=dialog.locator("tbody tr");
+  await expect(rows).toHaveCount(2);
+  for(const row of await rows.all()){
+    expect((await row.boundingBox())!.height).toBeLessThan(420);
+    const call=row.getByRole("combobox",{name:/Your call/});
+    await call.scrollIntoViewIfNeeded();
+    await expect(call).toBeInViewport({ratio:1});
+  }
+  expect(await dialog.evaluate(d=>{const p=d.firstElementChild!;return p.scrollWidth-p.clientWidth})).toBeLessThanOrEqual(1);
+  await rows.first().scrollIntoViewIfNeeded();
+  await page.screenshot({path:test.info().outputPath("review.png")});
+});

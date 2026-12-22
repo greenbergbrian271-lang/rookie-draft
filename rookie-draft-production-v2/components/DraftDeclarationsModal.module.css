@@ -97,3 +97,14 @@
 .root .reviewRow{border-top:1px solid var(--line);vertical-align:top}
 .root .handled{opacity:.6}
 @media(max-width:800px){.root .manualRow{grid-template-columns:minmax(0,1fr)}.root .timeline{max-height:none}.root .search{max-width:none}}
+/* Phones: each player under review is a stacked card. As a table the four columns squeezed to one letter per line and pushed "Your call" off screen. */
+@media(max-width:800px){
+.root .tableScroll{overflow-x:visible}
+.root .table,.root .table tbody,.root .table tr,.root .table td{display:block;width:100%}
+.root .table thead{display:none}
+.root .table .reviewRow{margin-bottom:12px;padding:12px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--panel)}
+.root .table .cell,.root .table .cellDecision{min-width:0;padding:0;overflow-wrap:break-word}
+.root .table .cell+.cell,.root .table .cellDecision{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.root .table td[data-label]::before{content:attr(data-label);display:block;margin-bottom:4px;color:var(--muted);font-size:12px;font-weight:800}
+.root .table select{min-height:44px;font-size:16px}
+}
