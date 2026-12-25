@@ -23,7 +23,7 @@ async function run(req:Request){
     const summary={
       checkedAt:r.checkedAt,totalAdded:r.totalAdded,totalMatched:r.totalMatched,
       added:r.results.flatMap((g:any)=>(g.addedPlayers||[]).map((p:any)=>({...p,game:g.name}))),
-      failures:r.results.flatMap((g:any)=>(g.sourceSummary||[]).filter((s:any)=>!s.ok).map((s:any)=>g.name+" "+s.kind))
+      failures:r.results.flatMap((g:any)=>(g.sourceSummary||[]).filter((s:any)=>!s.ok&&!s.loginRequired).map((s:any)=>g.name+" "+s.kind))
     };
     const c=await ensureTursoSchema();
     await c.execute({sql:"insert into settings(key,value,updated_at) values(?,?,?) on conflict(key) do update set value=excluded.value,updated_at=excluded.updated_at",args:[ALL_STAR_AUTO_KEY,JSON.stringify(summary),r.checkedAt]});

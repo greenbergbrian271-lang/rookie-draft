@@ -8,8 +8,22 @@ import {useDraftClass} from "@/lib/use-draft-class";
 
 const POSITIONS=["QB","RB","WR","TE"];
 const isOut=(p:any)=>String(p.participation_status||"ACTIVE")==="OPTED_OUT";
-const summaryLine=(game:any)=>{const s=(game.lastScan?.sourceSummary||[]).find((x:any)=>x.kind==="website");if(!s)return null;if(!s.ok)return {warn:true,text:"The website couldn't be read on the last check."};if(s.listed==null)return null;if(!s.listed)return {warn:false,text:"The website has no readable player list yet, so only X and page mentions are checked."};return {warn:false,text:s.listed+(s.listed===1?" player":" players")+" on the website, "+s.skill+" of them QB/RB/WR/TE."}};
-const sourceLabel=(kind:string)=>kind==="twitter"?"X":kind==="roster_a"?"Roster A":kind==="roster_b"?"Roster B":kind==="legacy"?"Legacy":"Website";
+const summaryLine=(game:any)=>{
+  const all=game.lastScan?.sourceSummary||[],of=(k:string)=>all.filter((x:any)=>x.kind===k),site=of("website")[0],trackers=of("tracker"),x=of("twitter")[0];
+  if(!site)return null;
+  const parts:string[]=[];let warn=false;
+  if(!site.ok){warn=true;parts.push("The website couldn't be read on the last check.")}
+  else if(site.listed)parts.push(site.listed+(site.listed===1?" player":" players")+" on the website, "+site.skill+" of them QB/RB/WR/TE.");
+  else if(site.listed!=null&&!trackers.length)parts.push("The website has no readable player list yet.");
+  for(const t of trackers){
+    const host=(()=>{try{return new URL(t.url).hostname.replace(/^www\./,"")}catch{return "Invite tracker"}})();
+    if(!t.ok||!t.listed){warn=true;parts.push(host+(t.ok?" loaded but listed no players.":" couldn't be read on the last check."))}
+    else parts.push(t.listed+" players on "+host+", "+t.skill+" of them QB/RB/WR/TE.");
+  }
+  if(x?.loginRequired)parts.push("X now hides posts unless you're logged in, so its feed isn't being read.");
+  return parts.length?{warn,text:parts.join(" ")}:null;
+};
+const sourceLabel=(kind:string)=>kind==="twitter"?"X":kind==="tracker"?"Tracker":kind==="news"?"News":kind==="roster_a"?"Roster A":kind==="roster_b"?"Roster B":kind==="legacy"?"Legacy":"Website";
 
 export default function AllStarGamesPage(){
   const draftClass=useDraftClass(),historical=draftClass<2027;
@@ -39,7 +53,7 @@ export default function AllStarGamesPage(){
 
   function openSettings(game:any){
     setEditing(game);
-    setForm({...game.config});
+    setForm({...game.config,trackerUrls:(game.config.trackerUrls||[]).join("\n")});
     setMessage(null);
   }
   async function saveSettings(){
@@ -57,7 +71,7 @@ export default function AllStarGamesPage(){
     try{
       const r=await fetch("/api/all-star-games/check",{method:"POST",headers:{"content-type":"application/json"},body:"{}"}),j=await r.json();
       if(!r.ok)throw new Error(j.error||"Invite scan failed.");
-      const sourceFailures=(j.results||[]).flatMap((x:any)=>(x.sourceSummary||[]).filter((s:any)=>!s.ok));
+      const sourceFailures=(j.results||[]).flatMap((x:any)=>(x.sourceSummary||[]).filter((s:any)=>!s.ok&&!s.loginRequired));
       const addedByGame=(j.results||[]).filter((x:any)=>x.addedPlayers?.length).map((x:any)=>({game:x.name,players:x.addedPlayers}));
       setMessage({type:sourceFailures.length?"warn":"success",addedByGame,text:j.totalAdded?j.totalAdded+" new invite"+(j.totalAdded===1?"":"s")+" added:":j.totalMatched?"No new invites. "+j.totalMatched+" known invite"+(j.totalMatched===1?" was":"s were")+" confirmed.":"No new invitations were found in the configured sources.",detail:sourceFailures.length?sourceFailures.length+" source"+(sourceFailures.length===1?"":"s")+" could not be read; the remaining sources were still checked.":""});
       await load();
@@ -157,11 +171,12 @@ export default function AllStarGamesPage(){
         <div className={styles.formGrid}>
           <label className={styles.full}>Webpage to scan<input value={form.websiteUrl} onChange={e=>setForm({...form,websiteUrl:e.target.value})} placeholder="https://…"/></label>
           <label className={styles.full}>X / Twitter feed<input value={form.twitterUrl} onChange={e=>setForm({...form,twitterUrl:e.target.value})} placeholder="https://x.com/…"/></label>
+          <label className={styles.full}>Invite trackers (one link per line)<textarea rows={3} value={form.trackerUrls} onChange={e=>setForm({...form,trackerUrls:e.target.value})} placeholder="Pages that list every accepted invite"/></label>
           <div className={styles.rosterEditor}><label>Roster A name<input value={form.rosterAName} onChange={e=>setForm({...form,rosterAName:e.target.value})}/></label><label>Roster A link<input value={form.rosterAUrl} onChange={e=>setForm({...form,rosterAUrl:e.target.value})} placeholder="Optional until roster is published"/></label></div>
           <div className={styles.rosterEditor}><label>Roster B name<input value={form.rosterBName} onChange={e=>setForm({...form,rosterBName:e.target.value})}/></label><label>Roster B link<input value={form.rosterBUrl} onChange={e=>setForm({...form,rosterBUrl:e.target.value})} placeholder="Optional until roster is published"/></label></div>
         </div>
         <div className={styles.policy}><strong>Invitees who aren&apos;t on Players to Scout</strong><div className={styles.policyOptions}>{[["ADD","Add them to my list"],["SKIP","Don\u2019t add, just show them"]].map(([v,label])=><button type="button" key={v} aria-pressed={form.offListPolicy===v} className={form.offListPolicy===v?styles.policyOn:styles.policyOff} onClick={()=>setForm({...form,offListPolicy:v})}>{label}</button>)}</div><span>QB, RB, WR and TE only. Applies from the next check.</span></div>
-        <div className={styles.modalFoot}><p><strong>How it works:</strong> the main webpage and X feed find accepted invitations. Roster A/B pages also assign matched players directly to that side. Manual opt-outs are preserved when the sources are scanned again.</p><div><button className="ghost" onClick={()=>setEditing(null)}>Cancel</button><button onClick={saveSettings} disabled={saving}>{saving?"Saving…":"Save Sources"}</button></div></div>
+        <div className={styles.modalFoot}><p><strong>How it works:</strong> the main webpage, invite trackers and X feed find accepted invitations. When a game has a tracker, news headlines are checked too. Roster A/B pages also assign matched players directly to that side. Manual opt-outs are preserved when the sources are scanned again.</p><div><button className="ghost" onClick={()=>setEditing(null)}>Cancel</button><button onClick={saveSettings} disabled={saving}>{saving?"Saving…":"Save Sources"}</button></div></div>
       </div>
     </div>}
   </div>;

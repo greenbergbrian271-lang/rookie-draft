@@ -1,6 +1,7 @@
 // Unit tests for reading bowl invite tables and the off-list rule.
 import assert from "node:assert/strict";
-import {DEFAULT_OFFLIST_POLICY,displayName,parseInvitePosts,parseInviteTables,planInvite,readPolicies,skillPosition} from "../lib/all-star-offlist.ts";
+import {isXLoginPage} from "../lib/all-star-games.ts";
+import {DEFAULT_OFFLIST_POLICY,displayName,parseInvitePosts,parseInviteTables,parseTrackerPage,headlineAccepts,sameInvitee,planInvite,readPolicies,skillPosition} from "../lib/all-star-offlist.ts";
 
 // Same layout as shrinersbowl.com/roster/: heading, then logo | College | First Name | Last Name | Position.
 const tr=c=>"<tr><td><img src='x.png'></td>"+c.map(x=>`<td>${x}</td>`).join("")+"</tr>";
@@ -45,4 +46,23 @@ assert.equal(plan({name:"New Guy",college:"Iowa",position:"?"}).status,"REVIEW")
 assert.deepEqual(DEFAULT_OFFLIST_POLICY,{"senior-bowl":"ADD","shrine-bowl":"ADD","hula-bowl":"SKIP","american-bowl":"SKIP"});
 assert.equal(readPolicies('{"hula-bowl":"ADD"}')["hula-bowl"],"ADD");
 assert.equal(readPolicies("broken")["senior-bowl"],"ADD");
+// Invite trackers: a table, or one line per player.
+const dc=parseTrackerPage("<title>2027 Hula Bowl Invites</title><h2>2027 Hula Bowl Invites</h2><table><tr><td>Pos.</td><td>Name</td><td>School</td></tr><tr><td>RB</td><td>Kenji Christian</td><td>UConn</td></tr><tr><td>OT</td><td>Tristan Bounds</td><td>Arizona</td></tr></table>",2027);
+assert.deepEqual(dc.map(r=>[r.name,r.college,r.position,r.via]),[["Kenji Christian","UConn","RB","tracker"],["Tristan Bounds","Arizona","","tracker"]]);
+const aafHtml="<title>Hula Bowl 2027 Invite Tracker</title><p>Dec 12, 2026</p><h5>POSITION | PLAYER | YEAR</h5><ul><li><p>RB <a href='x'>Gavin Sawchuk</a>, Northwestern, rSr, 5110, 200, 4.50e</p></li><li><p>WR Easton Messer, FAU, rS,r, 5086, 192, 4.45e</p></li></ul><p>A Story, With Commas, no size</p>";
+assert.deepEqual(parseTrackerPage(aafHtml,2027).map(r=>[r.name,r.college,r.position]),[["Gavin Sawchuk","Northwestern","RB"],["Easton Messer","Florida Atlantic","WR"]]);
+assert.equal(parseTrackerPage(aafHtml.replace("2027","2026"),2027).length,0,"last year's tracker never counts");
+assert.ok(sameInvitee({name:"Caden Veltkamp",position:"QB",college:"FAU"},{name:"Caden Veltcamp",position:"QB",college:"Florida Atlantic"}));
+
+// News headlines.
+const te={name:"Gabe Burkle",position:"TE"};
+assert.ok(headlineAccepts("Penn State TE Gabe Burkle Accepts Invite to American Bowl","American Bowl",te));
+assert.ok(!headlineAccepts("Penn State TE Gabe Burkle Accepts Invite to American Bowl","Hula Bowl",te));
+assert.ok(!headlineAccepts("TE Gabe Burkle accepts Navy All-American Bowl invite","American Bowl",te));
+assert.ok(!headlineAccepts("Should Gabe Burkle accept an American Bowl invite?","American Bowl",te));
+assert.ok(!headlineAccepts("LB James Jones accepts Hula Bowl invite","Hula Bowl",{name:"James Jones",position:"RB"}));
+
+// X's sign-in page is not a successful read.
+assert.ok(isXLoginPage("## Log in or sign up for X See what's happening"));
+assert.ok(!isXLoginPage("Log in or sign up for X [14h](https://x.com/Hula_Bowl/status/213) Welcome to Hula Bowl!!!"));
 console.log("All-star off-list tests passed");

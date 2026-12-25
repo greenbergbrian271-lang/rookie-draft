@@ -55,11 +55,11 @@ export function classifyDecision(raw:string):"DECLARED"|"RETURNING"|null{
   return null; // both or neither: not clear enough to call
 }
 
-type Segment={text:string;url:string;when:string;postedOn?:string}; // postedOn = YYYY-MM-DD when the source gives a real date
+type Segment={text:string;url:string;when:string;postedOn?:string;names?:string[]}; // names = display names of the accounts a post tags; postedOn = YYYY-MM-DD when the source gives a real date
 
 // X accounts: first X's public embed timeline (structured posts), then the page reader as a fallback.
 function decodeHtml(s:string){return s.replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">")}
-async function readXSyndication(handle:string):Promise<Segment[]>{
+export async function readXSyndication(handle:string):Promise<Segment[]>{
   const r=await fetch("https://syndication.twitter.com/srv/timeline-profile/screen-name/"+encodeURIComponent(handle),{cache:"no-store",signal:AbortSignal.timeout(12000),headers:{"user-agent":"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15","accept":"text/html"}});
   if(!r.ok)throw new Error("X embed feed HTTP "+r.status);
   const html=await r.text(),m=/<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/.exec(html);
@@ -74,7 +74,7 @@ async function readXSyndication(handle:string):Promise<Segment[]>{
     const user=String(base.user?.screen_name||handle),id=String(base.id_str||t.id_str||"");
     if(!text||!id)continue;
     const d=Date.parse(String(t.created_at||""));
-    out.push({text,url:`https://x.com/${user}/status/${id}`,when:Number.isFinite(d)?new Date(d).toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:"America/New_York"}):"",postedOn:Number.isFinite(d)?new Date(d).toISOString().slice(0,10):undefined});
+    out.push({text,url:`https://x.com/${user}/status/${id}`,when:Number.isFinite(d)?new Date(d).toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:"America/New_York"}):"",postedOn:Number.isFinite(d)?new Date(d).toISOString().slice(0,10):undefined,names:(base.entities?.user_mentions||[]).map((u:any)=>decodeHtml(String(u?.name||""))).filter(Boolean)});
   }
   if(!out.length)throw new Error("X embed feed returned 0 posts");
   return out;

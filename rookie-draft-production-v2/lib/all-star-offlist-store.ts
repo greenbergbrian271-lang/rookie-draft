@@ -1,7 +1,7 @@
 import {rows} from "@/lib/turso";
 import {recordAudit} from "@/lib/audit";
 import {syncBowlSafe} from "@/lib/bowl-sync";
-import {gameDefinition} from "@/lib/all-star-games";
+import {ALL_STAR_GAMES,defaultTrackers,gameDefinition} from "@/lib/all-star-games";
 import {insertPlayerToScout} from "@/lib/player-insert";
 import {OFFLIST_POLICY_KEY,readPolicies} from "@/lib/all-star-offlist";
 
@@ -12,6 +12,16 @@ export async function saveOffListPolicy(q:any,gameKey:string,policy:string){
   if(policy!=="ADD"&&policy!=="SKIP")return;
   const now=new Date().toISOString(),next={...await offListPolicies(q),[gameKey]:policy};
   await q.execute({sql:"insert into settings(key,value,updated_at) values(?,?,?) on conflict(key) do update set value=excluded.value,updated_at=excluded.updated_at",args:[OFFLIST_POLICY_KEY,JSON.stringify(next),now]});
+}
+const TRACKERS_KEY="all_star_tracker_urls";
+/** Invite tracker pages per game: his own from settings, otherwise the built-in ones. An empty saved list means "none". */
+export async function trackerUrls(q:any):Promise<Record<string,string[]>>{
+  let saved:any={};try{saved=JSON.parse(String((rows(await q.execute({sql:"select value from settings where key=?",args:[TRACKERS_KEY]}))[0] as any)?.value||"{}"))||{}}catch{}
+  return Object.fromEntries(ALL_STAR_GAMES.map(g=>[g.key,Array.isArray(saved[g.key])?saved[g.key].map(String):defaultTrackers(g.key)]));
+}
+export async function saveTrackerUrls(q:any,gameKey:string,urls:string[]){
+  const now=new Date().toISOString(),next={...await trackerUrls(q),[gameKey]:urls};
+  await q.execute({sql:"insert into settings(key,value,updated_at) values(?,?,?) on conflict(key) do update set value=excluded.value,updated_at=excluded.updated_at",args:[TRACKERS_KEY,JSON.stringify(next),now]});
 }
 /** Records an accepted invite for a player on the list: invite, all-star tag, and the Scouting tab value. */
 export async function saveInvite(q:any,gameKey:string,playerId:number,x:{rosterKey?:string|null;kind:string;url?:string|null;excerpt?:string|null}){

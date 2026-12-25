@@ -1,7 +1,7 @@
 import {ensureTursoSchema,rows} from "@/lib/turso";
 import {ALL_STAR_GAMES,gameDefinition,gameKeyFromLegacy,safeHttpsUrl,normalizePersonName} from "@/lib/all-star-games";
 import {syncAllBowls} from "@/lib/bowl-sync";
-import {offListPolicies,saveOffListPolicy} from "@/lib/all-star-offlist-store";
+import {offListPolicies,saveOffListPolicy,saveTrackerUrls,trackerUrls} from "@/lib/all-star-offlist-store";
 import {playerNameKey} from "@/lib/player-name";
 import {historicalAllStarGames} from "@/lib/historical-all-star";
 
@@ -47,7 +47,7 @@ export async function GET(req:Request){
     // Invitees who aren't on Players to Scout. Anyone added since (by any route) drops off this list.
     const listKeys=new Set(rows(await q.execute({sql:"select name from players where draft_class=?",args:[draftClass]})).map((p:any)=>playerNameKey(p.name)));
     const offRows=(rows(await q.execute({sql:"select o.*,p.name as match_name from all_star_offlist o left join players p on p.id=o.match_id where o.draft_class=? and o.status in ('REVIEW','SKIP','DISMISSED') order by o.status,o.position,o.name",args:[draftClass]})) as any[]).filter(x=>!listKeys.has(String(x.name_key)));
-    const policies=await offListPolicies(q);
+    const policies=await offListPolicies(q),trackers=await trackerUrls(q);
     const scanRows=rows(await q.execute("select key,value,updated_at from settings where key like 'all_star_scan_%'"));
     const scans=new Map(scanRows.map((x:any)=>[String(x.key).replace("all_star_scan_",""),x]));
     let autoRun:any=null;try{const r=rows(await q.execute({sql:"select value from settings where key='all_star_auto_last_run'",args:[]}))[0] as any;autoRun=r?JSON.parse(String(r.value)):null}catch{}
@@ -55,7 +55,7 @@ export async function GET(req:Request){
       const row=settings.find((x:any)=>x.game_key===g.key);
       const scan=scans.get(g.key) as any;
       let lastScan:any=null;try{lastScan=scan?JSON.parse(String(scan.value||"{}")):null}catch{}
-      return {...g,config:{...configFor(g,row),offListPolicy:policies[g.key]},offList:offRows.filter(x=>x.game_key===g.key),invites:inviteRows.filter((x:any)=>x.game_key===g.key),lastScan};
+      return {...g,config:{...configFor(g,row),offListPolicy:policies[g.key],trackerUrls:trackers[g.key]},offList:offRows.filter(x=>x.game_key===g.key),invites:inviteRows.filter((x:any)=>x.game_key===g.key),lastScan};
     })});
   }catch(e:unknown){return Response.json({error:e instanceof Error?e.message:"Could not load all-star games."},{status:500})}
 }
@@ -68,8 +68,12 @@ export async function PATCH(req:Request){
     if(!websiteUrl||!twitterUrl||rosterAUrl==null||rosterBUrl==null)return Response.json({error:"All configured links must be public HTTPS URLs."},{status:400});
     const rosterAName=String(x.rosterAName||"").trim(),rosterBName=String(x.rosterBName||"").trim();
     if(!rosterAName||!rosterBName)return Response.json({error:"Both roster names are required."},{status:400});
+    // One link per line. Left untouched when the form doesn't send it.
+    const trackerList=x.trackerUrls===undefined?null:(Array.isArray(x.trackerUrls)?x.trackerUrls:String(x.trackerUrls).split(/\s+/)).map((u:unknown)=>String(u).trim()).filter(Boolean).map((u:string)=>safeHttpsUrl(u));
+    if(trackerList&&(trackerList.some((u:string|null)=>!u)||trackerList.length>5))return Response.json({error:"Invite trackers must be public HTTPS URLs, one per line, five at most."},{status:400});
     const q=await ensureTursoSchema(),now=new Date().toISOString();
     await q.execute({sql:"insert into all_star_game_settings(game_key,website_url,twitter_url,roster_a_name,roster_a_url,roster_b_name,roster_b_url,updated_at) values(?,?,?,?,?,?,?,?) on conflict(game_key) do update set website_url=excluded.website_url,twitter_url=excluded.twitter_url,roster_a_name=excluded.roster_a_name,roster_a_url=excluded.roster_a_url,roster_b_name=excluded.roster_b_name,roster_b_url=excluded.roster_b_url,updated_at=excluded.updated_at",args:[g.key,websiteUrl,twitterUrl,rosterAName,rosterAUrl||null,rosterBName,rosterBUrl||null,now]});
+    if(trackerList)await saveTrackerUrls(q,g.key,trackerList as string[]);
     await saveOffListPolicy(q,g.key,String(x.offListPolicy||""));
     return Response.json({ok:true,config:{gameKey:g.key,websiteUrl,twitterUrl,rosterAName,rosterAUrl,rosterBName,rosterBUrl,updatedAt:now}});
   }catch(e:unknown){return Response.json({error:e instanceof Error?e.message:"Could not save all-star settings."},{status:500})}

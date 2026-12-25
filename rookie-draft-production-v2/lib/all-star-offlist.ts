@@ -10,7 +10,7 @@ export const OFFLIST_POLICY_KEY="all_star_offlist_policy";
 // More brand-new players than this from one game in one check looks like a wrong page, so they wait for approval instead.
 export const MAX_AUTO_ADDS=20;
 
-export type InviteRow={name:string;college:string;rawPosition:string;position:string;via:"website"|"twitter"};
+export type InviteRow={name:string;college:string;rawPosition:string;position:string;via:"website"|"twitter"|"tracker"};
 export type ListPlayer={id:number;name:string;position:string;college:string;draft_class:number};
 export type OffListPlan={status:"ON_LIST"|"IGNORE"|"ADD"|"SKIP"|"REVIEW";playerId?:number;reason?:string};
 
@@ -25,7 +25,7 @@ export function skillPosition(raw:string){
   return parts.length&&parts.every(x=>OTHER.has(x))?"":"?";
 }
 
-const SCHOOL_ALIASES:Record<string,string>={"brigham young":"BYU","southern california":"USC","louisiana state":"LSU","southern methodist":"SMU","texas christian":"TCU","mississippi":"Ole Miss","connecticut":"UConn","central florida":"UCF","umass":"Massachusetts","app state":"Appalachian State","north carolina state":"NC State","pitt":"Pittsburgh","miami":"Miami (FL)","miami fl":"Miami (FL)","nevada las vegas":"UNLV"};
+const SCHOOL_ALIASES:Record<string,string>={"brigham young":"BYU","southern california":"USC","louisiana state":"LSU","southern methodist":"SMU","texas christian":"TCU","mississippi":"Ole Miss","connecticut":"UConn","central florida":"UCF","umass":"Massachusetts","app state":"Appalachian State","north carolina state":"NC State","pitt":"Pittsburgh","miami":"Miami (FL)","miami fl":"Miami (FL)","nevada las vegas":"UNLV","fau":"Florida Atlantic","usf":"South Florida"};
 export function aliasCollege(value:string){const v=value.trim().replace(/\s+/g," ");return SCHOOL_ALIASES[v.toLowerCase().replace(/-/g," ")]||v}
 const collegeKey=(v:string)=>aliasCollege(v).toLowerCase().replace(/&/g,"and").replace(/[^a-z0-9]/g,"");
 
@@ -88,6 +88,43 @@ export function parseInviteTables(raw:string,year:number):InviteRow[]{
     }
   }
   return out;
+}
+
+/** Tracker pages: a table (Pos | Name | School) or one line per player ("RB Gavin Sawchuk, Northwestern, rSr, 5110, 200, 4.50e"). */
+export function parseTrackerPage(raw:string,year:number):InviteRow[]{
+  const table=parseInviteTables(raw,year);
+  if(table.length)return table.map(r=>({...r,via:"tracker" as const}));
+  // Line lists carry the year in the page title, not beside each line. Last year's page must never count.
+  const title=cellText(/<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(raw)?.[1]||/^\s*Title:([^\n]*)/.exec(raw)?.[1]||"");
+  if(!title.includes(String(year)))return [];
+  const lines=raw.replace(/<(script|style|noscript|svg)\b[^>]*>[\s\S]*?<\/\1>/gi," ").replace(/<br\s*\/?>|<\/(p|li|h[1-6]|div)>/gi,"\n").split("\n").map(cellText);
+  const out:InviteRow[]=[],seen=new Set<string>();
+  for(const line of lines){
+    const m=/^[-*•\s]*([A-Z]{1,4}(?:\/[A-Z]{1,4})?)\s+(\p{Lu}[^,]{2,40}),\s*([^,]{2,40}),.*\b\d{4}\b/u.exec(line.replace(/\*\*/g,""));
+    if(!m)continue;
+    const name=displayName(m[2]),college=aliasCollege(m[3]),k=playerNameKey(name)+"|"+collegeKey(college);
+    if(name.split(" ").length<2||seen.has(k))continue;
+    seen.add(k);out.push({name,college,rawPosition:m[1],position:skillPosition(m[1]),via:"tracker"});
+  }
+  return out;
+}
+/** Two trackers spell some names differently ("Veltkamp" / "Veltcamp"): same position, same school, nearly the same name. */
+export function sameInvitee(a:{name:string;position:string;college:string},b:{name:string;position:string;college:string}){
+  return a.position===b.position&&collegeKey(a.college)===collegeKey(b.college)&&playerNameSimilarity(a.name,b.name)>=.8;
+}
+
+const ACCEPTS=/\b(accept(s|ed|ing)?|invited?|invit(e|es|ation|ations)|selected|headed|heading|bound|earns?|to (play|participate|compete) in|set for)\b/i;
+const NOT_ACCEPTED=/\?|\b(should|could|might|may|snub(s|bed)?|declin(e|es|ed)|turn(s|ed)? down|withdraws?|withdrew|opts? out|predict\w*|deserves?|hopes?|former|coach(es)?|mvp|recap|standouts?)\b/i;
+const HEADLINE_POS:[RegExp,string][]=[[/\b(qb|quarterback)\b/i,"QB"],[/\b(rb|running back|tailback)\b/i,"RB"],[/\b(wr|wide receiver|receiver|wideout)\b/i,"WR"],[/\b(te|tight end)\b/i,"TE"],[/\b(ot|ol|og|dl|dt|lb|cb|db|edge|safety|cornerback|linebacker|center|guard|kicker|punter|long snapper|lineman|offensive tackle|defensive \w+)\b/i,""]];
+/** Does this news headline say this player accepted this bowl's invite? Needs his full name, the bowl and an acceptance. */
+export function headlineAccepts(title:string,bowl:string,player:{name:string;position:string}):boolean{
+  // "Navy All-American Bowl" is a high school game, not the American Bowl.
+  const text=title.replace(/all[- ]american bowl/gi," ");
+  const name=" "+normalizePlayerName(player.name)+" ",hay=" "+normalizePlayerName(text+" .")+" ";
+  if(name.trim().split(" ").length<2||!hay.includes(name)||!text.toLowerCase().includes(bowl.toLowerCase()))return false;
+  if(!ACCEPTS.test(text)||NOT_ACCEPTED.test(text))return false;
+  const said=HEADLINE_POS.filter(([re])=>re.test(text)).map(([,p])=>p);
+  return !said.length||said.includes(player.position); // "LB James Jones accepts…" is someone else
 }
 
 /** Skill players announced in "Invitation Accepted" posts. A post rarely gives a clean school, so these never add anyone on their own. */

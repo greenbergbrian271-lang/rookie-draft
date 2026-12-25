@@ -15,7 +15,7 @@ export async function POST(req:Request){
     if(!row)return Response.json({error:"That invitee is no longer listed."},{status:404});
     const info={name:String(row.name),position:String(row.position||""),college:String(row.college||""),via:row.via,url:row.source_url};
     if(action==="dismiss"){await saveOffList(q,draftClass,gameKey,nameKey,{...info,status:"DISMISSED"});return Response.json({ok:true,message:info.name+" left off your list."})}
-    const invite={kind:info.via==="twitter"?"twitter":"website",url:info.url,excerpt:"Accepted invite listed by the game."};
+    const invite={kind:info.via==="twitter"||info.via==="tracker"?info.via:"website",url:info.url,excerpt:info.via==="tracker"?"Accepted invite listed by an invite tracker.":"Accepted invite listed by the game."};
     if(action==="link"){
       const p=rows(await q.execute({sql:"select id,name from players where id=? and draft_class=?",args:[Number(row.match_id||0),draftClass]}))[0] as any;
       if(!p)return Response.json({error:"The matching player is no longer on your list."},{status:404});
