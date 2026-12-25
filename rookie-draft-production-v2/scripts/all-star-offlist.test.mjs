@@ -22,6 +22,8 @@ assert.equal(displayName("TJ DOTTERY"),"TJ Dottery");
 assert.equal(displayName("ISAIAH SATEGNA III"),"Isaiah Sategna III");
 assert.equal(skillPosition("WR/KR"),"WR");
 assert.equal(skillPosition("DB/S"),"");
+assert.equal(skillPosition("ER"),"");
+assert.equal(skillPosition("PT"),"");
 
 // X posts.
 const posts=parseInvitePosts("Invitation Accepted [@GoJacksFB](https://x.com/GoJacksFB) QB Chase Mason ([@Chase_Mason11](https://x.com/Chase_Mason11)) is locked in. Officially Accepted! QB Jayden Maiava from USC is headed to the 2027 Panini Senior Bowl");

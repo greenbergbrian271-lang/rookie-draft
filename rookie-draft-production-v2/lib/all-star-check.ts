@@ -60,7 +60,7 @@ export async function runAllStarCheck(requested="",opts:{dryRun?:boolean}={}){
       return {g,config,fetched:await Promise.all(sources.map(s=>readSource(s,g.legacyName)))};
     }));
     for(const {g,config,fetched} of reads){
-      const found=new Map<number,Hit>();
+      const found=new Map<number,Hit>();let newsHits=0;
       const keep=(hit:Hit)=>{const prev=found.get(hit.player.id),rank=(h:Hit)=>h.rosterKey?2:1;if(!prev||rank(hit)>=rank(prev))found.set(hit.player.id,hit)};
 
       // 1) The bowl's own player table, read row by row. 2) Any other wording on the page or X feed that names someone on the list.
@@ -68,7 +68,7 @@ export async function runAllStarCheck(requested="",opts:{dryRun?:boolean}={}){
       for(const f of fetched){
         if(f.error)continue;
         // Headlines only ever confirm someone already on the list.
-        if(f.news){for(const p of everyone){if(p.draft_class!==DRAFT_CLASS)continue;const n=f.news.find(x=>headlineAccepts(x.title,g.legacyName,p));if(n)keep({player:p,rosterKey:null,kind:"news",url:n.url,excerpt:`${n.outlet} (${n.date}): ${n.title}`})}continue}
+        if(f.news){for(const p of everyone){if(p.draft_class!==DRAFT_CLASS)continue;const n=f.news.find(x=>headlineAccepts(x.title,g.legacyName,p));if(n){newsHits++;keep({player:p,rosterKey:null,kind:"news",url:n.url,excerpt:`${n.outlet} (${n.date}): ${n.title}`})}}continue}
         // Trackers: only their player list counts, never a name in a sidebar or related story.
         if(f.source.kind==="tracker"){for(const r of parseTrackerPage(f.raw,DRAFT_CLASS))invitees.push({row:r,f});continue}
         const table=f.source.kind==="twitter"?[]:parseInviteTables(f.raw,DRAFT_CLASS),named=new Set(table.map(r=>playerNameKey(r.name)));
@@ -113,7 +113,7 @@ export async function runAllStarCheck(requested="",opts:{dryRun?:boolean}={}){
         if(!dryRun)await saveInvite(q,g.key,hit.player.id,hit);
       }
       // How many players each page actually listed, so a page that loads but yields nothing is visible instead of looking like "no new invites".
-      const sourceSummary=fetched.map(f=>{const mine=invitees.filter(x=>x.f===f);return {kind:f.source.kind,url:f.url,ok:!f.error,error:f.error,loginRequired:f.error===X_LOGIN_REQUIRED,listed:f.news?[...found.values()].filter(h=>h.kind==="news").length:mine.length,skill:mine.filter(x=>x.row.position&&x.row.position!=="?").length}});
+      const sourceSummary=fetched.map(f=>{const mine=invitees.filter(x=>x.f===f);return {kind:f.source.kind,url:f.url,ok:!f.error,error:f.error,loginRequired:f.error===X_LOGIN_REQUIRED,listed:f.news?newsHits:mine.length,skill:mine.filter(x=>x.row.position&&x.row.position!=="?").length}});
       const scan={checkedAt:now,matched:found.size,added,updated,newToList:createdIds.size,sourceSummary};
       if(!dryRun)await q.execute({sql:"insert into settings(key,value,updated_at) values(?,?,?) on conflict(key) do update set value=excluded.value,updated_at=excluded.updated_at",args:["all_star_scan_"+g.key,JSON.stringify(scan),now]});
       results.push({gameKey:g.key,name:g.name,...scan,addedPlayers,offList});

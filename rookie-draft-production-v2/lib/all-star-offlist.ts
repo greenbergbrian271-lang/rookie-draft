@@ -15,7 +15,7 @@ export type ListPlayer={id:number;name:string;position:string;college:string;dra
 export type OffListPlan={status:"ON_LIST"|"IGNORE"|"ADD"|"SKIP"|"REVIEW";playerId?:number;reason?:string};
 
 const SKILL:Record<string,string>={QB:"QB",RB:"RB",HB:"RB",TB:"RB",WR:"WR",TE:"TE",QUARTERBACK:"QB","RUNNING BACK":"RB","WIDE RECEIVER":"WR","TIGHT END":"TE"};
-const OTHER=new Set("OL OT OG OC C G T LT RT LG RG IOL DL DT DE NT NG IDL EDGE ED LB ILB OLB MLB DB CB NB S SS FS SAF K PK P LS PUNTER KICKER FB".split(" "));
+const OTHER=new Set("OL OT OG OC C G T LT RT LG RG IOL DL DT DE NT NG IDL EDGE ED ER LB ILB OLB MLB DB CB NB S SS FS SAF K PK P PT LS PUNTER KICKER FB".split(" "));
 /** QB/RB/WR/TE, "" for a position that doesn't count in fantasy, or "?" when the bowl's label isn't a position at all. */
 export function skillPosition(raw:string){
   const v=raw.trim().toUpperCase();
