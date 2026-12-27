@@ -82,7 +82,15 @@
 .root .tiles{grid-template-columns:repeat(auto-fit,minmax(178px,1fr));gap:10px}
 .root .timeline{max-height:58vh;overflow-y:auto}
 .root .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
-.root .undecided{padding:10px;margin-bottom:6px;display:flex;justify-content:space-between;gap:12px;align-items:center}
+.root .undecided{padding:0 10px 0 6px;min-height:68px;margin-bottom:6px;display:flex;gap:10px;align-items:center;overflow:hidden}
+.root .undecidedPhoto{width:60px;height:60px;flex:0 0 60px;align-self:flex-end;object-fit:cover;object-position:top center}
+.root span.undecidedPhoto{display:grid;place-items:center;width:48px;height:48px;flex-basis:48px;margin:0 6px;align-self:center;border-radius:50%;background:rgba(0,0,0,.25);font-weight:900}
+.root .undecidedWho{flex:1;min-width:0;padding:8px 0;overflow-wrap:break-word}
+/* Dark in every row, so it stays readable on any school color. */
+.root .recordButton{flex:0 0 auto;background:rgba(0,0,0,.68);border:1px solid rgba(255,255,255,.4);color:#fff}
+.root .undecidedControls{display:grid;gap:10px}
+.root .posFilter{display:flex;gap:6px;flex-wrap:wrap}
+.root .posCount{opacity:.75}
 .root .undecidedList{max-height:420px;overflow-y:auto;margin-top:12px}
 .root .warn{color:var(--yellow)}
 .root .highlight{border-color:var(--green)}
@@ -96,7 +104,8 @@
 .root .manualRow{display:grid;grid-template-columns:minmax(200px,2fr) minmax(140px,1fr) minmax(200px,2fr) auto;gap:8px;align-items:center}
 .root .reviewRow{border-top:1px solid var(--line);vertical-align:top}
 .root .handled{opacity:.6}
-@media(max-width:800px){.root .manualRow{grid-template-columns:minmax(0,1fr)}.root .timeline{max-height:none}.root .search{max-width:none}}
+@media(max-width:800px){.root .manualRow{grid-template-columns:minmax(0,1fr)}.root .timeline{max-height:none}.root .search{max-width:none}
+.root .undecidedList{max-height:none}.root .undecidedControls{position:sticky;top:-18px;z-index:2;padding:18px 0 8px;margin-top:-10px;background:var(--sidebar)}.root .posFilter{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}.root .posFilter button{padding-inline:2px;white-space:nowrap}}
 /* Phones: each player under review is a stacked card. As a table the four columns squeezed to one letter per line and pushed "Your call" off screen. */
 @media(max-width:800px){
 .root .tableScroll{overflow-x:visible}

@@ -4,8 +4,9 @@ import {Search,ClipboardList,Users,ArrowLeft,ExternalLink,CheckCircle2,AlertTria
 import styles from "./DraftDeclarationsModal.module.css";
 import {useDraftClass,setDraftClass} from "@/lib/use-draft-class";
 import {schoolStyle} from "@/lib/school-colors";
+import PlayerImage from "@/components/PlayerImage";
 
-type Player={id:string|number;name:string;position:string;college?:string;draft_class:number;scouting_status:string};
+type Player={id:string|number;name:string;position:string;college?:string;draft_class:number;scouting_status:string;headshot_url?:string|null};
 type Mode="home"|"scan"|"manual"|"undecided"|"decided"|"timeline";
 type DecidedSource={outlet:string;url:string;headline?:string};
 type Decided={playerId:number;name:string;position:string;college:string;headshotUrl?:string;jersey?:string;note?:string;toDraftClass?:number;sources?:DecidedSource[]};
@@ -34,7 +35,7 @@ function PlayerPicker({options,value,onChange}:{options:Player[];value:string;on
 export type DeclarationsStart="home"|"timeline"|"review"|"decided"|"returning"|"undecided";
 export default function DraftDeclarationsModal({open,onClose,onDone,startAt="home"}:{open:boolean;onClose:()=>void;onDone?:()=>void;startAt?:DeclarationsStart}){
  const draftClass=useDraftClass();
- const [mode,setMode]=useState<Mode>("home"),[players,setPlayers]=useState<Player[]>([]),[declared,setDeclared]=useState<Set<string>>(new Set()),[search,setSearch]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
+ const [mode,setMode]=useState<Mode>("home"),[players,setPlayers]=useState<Player[]>([]),[declared,setDeclared]=useState<Set<string>>(new Set()),[search,setSearch]=useState(""),[undecidedPos,setUndecidedPos]=useState("ALL"),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const [scope,setScope]=useState("ALL"),[phase,setPhase]=useState<"intro"|"running"|"review">("intro"),[progress,setProgress]=useState({done:0,total:0}),[scanNotes,setScanNotes]=useState<string[]>([]),[stage,setStage]=useState<"tracker"|"search">("tracker");
  const [rows,setRows]=useState<Row[]>([]),[showUndecided,setShowUndecided]=useState(false),[applying,setApplying]=useState(false),[reviewKind,setReviewKind]=useState<"scan"|"manual">("scan");
  const [overnight,setOvernight]=useState<{pending:any[];lastRun:any;inWindow:boolean;feed?:{seenAt:string|null;newSince:number};light?:any}|null>(null),[timelineSeen,setTimelineSeen]=useState<string|null>(null),[timelineFilter,setTimelineFilter]=useState<"ALL"|"DECLARED"|"RETURNING"|"AUTO">("ALL"),[fromOvernight,setFromOvernight]=useState(false),[runningNow,setRunningNow]=useState(false),[overnightMsg,setOvernightMsg]=useState("");
@@ -150,7 +151,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone,startAt="hom
  }
 
  async function load(){setBusy(true);setError("");try{const [p,t,a]=await Promise.all([fetch("/api/players",{cache:"no-store"}).then(r=>r.json()),fetch("/api/workflow-tags?tag=DECLARES",{cache:"no-store"}).then(r=>r.json()),fetch("/api/workflow-tags?tag=ALL_STAR",{cache:"no-store"}).then(r=>r.json()).catch(()=>[])]);setPlayers(Array.isArray(p)?p:[]);/* an accepted all-star invite counts as declared */setDeclared(new Set([...(Array.isArray(t)?t:[]),...(Array.isArray(a)?a:[])].map((x:any)=>String(x.playerId))))}catch{setError("Could not load players from the cloud database.")}finally{setBusy(false)}}
- useEffect(()=>{if(open){cancel.current=true;setMode("home");setSearch("");setScope("ALL");setPhase("intro");setRows([]);setScanNotes([]);setShowUndecided(false);setEntries([{playerId:"",decision:"DECLARED",source:""}]);setError("");setTrackerEdit(false);setTrackerErr("");setDecidedSearch("");setDecidedTab("DECLARED");setOtOpen(false);setDecidedMsg(null);setFromOvernight(false);setRecheck(false);setMovedTo(null);setOvernightMsg("");void load();void loadTracker();void loadPrio();
+ useEffect(()=>{if(open){cancel.current=true;setMode("home");setSearch("");setUndecidedPos("ALL");setScope("ALL");setPhase("intro");setRows([]);setScanNotes([]);setShowUndecided(false);setEntries([{playerId:"",decision:"DECLARED",source:""}]);setError("");setTrackerEdit(false);setTrackerErr("");setDecidedSearch("");setDecidedTab("DECLARED");setOtOpen(false);setDecidedMsg(null);setFromOvernight(false);setRecheck(false);setMovedTo(null);setOvernightMsg("");void load();void loadTracker();void loadPrio();
   // Opened from the Command Center: jump straight to the section that was clicked.
   void loadOvernight().then(o=>{
    if(startAt==="timeline")void openTimeline(o?.feed?.seenAt||null);
@@ -161,7 +162,7 @@ export default function DraftDeclarationsModal({open,onClose,onDone,startAt="hom
 
  const current=useMemo(()=>players.filter(p=>p.draft_class===draftClass),[players,draftClass]);
  const undecidedAll=useMemo(()=>current.filter(p=>!declared.has(String(p.id))).sort((a,b)=>a.position.localeCompare(b.position)||a.name.localeCompare(b.name)),[current,declared]);
- const undecided=useMemo(()=>undecidedAll.filter(p=>!search.trim()||norm(p.name+" "+(p.college||"")+" "+p.position).includes(norm(search))),[undecidedAll,search]);
+ const undecided=useMemo(()=>undecidedAll.filter(p=>(undecidedPos==="ALL"||p.position===undecidedPos)&&(!search.trim()||norm(p.name+" "+(p.college||"")+" "+p.position).includes(norm(search)))),[undecidedAll,search,undecidedPos]);
  const positions=useMemo(()=>Array.from(new Set(undecidedAll.map(p=>p.position))).sort(),[undecidedAll]);
  const scanTargets=useMemo(()=>undecidedAll.filter(p=>scope==="ALL"||p.position===scope),[undecidedAll,scope]);
 
@@ -409,8 +410,11 @@ export default function DraftDeclarationsModal({open,onClose,onDone,startAt="hom
    </>})()}
 
   {mode==="undecided"&&<><h3>Undecided players <span className="muted">· {undecided.length}</span></h3><p className="muted">{draftClass} players with no recorded decision.</p>
-   <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search player, position, or college…"/>
-   <div className={styles.undecidedList}>{undecided.map(p=><div key={p.id} className={"card "+styles.undecided}><div><strong>{p.name}</strong><div className={"muted "+styles.meta}>{p.position} · {p.college||"College not set"}</div></div><button className="small" onClick={()=>{setEntries([{playerId:String(p.id),decision:"DECLARED",source:""}]);setMode("manual");setPhase("intro")}}>Record decision</button></div>)}{!busy&&!undecided.length&&<p className="muted">No undecided players match.</p>}</div></>}
+   <div className={styles.undecidedControls}>
+    <div className={styles.posFilter} role="group" aria-label="Filter by position">{["ALL",...POSITIONS].map(pos=><button key={pos} type="button" aria-pressed={undecidedPos===pos} className={"small"+(undecidedPos===pos?"":" ghost")} onClick={()=>setUndecidedPos(pos)}>{pos==="ALL"?"All":pos} <span className={styles.posCount}>{pos==="ALL"?undecidedAll.length:undecidedAll.filter(p=>p.position===pos).length}</span></button>)}</div>
+    <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search player, position, or college…"/>
+   </div>
+   <div className={styles.undecidedList}>{undecided.map(p=><div key={p.id} className={"card "+styles.undecided} style={schoolStyle(p.college)}><PlayerImage player={p} className={styles.undecidedPhoto} initialsClassName={styles.undecidedPhoto}/><div className={styles.undecidedWho}><strong>{p.name}</strong><div className={styles.meta}>{p.position} · {p.college||"College not set"}</div></div><button className={"small "+styles.recordButton} onClick={()=>{setEntries([{playerId:String(p.id),decision:"DECLARED",source:""}]);setMode("manual");setPhase("intro")}}>Record decision</button></div>)}{!busy&&!undecided.length&&<p className="muted">No undecided players match.</p>}</div></>}
 
   {mode==="decided"&&(()=>{
    const full=decidedTab==="DECLARED"?decided.declared:decided.returning;
