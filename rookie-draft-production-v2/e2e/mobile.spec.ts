@@ -75,6 +75,7 @@ test("iPhone: undecided players show school colors and photos, and filter by pos
   await page.screenshot({path:test.info().outputPath("undecided-scrolled.png")});
   await rb.click();
   await expect(rb).toHaveAttribute("aria-pressed","true");
+  await expect(rb).toHaveCSS("background-color","rgb(32, 206, 183)"); // --pos-rb
   await expect(record).toHaveCount(2);
   const row=dialog.getByText("Dante Fixture").locator("../..");
   await expect(row).toHaveCSS("background-color","rgb(191, 87, 0)");
