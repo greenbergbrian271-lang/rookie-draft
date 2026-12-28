@@ -59,13 +59,13 @@ test("iPhone: undecided players show school colors and photos, and filter by pos
   await page.route("https://photos.test/**",r=>r.fulfill({contentType:"image/png",body:png}));
   const make=(id:number,name:string,position:string,college:string,photo=true)=>({id,name,position,college,draft_class:2027,scouting_status:"TO_SCOUT",watch_order:id,headshot_url:photo?`https://photos.test/${id}.png`:null});
   const extra=Array.from({length:20},(_,i)=>make(950+i,`Sample Receiver ${i+1}`,"WR",["Oregon","LSU","Miami (FL)","San Diego State"][i%4]));
-  await page.route("**/api/players",r=>r.fulfill({json:[make(901,"Alonzo Testwell-Longname III","QB","UCF"),make(902,"Dante Fixture","RB","Texas"),make(903,"Reed Mockridge","RB","Auburn",false),...extra]}));
+  await page.route("**/api/players",r=>r.fulfill({json:[make(901,"Alonzo Testwell-Longname III","QB","UCF"),make(902,"Dante Fixture","RB","Texas"),make(903,"Reed Mockridge","RB","Auburn",false),make(904,"Aaron Laterpick","RB","Duke"),...extra]}));
   await page.route("**/api/workflow-tags*",r=>r.fulfill({json:[]}));
   await page.route("**/api/draft-declarations/decided*",r=>r.fulfill({json:{declared:[],returning:[]}}));
   await page.goto("/");
   await page.getByRole("button",{name:/^Undecided/}).click();
   const dialog=page.getByRole("dialog",{name:"Draft Declarations"}),record=dialog.getByRole("button",{name:"Record decision"});
-  await expect(record).toHaveCount(23);
+  await expect(record).toHaveCount(24);
   await page.screenshot({path:test.info().outputPath("undecided-all.png")});
   expect(await dialog.evaluate(d=>{const p=d.firstElementChild!;return p.scrollWidth-p.clientWidth})).toBeLessThanOrEqual(1);
   // The filter stays on screen at the bottom of a long list.
@@ -76,10 +76,15 @@ test("iPhone: undecided players show school colors and photos, and filter by pos
   await rb.click();
   await expect(rb).toHaveAttribute("aria-pressed","true");
   await expect(rb).toHaveCSS("background-color","rgb(32, 206, 183)"); // --pos-rb
-  await expect(record).toHaveCount(2);
+  await expect(record).toHaveCount(3);
   const row=dialog.getByText("Dante Fixture").locator("../..");
   await expect(row).toHaveCSS("background-color","rgb(191, 87, 0)");
   await expect(row.locator("img")).toHaveAttribute("src","https://photos.test/902.png");
+  // Players to Scout order first (watch order 902 before 903), then A–Z on request.
+  const names=()=>dialog.locator("strong").filter({hasText:/Fixture|Mockridge|Aaron/}).allTextContents();
+  expect(await names()).toEqual(["Dante Fixture","Reed Mockridge","Aaron Laterpick"]);
+  await dialog.getByRole("button",{name:"A–Z"}).click();
+  expect(await names()).toEqual(["Aaron Laterpick","Dante Fixture","Reed Mockridge"]);
   await expect(dialog.getByText("RM",{exact:true})).toBeVisible(); // no photo: initials
   await page.screenshot({path:test.info().outputPath("undecided-rb.png")});
 });

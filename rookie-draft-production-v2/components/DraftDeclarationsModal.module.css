@@ -89,6 +89,7 @@
 /* Dark in every row, so it stays readable on any school color. */
 .root .recordButton{flex:0 0 auto;background:rgba(0,0,0,.68);border:1px solid rgba(255,255,255,.4);color:#fff}
 .root .undecidedControls{display:grid;gap:10px}
+.root .sortRow{display:flex;gap:6px;align-items:center;margin:0 0 12px}
 .root .posFilter{display:flex;gap:6px;flex-wrap:wrap}
 .root .posCount{opacity:.75}
 /* Site position colors: tinted when off, filled when picked. */
