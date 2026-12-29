@@ -1,5 +1,6 @@
 import {test,expect} from "@playwright/test";
 import {mockApi,signIn} from "./fixtures";
+import {openArchive} from "./archive";
 
 test("iPhone: toolbar search opens and finds a player",async({page})=>{
   await mockApi(page);await signIn(page);
@@ -87,4 +88,21 @@ test("iPhone: undecided players show school colors and photos, and filter by pos
   expect(await names()).toEqual(["Aaron Laterpick","Dante Fixture","Reed Mockridge"]);
   await expect(dialog.getByText("RM",{exact:true})).toBeVisible(); // no photo: initials
   await page.screenshot({path:test.info().outputPath("undecided-rb.png")});
+});
+
+test("iPhone: a past year has the same menus and every page fits the screen",async({page})=>{
+  await openArchive(page,2024);
+  await page.goto("/final-draft-board");
+  for(const name of ["Evaluate","Draft","In-Season Management","Data & Settings"])await expect(page.getByRole("button",{name,exact:true})).toBeInViewport({ratio:1});
+  await page.screenshot({path:test.info().outputPath("archive-board.png")});
+  await page.getByRole("button",{name:"Scouting Tools"}).click();
+  await page.screenshot({path:test.info().outputPath("archive-tools.png")});
+  for(const [link,url] of [["Scouting",/\/scouting$/],["Players to Scout",/players-to-scout/],["Game Notes",/game-notes/],["Watch List",/watch-list/]] as const){
+    await page.locator(".nav-mobile-btn").first().click();
+    await page.getByRole("menuitem",{name:link,exact:true}).click();
+    await expect(page).toHaveURL(url);
+    await expect(page.locator(".historical-source-label")).toHaveText("2024 archive · view only");
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)).toBeLessThanOrEqual(1);
+    await page.screenshot({path:test.info().outputPath("archive-"+link.replace(/ /g,"-")+".png")});
+  }
 });

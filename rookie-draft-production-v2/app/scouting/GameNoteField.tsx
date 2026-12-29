@@ -1,5 +1,6 @@
 "use client";
 import {memo,useEffect,useRef,useState} from "react";
+import {useReadOnly} from "./read-only";
 
 /**
  * Typing-lag fix for the Scouting game log.
@@ -13,7 +14,12 @@ import {memo,useEffect,useRef,useState} from "react";
  */
 type FieldProps={value:string;onCommit:(v:string)=>void;as?:"input"|"textarea";placeholder?:string};
 
-function GameNoteFieldBase({value,onCommit,as="textarea",placeholder}:FieldProps){
+function GameNoteFieldBase(props:FieldProps){
+  // Past years: show the whole note as text, so a long one can be read and copied without a box to scroll inside.
+  if(useReadOnly())return props.as==="input"?<strong className="qb-game-note-label">{props.value||"Scouting note"}</strong>:<div className="qb-game-note-text">{props.value||"—"}</div>;
+  return <EditableNoteField {...props}/>;
+}
+function EditableNoteField({value,onCommit,as="textarea",placeholder}:FieldProps){
   const [text,setText]=useState(value);
   const focused=useRef(false);
   const live=useRef({text:value,saved:value,onCommit});

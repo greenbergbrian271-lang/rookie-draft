@@ -159,7 +159,7 @@ export default function GlobalPlayerSearch(){
         :!results.length?<div className="gps-empty">No players match “{q}”.</div>
         :results.map((r,i)=>{
           const p=r.player as any,isCollege=r.kind==="college";
-          const meta=isCollege?[p.position,p.college,String(p.draft_class)+(p.draft_class===draftClass?" · Active":"")].filter(Boolean).join(" · "):[p.position,p.team||"FA",p.leagues?.length?"Yours: "+(p.leagues.length===1?p.leagues[0]:p.leagues.length+" leagues"):p.college].filter(Boolean).join(" · ");
+          const meta=isCollege?[p.position,p.college,String(p.draft_class)+(p.draft_class===activeDraftClass?" · Active":"")].filter(Boolean).join(" · "):[p.position,p.team||"FA",p.leagues?.length?"Yours: "+(p.leagues.length===1?p.leagues[0]:p.leagues.length+" leagues"):p.college].filter(Boolean).join(" · ");
           return <button type="button" key={(isCollege?"c":"n")+p.id} id={`gps-r-${i}`} data-index={i} role="option" aria-selected={i===active} className={"gps-row"+(i===active?" active":"")} onMouseEnter={()=>setActive(i)} onClick={()=>choose(r)}>
             {isCollege?<Photo urls={[p.headshot_url,filled[p.id]]} name={p.name}/>:<Photo urls={[p.headshot,p.headshotFallback]} name={p.name}/>}
             <span className="gps-text"><strong>{p.name}</strong><small>{meta}</small></span>

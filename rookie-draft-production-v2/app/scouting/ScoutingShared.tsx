@@ -1,4 +1,5 @@
 "use client";
+import {useReadOnly} from "./read-only";
 import {useEffect,useMemo,useRef,useState} from "react";
 import PlayerName from "@/components/PlayerName";
 import PlayerImage from "@/components/PlayerImage";
@@ -101,10 +102,10 @@ export function useDraftFeed(draftClass=2027,glossary:any[][]=[]){
 }
 export function useDraftPicks(){return useDraftFeed().picks}
 export function GradeSlider({value,onCommit,className,style}:{value:number;onCommit:(value:number)=>void|Promise<any>;className?:string;style?:React.CSSProperties}){
-  const [draft,setDraft]=useState(value),current=useRef(value),committed=useRef(value),interacting=useRef(false);
+  const [draft,setDraft]=useState(value),current=useRef(value),committed=useRef(value),interacting=useRef(false),readOnly=useReadOnly();
   useEffect(()=>{if(!interacting.current){current.current=value;committed.current=value;setDraft(value)}},[value]);
   const commit=()=>{const next=current.current;interacting.current=false;if(next!==committed.current){committed.current=next;void onCommit(next)}};
-  return <input className={className} style={style} type="range" min="0" max="100" step=".25" value={draft}
+  return <input className={className} style={style} type="range" min="0" max="100" step=".25" value={draft} disabled={readOnly}
     onPointerDown={()=>{interacting.current=true}}
     onChange={e=>{const next=Number(e.currentTarget.value);current.current=next;setDraft(next)}}
     onPointerUp={commit} onPointerCancel={commit} onKeyUp={commit} onBlur={commit}/>;
@@ -198,22 +199,22 @@ function SourceTag({source}:{source:string}){
 }
 
 export function ConstrainedField({label,value,options,onCommit,source="Scout"}:{label:string,value:string,options:readonly string[],onCommit:(v:string)=>void|Promise<any>,source?:string}){
-  const [typing,setTyping]=useState(false);
+  const [typing,setTyping]=useState(false),readOnly=useReadOnly();
   const old=OLD_PROJECTIONS.includes(value)&&!options.includes(value),custom=Boolean(value)&&!old&&!options.includes(value),other=typing||custom;
   return <label className="qb-field"><span>{label}<SourceTag source={source}/></span><div className="qb-constrained">
-    <select value={other?"Other":value} onChange={e=>{const v=e.target.value;if(v==="Other"){setTyping(true);return}setTyping(false);void onCommit(v)}}>
+    <select disabled={readOnly} value={other?"Other":value} onChange={e=>{const v=e.target.value;if(v==="Other"){setTyping(true);return}setTyping(false);void onCommit(v)}}>
       <option value="">Select…</option>{options.map(x=><option key={x}>{x}</option>)}{old&&<option value={value}>{value} (old label)</option>}<option>Other</option>
     </select>
-    {other&&<input key={custom?value:"new"} defaultValue={custom?value:""} autoFocus={typing} onBlur={e=>{const v=e.target.value.trim();setTyping(false);if(v!==(custom?value:""))void onCommit(v)}} placeholder={"Other "+label.toLowerCase()+"…"}/>}
+    {other&&<input key={custom?value:"new"} defaultValue={custom?value:""} readOnly={readOnly} autoFocus={typing} onBlur={e=>{const v=e.target.value.trim();setTyping(false);if(v!==(custom?value:""))void onCommit(v)}} placeholder={"Other "+label.toLowerCase()+"…"}/>}
   </div></label>;
 }
 
 export function MultiSelectField({label,value,options,onCommit,source="Scout"}:{label:string,value:any,options:readonly string[],onCommit:(v:string)=>void|Promise<any>,source?:string}){
-  const [open,setOpen]=useState(false);
+  const [open,setOpen]=useState(false),readOnly=useReadOnly();
   const selected=useMemo(()=>splitMulti(value),[value]);
   const toggle=(option:string)=>{const next=selected.includes(option)?selected.filter(x=>x!==option):[...selected,option];onCommit(next.join(" | "))};
   return <label className="qb-field qb-multi-field"><span>{label}<SourceTag source={source}/></span><div className="qb-multi-select">
-    <button type="button" className="qb-multi-trigger" onClick={e=>{e.preventDefault();setOpen(x=>!x)}}>{selected.length?selected.join(", "):"Select…"}<b>▾</b></button>
+    <button type="button" className="qb-multi-trigger" disabled={readOnly} onClick={e=>{e.preventDefault();setOpen(x=>!x)}}>{selected.length?selected.join(", "):"Select…"}<b>▾</b></button>
     {open&&<div className="qb-multi-menu">{options.map(option=><button type="button" key={option} className={selected.includes(option)?"selected":""} onClick={e=>{e.preventDefault();toggle(option)}}><span>{selected.includes(option)?"✓":""}</span>{option}</button>)}</div>}
   </div></label>
 }
@@ -245,8 +246,8 @@ export function earlyDeclareStatus(classLabel:any,override:any){
   return {yes:false,source:"unknown" as const,classLabel:label};
 }
 export function EarlyDeclareField({classLabel,value,onCommit}:{classLabel:any,value:any,onCommit:(v:string)=>void|Promise<any>}){
-  const status=earlyDeclareStatus(classLabel,value);
-  return <label className="qb-field"><span>Early Declare<em>Scout</em></span><div className="rb-early-control"><select value={String(value||"Auto")} onChange={e=>onCommit(e.target.value==="Auto"?"":e.target.value)}><option>Auto</option><option>Yes</option><option>No</option></select><small>{status.source==="auto"?"Auto · "+(status.classLabel||"class")+" → "+(status.yes?"Yes":"No"):status.source==="override"?"Override · "+(status.yes?"Yes":"No"):"Auto · Class unavailable"}</small></div></label>
+  const status=earlyDeclareStatus(classLabel,value),readOnly=useReadOnly();
+  return <label className="qb-field"><span>Early Declare<em>Scout</em></span><div className="rb-early-control"><select disabled={readOnly} value={String(value||"Auto")} onChange={e=>onCommit(e.target.value==="Auto"?"":e.target.value)}><option>Auto</option><option>Yes</option><option>No</option></select><small>{status.source==="auto"?"Auto · "+(status.classLabel||"class")+" → "+(status.yes?"Yes":"No"):status.source==="override"?"Override · "+(status.yes?"Yes":"No"):"Auto · Class unavailable"}</small></div></label>
 }
 export function DataFreshness({label,value}:{label:string,value:any}){
   const raw=String(value??"").trim();if(!raw)return null;

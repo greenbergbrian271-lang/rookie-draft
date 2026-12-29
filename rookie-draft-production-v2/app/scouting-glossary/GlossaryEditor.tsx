@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useMemo,useState} from "react";
+import {useDraftClassState} from "@/lib/use-draft-class";
 
 type Column="A"|"B";
 type CustomRow={id:string;scope:string;category:string;value:string;kind:"setting"|"definition";createdAt?:string};
@@ -46,6 +47,7 @@ function fieldKind(value:string,formula?:string){if(formula)return "Calculated";
 function rowScope(rowNumber:number){return DATA_SCOPES.find(s=>rowNumber>=s.start&&rowNumber<=s.end)?.key||"archetypes"}
 
 export default function GlossaryEditor(){
+  const {draftClass,activeDraftClass,isLocked}=useDraftClassState();
   const [rows,setRows]=useState<any[][]>([]),[formulaRefs,setFormulaRefs]=useState<Record<string,string>>({}),[customRows,setCustomRows]=useState<CustomRow[]>([]),[hiddenRows,setHiddenRows]=useState<number[]>([]);
   const [query,setQuery]=useState(""),[scope,setScope]=useState("all"),[status,setStatus]=useState<"loading"|"saved"|"saving"|"error">("loading"),[error,setError]=useState("");
   const [addOpen,setAddOpen]=useState(false),[addScope,setAddScope]=useState("general"),[addKind,setAddKind]=useState<"setting"|"definition">("setting"),[addCategory,setAddCategory]=useState(""),[addValue,setAddValue]=useState("");
@@ -72,6 +74,7 @@ export default function GlossaryEditor(){
   },[rows,customRows,hiddenRows,query,scope,activeScope]);
 
   async function request(body:any){
+    if(isLocked)return false;
     setStatus("saving");setError("");
     try{
       const r=await fetch("/api/scouting-glossary",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}),j=await r.json() as Payload;
@@ -118,13 +121,14 @@ export default function GlossaryEditor(){
   }
 
   const editableCount=displayItems.filter(item=>item.kind==="custom"||!structural(item.row,item.rowNumber)).length;
-  return <div className="glossary-editor">
+  return <div className={"glossary-editor"+(isLocked?" is-locked":"")}>
+    {isLocked&&<div className="notice"><b>View only.</b> These are the current {activeDraftClass} settings; {draftClass} grades were saved as they were and never recalculate. Switch to {activeDraftClass} to edit.</div>}
     <div className="glossary-controls">
       <div className="glossary-search-wrap"><span aria-hidden="true">⌕</span><input aria-label="Search scouting glossary" placeholder="Search categories or definitions…" value={query} onChange={e=>setQuery(e.target.value)}/>{query&&<button className="glossary-clear" onClick={()=>setQuery("")} aria-label="Clear search">×</button>}</div>
       <div className="glossary-control-actions">
-        {hiddenRows.length>0&&<button className="glossary-restore-trigger" onClick={()=>setRestoreOpen(true)}>Deleted <b>{hiddenRows.length}</b></button>}
-        <button className="glossary-add-row" onClick={openAdd}><span>＋</span> Add row</button>
-        <div className={`glossary-save-state is-${status}`}><i/>{status==="loading"?"Loading":status==="saving"?"Saving changes":status==="error"?"Save error":"All changes saved"}</div>
+        {!isLocked&&hiddenRows.length>0&&<button className="glossary-restore-trigger" onClick={()=>setRestoreOpen(true)}>Deleted <b>{hiddenRows.length}</b></button>}
+        {!isLocked&&<button className="glossary-add-row" onClick={openAdd}><span>＋</span> Add row</button>}
+        <div className={`glossary-save-state is-${status}`}><i/>{status==="loading"?"Loading":status==="saving"?"Saving changes":status==="error"?"Save error":isLocked?"View only":"All changes saved"}</div>
       </div>
     </div>
     <div className="glossary-scope-tabs" role="tablist" aria-label="Glossary sections">{SCOPES.map(s=><button key={s.key} className={scope===s.key?"active":""} onClick={()=>setScope(s.key)}>{s.label}</button>)}</div>
@@ -133,7 +137,7 @@ export default function GlossaryEditor(){
     <div className="glossary-table-shell">
       <table className="glossary-table" aria-label="Scouting Glossary">
         <thead><tr><th>Category</th><th>Guidance / Setting</th></tr></thead>
-        <tbody>{displayItems.map((item:any)=>{
+        <tbody inert={isLocked}>{displayItems.map((item:any)=>{
           if(item.kind==="custom"){
             const custom=item.custom as CustomRow;
             return <tr key={custom.id} className="glossary-data-row glossary-custom-row"><td className="glossary-category-cell"><div className="glossary-field-meta"><span>Custom {custom.kind}</span></div><input className="glossary-category-input" value={custom.category} onChange={e=>updateCustomLocal(custom.id,"A",e.target.value)} onBlur={e=>saveCustom(custom.id,"A",e.target.value)} onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur()}}/><button className="glossary-row-delete" aria-label={`Delete ${custom.category}`} title="Delete row" onClick={()=>setDeleteTarget({kind:"custom",id:custom.id,label:custom.category})}>×</button></td><td className={`glossary-value-cell kind-${custom.kind}`}>{customValueEditor(custom)}</td></tr>;

@@ -1,14 +1,14 @@
 "use client";
 import {useEffect,useState} from "react";
 import Link from "next/link";
-import {useDraftClass} from "@/lib/use-draft-class";
+import {useDraftClassState} from "@/lib/use-draft-class";
 import DataSourcesPanel from "@/components/DataSourcesPanel";
 
 const tone=(s:string)=>s==="error"?"#ff8291":s==="warning"?"#ffd166":"var(--green)";
 const fmt=(v:any)=>v==null?"—":String(v);
 
 export default function Page(){
-  const draftClass=useDraftClass(),[health,setHealth]=useState<any>(null),[audit,setAudit]=useState<any[]>([]),[loading,setLoading]=useState(true),[msg,setMsg]=useState(""),[season,setSeason]=useState("");
+  const {draftClass,isLocked}=useDraftClassState(),[health,setHealth]=useState<any>(null),[audit,setAudit]=useState<any[]>([]),[loading,setLoading]=useState(true),[msg,setMsg]=useState(""),[season,setSeason]=useState("");
   async function load(deep=false){
     setLoading(true);setMsg("");
     try{
@@ -65,8 +65,8 @@ export default function Page(){
       </div>
       <div className="card"><span className="ey">CLASS CONTEXT</span><h2>Draft Class vs Stat Season</h2><p className="muted">These are separate backend concepts. Scouting for a class uses the explicitly assigned completed analysis season.</p>
         <label style={{display:"grid",gap:7,marginTop:14}}>Draft Class<input value={draftClass} readOnly/></label>
-        <label style={{display:"grid",gap:7,marginTop:10}}>Analysis Stat Season<input type="number" min="2000" max="2100" value={season} onChange={e=>setSeason(e.target.value)} placeholder="Unassigned"/></label>
-        <button style={{marginTop:12}} onClick={saveSeason}>Save Mapping</button>
+        <label style={{display:"grid",gap:7,marginTop:10}}>Analysis Stat Season<input type="number" min="2000" max="2100" disabled={isLocked} value={season} onChange={e=>setSeason(e.target.value)} placeholder="Unassigned"/></label>
+        <button style={{marginTop:12}} disabled={isLocked} onClick={saveSeason}>{isLocked?`${draftClass} is locked`:"Save Mapping"}</button>
         <div className="notice" style={{marginTop:14}}><b>Active PFF seasons</b><div style={{marginTop:5}}>{health?.activeSeasons?.length?health.activeSeasons.join(", "):"No active PFF dataset"}</div></div>
       </div>
     </div>

@@ -540,7 +540,7 @@
   .prior-year-lookback-toggle>b{white-space:normal;text-align:right}
 }
 
-.historical-source-bar{gap:0!important}.historical-source-control{display:inline-flex;align-items:stretch;overflow:hidden;border:1px solid var(--line-strong);border-radius:999px;background:var(--sidebar);box-shadow:inset 0 1px 0 rgba(255,255,255,.035)}.historical-source-label,.historical-source-link{display:inline-flex;align-items:center;min-height:32px;padding:0 12px;font-size:11px;font-weight:850;line-height:1}.historical-source-label{color:#d6e4f6}.historical-source-link{border-left:1px solid var(--line-strong);color:#9fc4ee;text-decoration:none;transition:background .15s,color .15s}.historical-source-link:hover{background:var(--surface-hover);color:#fff}@media(max-width:620px){.historical-source-control{max-width:100%;border-radius:var(--radius-md);flex-wrap:wrap}.historical-source-label,.historical-source-link{min-height:30px}.historical-source-link{border-left:0;border-top:1px solid var(--line-strong);width:100%}}
+.historical-source-control{display:inline-flex;align-items:stretch;overflow:hidden;border:1px solid var(--line-strong);border-radius:999px;background:var(--sidebar);box-shadow:inset 0 1px 0 rgba(255,255,255,.035)}.historical-source-label,.historical-source-link{display:inline-flex;align-items:center;min-height:32px;padding:0 12px;font-size:11px;font-weight:850;line-height:1}.historical-source-label{color:#d6e4f6}.historical-source-link{border-left:1px solid var(--line-strong);color:#9fc4ee;text-decoration:none;transition:background .15s,color .15s}.historical-source-link:hover{background:var(--surface-hover);color:#fff}@media(max-width:620px){.historical-source-control{max-width:100%;border-radius:var(--radius-md);flex-wrap:wrap}.historical-source-label,.historical-source-link{min-height:30px}.historical-source-link{border-left:0;border-top:1px solid var(--line-strong);width:100%}}
 
 
 /* Universal scouting game-log minimization */
@@ -651,7 +651,7 @@
 .tool-spaced-top-lg{margin-top:16px}
 .tool-full-width-top{margin-top:12px;width:100%}
 .tool-actions-spaced{margin-top:12px}
-@media(max-width:800px){.tool-menubar{padding:var(--space-2) 10px}.historical-source-control{align-items:flex-start;flex-direction:column;gap:6px}}
+@media(max-width:800px){.tool-menubar{padding:var(--space-2) 10px}.historical-source-bar{padding:6px 10px}}
 
 
 /* X (Twitter) search links on player cards */
@@ -1022,3 +1022,11 @@ body.scouting-compact-tabs .qb-prospect-rail{top:100px;max-height:calc(100vh - 1
 @media(max-width:800px){.side-by-side{grid-template-columns:minmax(0,1fr)}.stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dialog-backdrop{padding:8px}.dialog-panel{padding:16px;max-height:94vh}}
 /* Keeps the dropdowns level whether or not a field has a source tag. */
 .qb-field>span{min-height:22px;align-items:center}
+
+/* Past years: the normal toolbar stays, with a slim strip under it saying which archive this is. */
+.historical-source-bar{border-bottom:1px solid var(--line);background:var(--sidebar)}
+.historical-source-control{display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:var(--space-3);border:0;border-radius:0;background:none;box-shadow:none;overflow:visible}
+.historical-source-label,.historical-source-link{width:auto;padding:0;gap:6px;min-height:28px;border:0;font-size:12px;white-space:nowrap}
+.tool-dropdown .tool-dropdown-action:disabled{opacity:.5;cursor:not-allowed}
+.tool-dropdown .tool-dropdown-action:disabled:hover{background:transparent;color:#c9d8ec}
+.glossary-editor.is-locked :is(.glossary-row-delete,.glossary-section-delete){display:none}
