@@ -3,6 +3,7 @@
 import {grade2} from "@/lib/format-number";
 import {useEffect,useMemo,useState} from "react";
 import RankingBoard,{BoardStyles,posClass,type BoardColumn,type BoardRow} from "@/components/RankingBoard";
+import {provisionalNote} from "@/lib/final-board";
 import {useDraftClass} from "@/lib/use-draft-class";
 
 type Pos="QB"|"RB"|"WR"|"TE";
@@ -21,6 +22,8 @@ type GradeRow={
   gradeSource:"Pre-Draft"|"Final";
   draftResult?:string|null;
   draftTeam?:string|null;
+  scoutingGradeOrigin?:string;
+  hasFilmGrade?:boolean;
 };
 type HandcuffItem={slot:string;name:string;team?:string};
 type RosterView={key:string;label:string;startingCoverage?:HandcuffItem[];benchCoverage?:HandcuffItem[];bonus?:HandcuffItem[]};
@@ -225,7 +228,7 @@ export default function Page(){
     {error&&<div className="board-error">{error}</div>}
 
     <RankingBoard
-      rows={visible.map(row=>({...row,key:String(row.id),rank:row.overallRank,grade:row.boardGrade,detail:row.gradeSource==="Final"?row.draftResult:null}))}
+      rows={visible.map(row=>({...row,key:String(row.id),rank:row.overallRank,grade:row.boardGrade,detail:row.gradeSource==="Final"?row.draftResult:null,provisional:provisionalNote(row)}))}
       columns={columns} eyebrow={activeView.label} title={draftClass+" Big Board"} compactTiers={compactTiers} loading={loading}
       tierNote={`Auto tiers · new tier at a ${TIER_GAP}+ point drop · tiers over ${MAX_TIER_SIZE} split at their biggest drop`}
       empty="No scouting-tab prospects match this filter."

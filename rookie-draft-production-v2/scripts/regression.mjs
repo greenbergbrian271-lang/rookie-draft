@@ -74,6 +74,8 @@ const checks=[
   ["components/NextInQueueSection.tsx",/Next in Queue by Position/,"homepage next-in-queue section"],
   ["app/page.tsx",/NextInQueueSection/,"homepage renders next-in-queue section"],
   ["app/page.tsx",/Refresh Schedule/,"homepage has live schedule refresh control"],
+  ["app/page.tsx",/"\/api\/player-media\/jerseys",\{method:"POST"\}/,"homepage Refresh fills in missing jersey numbers"],
+  ["app/api/cron/college-football-weekly/route.ts",/fillMissingJerseys/,"weekly schedule job fills in missing jersey numbers"],
   ["app/api/college-football/route.ts",/fresh\?\[\]:\(await cacheGet/,"college-football refresh bypasses schedule cache"],
   ["app/api/college-football/route.ts",/rankings=fresh\?\[\]:\(await cacheGet/,"college-football refresh bypasses rankings cache"],
   ["components/PlayerProfile.tsx",/Timeline/,"prospect timeline tab"],

@@ -1,3 +1,4 @@
+import { footballSeasonYear } from "@/lib/season-dates";
 import { isMineRoster, nflPlayersCached, playerName, sleeper } from "@/lib/in-season-leagues";
 import { getNflSchedule } from "@/lib/espn-nfl-schedule";
 import { getWeekProjections, projectPoints } from "@/lib/sleeper-projections";
@@ -40,7 +41,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const state = await sleeper<any>("/state/nfl", false).catch(() => null);
   const week = Number(state?.week || 0);
-  const season = String(state?.league_season || state?.season || "2026");
+  const season = String(state?.league_season || state?.season || footballSeasonYear());
   if (!week) return Response.json({ error: "Sleeper did not report the current week." }, { status: 502 });
 
   if (url.searchParams.get("list") === "1") {

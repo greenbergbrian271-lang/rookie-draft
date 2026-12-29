@@ -1,5 +1,5 @@
 import {test,expect} from "@playwright/test";
-import {mockApi,signIn} from "./fixtures";
+import {BOARD,mockApi,signIn} from "./fixtures";
 import {ARCHIVE,openArchive} from "./archive";
 
 test("iPhone: toolbar search opens and finds a player",async({page})=>{
@@ -144,4 +144,16 @@ test("iPhone: Historical Rankings keeps 3-digit ranks on one line, tiers by grad
   expect(colours).toBe(3);
   // a player whose photo can't be loaded shows his school's logo, not initials
   await expect(page.locator("img[data-school-logo]")).toHaveCount(1);
+});
+
+test("a stand-in scouting grade is tagged Provisional, and tapping the tag explains it",async({page})=>{
+  await mockApi(page);await signIn(page);
+  const rows=BOARD.rows.map((row:any,i:number)=>i===1?{...row,gamesWatched:0,scoutingGradeOrigin:"NO_GAMES_MODEL_FALLBACK",hasFilmGrade:false}:row);
+  await page.route("**/api/final-board/live*",r=>r.fulfill({json:{...BOARD,rows}}));
+  await page.goto("/final-draft-board");
+  const tag=page.getByRole("button",{name:"Provisional",exact:true});
+  await expect(tag).toHaveCount(1);
+  await tag.click();
+  await expect(page.getByText(/average of his Production and Analytical Grades/)).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
 });

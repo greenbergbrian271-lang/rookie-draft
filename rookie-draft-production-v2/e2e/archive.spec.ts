@@ -55,7 +55,7 @@ test("past-year homepage asks for that class's own season and offers no edits",a
   page.on("request",r=>{const u=new URL(r.url());if(u.pathname==="/api/college-football")starts.push(u.searchParams.get("start")||"")});
   await page.goto("/");
   await expect(page.getByText("2023 college season, with the 2024 class. View only.")).toBeVisible();
-  await expect.poll(()=>starts).toContain("20230902");
+  await expect.poll(()=>starts).toContain("20230830");
   await expect(page.getByRole("button",{name:/Watch Now|Watch Later/})).toHaveCount(0);
   expect(calls.filter(c=>c.method!=="GET")).toEqual([]);
 });

@@ -1,4 +1,5 @@
 import {cacheGet,cacheSetStrict} from "@/lib/cache";
+import {cfbSeasonThursdays,footballSeasonYear} from "@/lib/season-dates";
 const ESPN_SCORE="https://site.web.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard",ESPN_RANK="https://site.api.espn.com/apis/site/v2/sports/football/college-football/rankings";
 export const ymd=(d:Date)=>d.toISOString().slice(0,10).replace(/-/g,"");
 // Kickoff times and rankings move during the week, so anything that is not already in the past is cached briefly.
@@ -19,7 +20,7 @@ export async function syncDates(dates:string[],fresh=false){
  const seen=new Set<string>();return groups.flat().filter((event:any)=>event?.id&&!seen.has(String(event.id))&&!!seen.add(String(event.id)));
 }
 export async function syncRange(start:Date,end:Date){const events:any[]=[];for(let d=new Date(start);d<=end;d=new Date(d.getTime()+86400000)){const day=ymd(d),dayEvents=await eventsForDay(day);events.push(...dayEvents);await cacheSetStrict("cfb:schedule:day:"+day,dayEvents,ttlForDay(day))}const seen=new Set<string>(),unique=events.filter(e=>!seen.has(String(e.id))&&!!seen.add(String(e.id)));await cacheSetStrict("cfb:schedule:"+ymd(start)+":"+ymd(end),unique,ymd(end)<todayEt()?PAST_TTL:UPCOMING_TTL);return unique}
-export async function syncFullSeason(){let total=0;for(let start=new Date(Date.UTC(2026,7,27,16));start<=new Date(Date.UTC(2026,11,17,16));start=new Date(start.getTime()+7*86400000)){const end=new Date(start);end.setUTCDate(start.getUTCDate()+4);total+=(await syncRange(start,end)).length}await saveRankings();return {events:total}}
+export async function syncFullSeason(){const {first,last}=cfbSeasonThursdays(footballSeasonYear());let total=0;for(let start=first;start<=last;start=new Date(start.getTime()+7*86400000)){const end=new Date(start);end.setUTCDate(start.getUTCDate()+4);total+=(await syncRange(start,end)).length}await saveRankings();return {events:total}}
 export async function syncUpcomingWeek(){const {start,end}=nextFootballWeek(),events=await syncRange(start,end);await saveRankings();return {events:events.length,start:ymd(start),end:ymd(end)}}
 
 // ---- Refresh helpers (homepage Refresh Schedule + the global platform refresh button) ----

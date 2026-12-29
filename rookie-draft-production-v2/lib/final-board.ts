@@ -5,7 +5,14 @@ export type FinalBoardGradeRow={
   id:string|number;name:string;position:FinalBoardPos;college?:string;draft_class:number;scouting_status:string;
   headshot_url?:string;scoutingGrade:number|null;preDraftGrade:number|null;finalGrade:number|null;authoritativeGrade:number|null;
   gradeSource:"Pre-Draft"|"Final";draftResult?:string|null;draftTeam?:string|null;
+  scoutingGradeOrigin?:string;hasFilmGrade?:boolean;
 };
+/** Why a player's scouting grade is a stand-in from his stats, or null when it is a real film grade. */
+export function provisionalNote(row:Pick<FinalBoardGradeRow,"position"|"scoutingGradeOrigin"|"hasFilmGrade">):string|null{
+  if(!String(row.scoutingGradeOrigin||"").startsWith("NO_GAMES_"))return null;
+  const source=row.position==="QB"?"his Analytical Grade":"the average of his Production and Analytical Grades";
+  return "Scouting grade is "+source+", not film. "+(row.hasFilmGrade?"Your film grades are in; log a game to use them.":"Log a game and enter film grades to replace it.");
+}
 export type FinalBoardCoverageItem={slot:string;name:string;team?:string};
 type FinalBoardRosterPlayer={name?:string;position?:string;team?:string;slot?:string};
 export type FinalBoardRoster={

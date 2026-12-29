@@ -354,7 +354,7 @@ export async function buildBoardGradeRows(input:{
       }
     }
     if(scoutingGrade==null){
-      out.push({...p,gamesWatched,scoutingGrade:null,scoutingGradeOrigin,productionGrade,analyticalGrade,preDraftGrade:null,finalGrade:null,authoritativeGrade:null,gradeSource:"Pre-Draft",draftResult:null});
+      out.push({...p,gamesWatched,hasFilmGrade:manual!=null,scoutingGrade:null,scoutingGradeOrigin,productionGrade,analyticalGrade,preDraftGrade:null,finalGrade:null,authoritativeGrade:null,gradeSource:"Pre-Draft",draftResult:null});
       continue;
     }
     if(p.position==="WR"){productionGrade=production(p,manual);analyticalGrade=analytical(p,manual)}
@@ -367,7 +367,7 @@ export async function buildBoardGradeRows(input:{
     const draftResult=livePick?("Pick "+livePick.overall+", "+livePick.team):storedResult;
     const hasFinal=Boolean(livePick)||(team!=null&&capital!=null&&draftResult!==""&&!/^pending$/i.test(draftResult));
     const finalGrade=hasFinal&&team!=null&&capital!=null?draftAdjustedFinalGrade(p.position,pre,team,capital,glossary):pre;
-    out.push({...p,gamesWatched,scoutingGrade,scoutingGradeOrigin,productionGrade,analyticalGrade,preDraftGrade:pre,finalGrade,authoritativeGrade:finalGrade??pre,gradeSource:hasFinal?"Final":"Pre-Draft",draftResult:draftResult||null,draftTeam:livePick?.team||null});
+    out.push({...p,gamesWatched,hasFilmGrade:manual!=null,scoutingGrade,scoutingGradeOrigin,productionGrade,analyticalGrade,preDraftGrade:pre,finalGrade,authoritativeGrade:finalGrade??pre,gradeSource:hasFinal?"Final":"Pre-Draft",draftResult:draftResult||null,draftTeam:livePick?.team||null});
   }
   return out;
 }

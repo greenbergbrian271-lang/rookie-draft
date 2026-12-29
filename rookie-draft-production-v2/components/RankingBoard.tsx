@@ -1,6 +1,6 @@
 "use client";
 // The ranked player table used by both the Final Draft Board and Historical Rankings, so the two always match.
-import {Fragment,type CSSProperties,type ReactNode} from "react";
+import {Fragment,useState,type CSSProperties,type ReactNode} from "react";
 import PlayerImage from "@/components/PlayerImage";
 import PlayerName from "@/components/PlayerName";
 import {grade2} from "@/lib/format-number";
@@ -12,6 +12,8 @@ export type BoardRow={
   rank:number|null;positionRank:number|null;tier:number|null;tierGapBefore:number|null;grade:number|null;
   /** Draft result line under the name. */
   detail?:string|null;
+  /** Shows a Provisional tag; tapping it opens this explanation. */
+  provisional?:string|null;
   /** Replaces the default tier description. */
   tierLabel?:string;
   /** Colour for the row's left edge. */
@@ -28,6 +30,7 @@ export default function RankingBoard<T extends BoardRow>({rows,columns=[],eyebro
   rows:T[];columns?:BoardColumn<T>[];eyebrow:string;title:string;tierNote:string;compactTiers:boolean;loading:boolean;empty:string;
   phoneChips?:(row:T)=>ReactNode;phoneDetail?:(row:T)=>string;
 }){
+  const [openNote,setOpenNote]=useState<string|null>(null);
   return <section className="board-card">
     <div className="board-card-head">
       <div><span className="ey">{eyebrow}</span><h2>{title}</h2></div>
@@ -55,8 +58,10 @@ export default function RankingBoard<T extends BoardRow>({rows,columns=[],eyebro
                     <PlayerName id={row.id} className="board-player-name">{row.name}</PlayerName>
                     <span className={posClass(row.position)+" board-phone-only"}>{row.position}{row.positionRank??"—"}</span>
                     <span className="board-college" style={schoolStyle(row.college)}>{row.college||"—"}</span>
+                    {row.provisional&&<button type="button" className="board-provisional" aria-expanded={openNote===row.key} title={row.provisional} onClick={()=>setOpenNote(openNote===row.key?null:row.key)}>Provisional</button>}
                     {phoneChips?.(row)}
                   </div>
+                  {row.provisional&&openNote===row.key&&<small className="board-provisional-note" role="note">{row.provisional}</small>}
                   {row.detail&&<small>{row.detail}</small>}
                   {phoneDetail&&<small className="board-phone-only">{phoneDetail(row)}</small>}
                 </div>
@@ -140,6 +145,9 @@ export function BoardStyles(){return <style jsx global>{`
   .board-player-main{display:flex;align-items:center;gap:9px;min-width:0}
   .board-player-name{font-size:14px!important;font-weight:950!important;color:var(--text)!important;white-space:nowrap}
   .board-college{display:inline-flex;align-items:center;min-height:23px;padding:3px 7px;border-radius:6px;font-size:10px;font-weight:900;white-space:nowrap}
+  .board-provisional{min-height:23px;padding:3px 7px;border:1px dashed var(--yellow);border-radius:6px;background:transparent;color:var(--yellow);font-size:10px;font-weight:900;line-height:1;white-space:nowrap;cursor:pointer}
+  .board-provisional:hover,.board-provisional[aria-expanded=true]{background:color-mix(in srgb,var(--yellow) 14%,transparent)}
+  .board-player small.board-provisional-note{max-width:420px;color:var(--text);font-size:12px;line-height:1.4;white-space:normal}
   .board-player small{color:#738dac;font-size:10px}
   .grade-used{display:flex;align-items:center;gap:8px}
   .grade-used strong{font-size:14px}
