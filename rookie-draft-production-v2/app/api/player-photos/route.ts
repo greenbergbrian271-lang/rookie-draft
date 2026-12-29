@@ -5,7 +5,7 @@
 import {ensureTursoSchema,rows} from "@/lib/turso";
 import {collegeKey,findCollegeTeam,resolvePlayerMedia} from "@/lib/college-team";
 import {nflPlayersCached} from "@/lib/in-season-leagues";
-import {playerNameKey} from "@/lib/player-name";
+import {normalizePlayerName,playerNameKey} from "@/lib/player-name";
 import {cacheGet,cacheSet} from "@/lib/cache";
 
 export const dynamic="force-dynamic";
@@ -22,6 +22,7 @@ async function loads(url:string){
   if(r.status>=500||r.status===429)throw new Error("Photo host "+r.status);
   return r.ok&&/^image\//.test(r.headers.get("content-type")||"image/");
 }
+const lastName=(name:unknown)=>normalizePlayerName(name).split(/\s+/).pop()||"";
 async function firstThatLoads(urls:string[]){for(const url of urls)if(await loads(url))return url;return ""}
 
 export async function GET(req:Request){
@@ -30,22 +31,28 @@ export async function GET(req:Request){
     if(!Number.isInteger(draftClass)||draftClass<2000||draftClass>2100)return Response.json({error:"Valid draftClass required."},{status:400});
     const c=await ensureTursoSchema();
     const players=rows(await c.execute({sql:"select id,name,position,college,headshot_url from players where draft_class=? order by watch_order,id",args:[draftClass]})) as any[];
-    const key="player-photos:v2:"+draftClass,known=(await cacheGet<Record<string,Entry>>(key))||{},now=Date.now();
+    const key="player-photos:v3:"+draftClass,known=(await cacheGet<Record<string,Entry>>(key))||{},now=Date.now();
     const current=(p:any)=>{const e=known[String(p.id)];return e&&e.saved===String(p.headshot_url||"")&&(e.ok||e.url||now-e.at<RETRY_MISS)?e:undefined};
     const todo=players.filter(p=>!current(p)),batch=todo.slice(0,BATCH);
     let failed=0;
     if(batch.length){
-      const byName=new Map<string,any[]>();
-      try{for(const p of Object.values(await nflPlayersCached())){const k=playerNameKey(p?.full_name||[p?.first_name,p?.last_name].join(" "));if(k)byName.set(k,[...(byName.get(k)||[]),p])}}catch{}
+      const byName=new Map<string,any[]>(),byLast=new Map<string,any[]>();
+      try{for(const p of Object.values(await nflPlayersCached())){const k=playerNameKey(p?.full_name||[p?.first_name,p?.last_name].join(" "));if(!k)continue;byName.set(k,[...(byName.get(k)||[]),p]);const last=lastName(p.last_name);byLast.set(last,[...(byLast.get(last)||[]),p])}}catch{}
       const check=async(p:any)=>{
         const saved=String(p.headshot_url||""),name=String(p.name),college=String(p.college||"");
         if(saved&&await loads(saved)){known[String(p.id)]={saved,ok:true,url:"",logo:"",at:now};return}
         const team=await findCollegeTeam(college),logo=team?.logo||"";
         // Sleeper lists school and rookie year, so a match there is the right man, and gives his ESPN id.
-        const pro=(byName.get(playerNameKey(name))||[]).find(x=>(x.position===p.position||(x.fantasy_positions||[]).includes(p.position))&&((x.college&&collegeKey(x.college)===collegeKey(college))||String(x.metadata?.rookie_year||"")===String(draftClass)));
+        const position=(x:any)=>x.position===p.position||(x.fantasy_positions||[]).includes(p.position),school=(x:any)=>Boolean(x.college)&&collegeKey(x.college)===collegeKey(college),rookie=(x:any)=>String(x.metadata?.rookie_year||"")===String(draftClass);
+        let pro=(byName.get(playerNameKey(name))||[]).find(x=>position(x)&&(school(x)||rookie(x)));
+        // Nicknames ("Mo" / "Mohamed"): same surname, school and position, plus the same rookie year or first two letters. Must be the only one.
+        if(!pro){
+          const first=normalizePlayerName(name).slice(0,2),near=(byLast.get(lastName(name))||[]).filter(x=>position(x)&&school(x)&&(rookie(x)||normalizePlayerName(x.first_name||"").slice(0,2)===first));
+          if(near.length===1)pro=near[0];
+        }
         const urls=pro?[espn("college-football",pro.espn_id),espn("nfl",pro.espn_id)]:[];
         let why="";
-        const media=await resolvePlayerMedia(name,college);
+        const media=await resolvePlayerMedia(pro?.full_name||name,college);
         const same=!media.teamId||!team||String(media.teamId)===String(team.id);
         if(media.espnId&&same)urls.push(media.url,espn("college-football",media.espnId),espn("nfl",media.espnId));
         else if(media.espnId)why="ESPN match is at another school";
