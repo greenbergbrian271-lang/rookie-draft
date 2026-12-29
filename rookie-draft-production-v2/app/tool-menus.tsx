@@ -91,7 +91,7 @@ export default function ToolMenus() {
     [report, setReport] = useState<any>(null),
     [reportOpen, setReportOpen] = useState(false);
   const [declPending, setDeclPending] = useState(0);
-  // Overnight Draft Declarations findings waiting for review -> badge on GM Tools / Draft Declarations.
+  // Automatic Search findings waiting for review -> badge on GM Tools / Draft Declarations.
   useEffect(() => {
     let live = true;
     const load = () =>

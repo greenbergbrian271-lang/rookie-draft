@@ -5,8 +5,8 @@ import { runAutoCheck, chainNext, inDeclarationWindow, MAX_HOPS } from "@/lib/dr
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-// Nightly Draft Declarations check. Scheduled in vercel.json for every night in December and January (3–4 AM Eastern).
-// Finds decisions and queues them for review; it never changes a player on its own.
+// Automatic Search for Draft Declarations. Scheduled in vercel.json for December and January: about 3 AM, 9 AM, noon,
+// 3 PM and 6 PM Eastern. Confident Declared findings are saved; Returning and uncertain ones wait for review.
 async function run(req: Request) {
   try {
     if (process.env.CRON_SECRET && req.headers.get("authorization") !== `Bearer ${process.env.CRON_SECRET}`)
@@ -21,14 +21,14 @@ async function run(req: Request) {
     if (chain) after(() => chainNext(u.origin, hop + 1, trigger));
     return Response.json({ ok: true, chained: chain, state });
   } catch (e: any) {
-    return Response.json({ error: "Overnight declarations check failed", detail: e?.message }, { status: 500 });
+    return Response.json({ error: "Automatic declarations search failed", detail: e?.message }, { status: 500 });
   }
 }
 export const GET = withSourceRun("draft-declarations", run, b =>
   b?.skipped
     ? "Off-season (runs Dec 1 – Jan 31)"
     : b?.state
-      ? `${b.state.autoDeclared || 0} auto-declared · ${b.state.newFindings || 0} for review · ${b.state.webSearched || 0} web-checked` +
+      ? `${b.state.autoDeclared || 0} auto-declared · ${b.state.newFindings || 0} for review · ${b.state.webSearched || 0} searched` +
         (b.state.stopped ? ` · ${b.state.stopped}` : "")
       : null,
 );

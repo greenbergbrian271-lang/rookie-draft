@@ -51,6 +51,16 @@ const checks = [
     "overnight declarations check scheduled nightly Dec–Jan",
   ],
   [
+    "vercel.json",
+    /draft-declarations\?slot=14"[\s\S]*draft-declarations\?slot=17"[\s\S]*draft-declarations\?slot=20"[\s\S]*draft-declarations\?slot=23"/,
+    "Automatic Search also runs four times through the day",
+  ],
+  [
+    "lib/draft-declarations-auto.ts",
+    /searchCutoff\(state\.startedAt\)/,
+    "every Automatic Search covers everyone, not just players unsearched for a day",
+  ],
+  [
     "components/DraftDeclarationsModal.tsx",
     /draft-declarations\/recheck/,
     "returning players can be re-checked on demand",

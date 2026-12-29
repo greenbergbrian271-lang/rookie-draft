@@ -4,7 +4,7 @@ import { saveDecisionSources, decisionDates, ensureDecisionSources } from "@/lib
 import { recordAudit } from "@/lib/audit";
 import { priorityMatches, isPortalEntry } from "@/lib/draft-declarations-priority";
 
-// Overnight Draft Declarations check (Dec 1 – Jan 31).
+// Automatic Search for Draft Declarations (Dec 1 – Jan 31): around 3 AM ET, then four times through the day.
 // Same rules as the "Scan for draft decisions" button: the master underclassmen tracker first, then a trusted-source
 // web search only for players the tracker did not cover. Nothing is ever applied automatically: every finding waits
 // Declared findings with High/Medium confidence are applied automatically (same save as approving in the popup, with an audit
@@ -15,8 +15,13 @@ export const LAST_RUN_KEY = "draft_declarations_auto_last_run";
 const BATCH = 8; // players per news-search round (same as the popup)
 const GAP_MS = 2500; // spacing between rounds, to stay polite to the news feed
 const NEW_BATCH_CUTOFF_MS = 26000; // inside one 60s function run, don't start a new web search after this point
-const WEB_RECHECK_HOURS = 18; // the news search has no quota, so every undecided player is checked every night
-const MAX_WEB_CALLS_PER_NIGHT = 45;
+const JUST_CHECKED_MS = 30 * 60_000; // "Run now" right after a search doesn't repeat it
+const MAX_WEB_CALLS_PER_RUN = 45;
+/** How an automatic Declared is marked. Before Dec 29, 2026 it said "Overnight check". */
+export const AUTO_DETAIL = /overnight check|automatic search/i;
+/** Everyone not searched since this run began is due, so each run covers the whole list, and its later short runs finish it. */
+export const searchCutoff = (startedAt: string, now = Date.now()) =>
+  Math.min(Date.parse(startedAt) || now, now - JUST_CHECKED_MS);
 export const MAX_HOPS = 14;
 const MAX_BUSY_HITS = 4; // per pass: give up for the night after this many "busy / too many requests" refusals
 const BUSY_PAUSE_MS = 15000; // after a refusal, the next short run waits this long before trying again      // a night's run is split into short back-to-back runs; this caps how many
@@ -120,7 +125,7 @@ async function autoDeclare(c: any, draftClass: number, r: any, via: string): Pro
   );
   if (has.length) return null;
   const outlets = [...new Set(r.evidence.map((e: any) => String(e.outlet || "")).filter(Boolean))].join(", ");
-  const detail = ("Yes" + (outlets ? " · " + outlets : "") + " · Overnight check · " + now.slice(0, 10)).slice(0, 300);
+  const detail = ("Yes" + (outlets ? " · " + outlets : "") + " · Automatic search · " + now.slice(0, 10)).slice(0, 300);
   await c.execute({
     sql: "insert into workflow_tags(player_id,tag,detail,updated_at) values(?,?,?,?) on conflict(player_id,tag) do update set detail=excluded.detail,updated_at=excluded.updated_at",
     args: [id, "DECLARES", detail, now],
@@ -130,7 +135,7 @@ async function autoDeclare(c: any, draftClass: number, r: any, via: string): Pro
       action: "WORKFLOW_TAG_UPDATE",
       entityType: "workflow_tag",
       entityId: id + ":DECLARES",
-      summary: (p.name || "Player") + " · DECLARES = " + detail + " (overnight check)",
+      summary: (p.name || "Player") + " · DECLARES = " + detail + " (automatic search)",
       before: null,
       after: { detail },
       undoKind: "workflow_tag",
@@ -173,7 +178,7 @@ const findingText = (r: any) =>
 // Repair: Declared calls the overnight check applied on its own from a post that actually says "transfer portal"
 // (e.g. "plans to enter the @TransferPortal" read as "plans to enter" = declaring). Removes the Declared tag and its
 // sources and puts the player back on the review list as Returning (portal), where Brian approves the move.
-// Only touches automatic calls (detail says "Overnight check"), never one Brian made himself.
+// Only touches automatic calls (see AUTO_DETAIL), never one Brian made himself.
 async function repairPortalAutoDeclares(c: any, draftClass: number): Promise<string[]> {
   const list = rows(
     await c.execute({
@@ -184,7 +189,7 @@ async function repairPortalAutoDeclares(c: any, draftClass: number): Promise<str
   const fixed: string[] = [];
   if (list.length) await ensureDecisionSources(c);
   for (const x of list) {
-    if (!/overnight check/i.test(String(x.detail || ""))) continue;
+    if (!AUTO_DETAIL.test(String(x.detail || ""))) continue;
     let ev: any[] = [];
     try {
       ev = JSON.parse(String(x.evidence || "[]"));
@@ -203,7 +208,7 @@ async function repairPortalAutoDeclares(c: any, draftClass: number): Promise<str
           sql: "update draft_declaration_pending set decision='RETURNING',confidence='High',summary=?,status='pending',reviewed_at=null,found_at=? where player_id=? and draft_class=?",
           args: [
             (
-              "Transfer portal (counts as Returning) · corrected: the overnight check had saved this as Declared · " +
+              "Transfer portal (counts as Returning) · corrected: the automatic search had saved this as Declared · " +
               String(x.summary || "")
             ).slice(0, 400),
             now,
@@ -405,7 +410,7 @@ export async function runAutoCheck(opts: {
   }
 
   // Step 2: web search only for players the tracker didn't cover, who aren't already waiting for review,
-  // and who haven't had a web check in the last ~2 days. Archived players are skipped. Oldest check first, then board order.
+  // and who haven't been searched yet in this run. Archived players are skipped. Oldest check first, then board order.
   const waiting = new Set(
     (
       rows(
@@ -426,7 +431,7 @@ export async function runAutoCheck(opts: {
       ) as any[]
     ).map(r => [Number(r.player_id), r.last_web_at ? Date.parse(String(r.last_web_at)) : 0]),
   );
-  const cutoff = Date.now() - WEB_RECHECK_HOURS * 3600_000;
+  const cutoff = searchCutoff(state.startedAt);
   const queue = undecided
     .filter(
       p =>
@@ -458,7 +463,7 @@ export async function runAutoCheck(opts: {
     !stop &&
     !busy &&
     i < queue.length &&
-    state.webCalls < MAX_WEB_CALLS_PER_NIGHT &&
+    state.webCalls < MAX_WEB_CALLS_PER_RUN &&
     Date.now() - t0 < NEW_BATCH_CUTOFF_MS + (paused ? 8000 : 0)
   ) {
     const batch = queue.slice(i, i + BATCH),
@@ -486,11 +491,11 @@ export async function runAutoCheck(opts: {
         busy = true;
         if (state.busyHits >= MAX_BUSY_HITS)
           stop =
-            "The search service kept refusing requests (" + msg.slice(0, 160) + "). The rest roll to the next run.";
+            "The search service kept refusing requests (" + msg.slice(0, 160) + "). The rest roll to the next search.";
       } else {
         note("Web search: " + msg.slice(0, 160));
         i += batch.length;
-      } // skip this batch, try it again next night
+      } // skip this batch, try it again next run
     }
     state.webCalls++;
     if (busy) break;
@@ -503,12 +508,12 @@ export async function runAutoCheck(opts: {
   state.remaining = Math.max(0, queue.length - i);
   state.hops = (continuing ? prev!.hops || 0 : 0) + 1;
   state.finishedAt = new Date().toISOString();
-  if (!stop && state.remaining > 0 && state.webCalls >= MAX_WEB_CALLS_PER_NIGHT)
-    state.stopped = "Reached tonight's web-search cap; the rest roll to tomorrow night.";
+  if (!stop && state.remaining > 0 && state.webCalls >= MAX_WEB_CALLS_PER_RUN)
+    state.stopped = "Reached this search's limit; the rest roll to the next one.";
   await saveRun(c, state);
   return {
     state,
-    chain: !stop && state.remaining > 0 && state.webCalls < MAX_WEB_CALLS_PER_NIGHT && opts.hop + 1 < MAX_HOPS,
+    chain: !stop && state.remaining > 0 && state.webCalls < MAX_WEB_CALLS_PER_RUN && opts.hop + 1 < MAX_HOPS,
   };
 }
 
@@ -722,7 +727,7 @@ export async function markFeedSeen(c: any, draftClass: number) {
   return now;
 }
 
-// Light pass (every ~3 hours, Dec–Jan): only the master tracker and "check these sources first". No web search, so no
+// Quick check (about 9 PM, midnight and 6 AM ET, Dec–Jan): only the master tracker and "check these sources first". No web search, so no
 // search quota. X profiles only show their most recent posts, so reading them often is what catches a busy reporter's news.
 export const LIGHT_KEY = "draft_declarations_light_last_run";
 export async function runLightPass() {

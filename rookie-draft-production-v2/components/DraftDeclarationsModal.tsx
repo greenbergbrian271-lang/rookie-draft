@@ -13,7 +13,7 @@ import {
   Settings,
   UserCheck,
   Undo2,
-  Moon,
+  SearchCheck,
   RefreshCw,
   CalendarClock,
   UserSearch,
@@ -552,7 +552,7 @@ export default function DraftDeclarationsModal({
       })),
     );
     setScanNotes([
-      "Found by the overnight check" +
+      "Found by the Automatic Search" +
         (src?.lastRun?.finishedAt
           ? " (last run " +
             new Date(src.lastRun.finishedAt).toLocaleString([], {
@@ -563,7 +563,7 @@ export default function DraftDeclarationsModal({
             }) +
             ")"
           : "") +
-        ". Apply the ones you agree with; when you're done, everything here is cleared from the overnight list, and the same call won't come back.",
+        ". Apply the ones you agree with; when you're done, everything here is cleared from this list, and the same call won't come back.",
     ]);
     setShowUndecided(false);
     setReviewKind("scan");
@@ -1259,9 +1259,9 @@ export default function DraftDeclarationsModal({
                 <div className={styles.section}>
                   <strong className={styles.cardTitle}>Check these sources first</strong>
                   <p className={"muted " + styles.note}>
-                    X accounts or pages read directly every night (and at the start of every scan), right after the
-                    tracker and before the general web search. Good for reporters who break return-to-school news.
-                    Returning calls still wait for your review.
+                    X accounts or pages read directly in every Automatic Search (and at the start of every scan), right
+                    after the tracker and before the general web search. Good for reporters who break return-to-school
+                    news. Returning calls still wait for your review.
                   </p>
                   {prio.map((s: any) => (
                     <div key={s.id} className={styles.field}>
@@ -1358,10 +1358,10 @@ export default function DraftDeclarationsModal({
             <div className={"card " + styles.panel + (overnight?.pending?.length ? " " + styles.highlight : "")}>
               <div className={styles.panelHead}>
                 <strong className={styles.inline}>
-                  <Moon size={15} />
+                  <SearchCheck size={15} />
                   {overnight?.pending?.length
-                    ? `Overnight check: ${overnight.pending.length} finding${overnight.pending.length === 1 ? "" : "s"} need${overnight.pending.length === 1 ? "s" : ""} your review`
-                    : "Overnight check"}
+                    ? `Automatic Search: ${overnight.pending.length} finding${overnight.pending.length === 1 ? "" : "s"} need${overnight.pending.length === 1 ? "s" : ""} your review`
+                    : "Automatic Search"}
                 </strong>
                 <div className={styles.row}>
                   {!!overnight?.pending?.length && (
@@ -1373,18 +1373,19 @@ export default function DraftDeclarationsModal({
                     className="small ghost"
                     disabled={runningNow}
                     onClick={runOvernightNow}
-                    title="Run tonight's check now"
+                    title="Search now instead of waiting for the next one"
                   >
                     <RefreshCw size={14} /> {runningNow ? "Checking…" : "Run now"}
                   </button>
                 </div>
               </div>
               <span className={"muted " + styles.meta}>
-                Dec 1 – Jan 31: every ~3 hours it reads the underclassmen tracker and your priority sources; around 3 AM
-                ET it also web-checks the rest (each about every other night). Declared players are saved automatically
-                and show up in the Decision Timeline; Returning or uncertain findings wait here for your review.
+                Dec 1 – Jan 31, about 3 AM, 9 AM, noon, 3 PM and 6 PM ET: reads the underclassmen tracker and your
+                priority sources, then searches the news for every undecided player. The tracker and your sources also
+                get a quick check at about 9 PM, midnight and 6 AM. Declared players are saved automatically and show up
+                in the Decision Timeline; Returning or uncertain findings wait here for your review.
                 {overnight?.lastRun?.finishedAt
-                  ? ` Last run ${new Date(overnight.lastRun.finishedAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}: tracker ${overnight.lastRun.tracker?.ok ? `matched ${overnight.lastRun.tracker.matched} of ${overnight.lastRun.tracker.count}` : "unreadable"} · ${overnight.lastRun.webSearched || 0} web-checked ${overnight.lastRun.priority?.sources ? ` · your sources ${overnight.lastRun.priority.found} found` : ""} · ${overnight.lastRun.autoDeclared || 0} auto-declared · ${overnight.lastRun.newFindings || 0} for review.`
+                  ? ` Last run ${new Date(overnight.lastRun.finishedAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}: tracker ${overnight.lastRun.tracker?.ok ? `matched ${overnight.lastRun.tracker.matched} of ${overnight.lastRun.tracker.count}` : "unreadable"} · ${overnight.lastRun.webSearched || 0} searched ${overnight.lastRun.priority?.sources ? ` · your sources ${overnight.lastRun.priority.found} found` : ""} · ${overnight.lastRun.autoDeclared || 0} auto-declared · ${overnight.lastRun.newFindings || 0} for review.`
                   : " No run yet."}
                 {overnight?.lastRun?.stopped ? " " + overnight.lastRun.stopped : ""}
                 {overnight?.light?.finishedAt
@@ -1490,7 +1491,7 @@ export default function DraftDeclarationsModal({
                   Array.isArray(d.notes) &&
                   d.notes.length > 0 &&
                   d.notes.every((n: string) => /^All-Star invite/.test(n)),
-                auto: /Overnight check/.test(d.note || ""),
+                auto: /overnight check|automatic search/i.test(d.note || ""),
               })),
               ...decided.returning.map((r: any) => ({
                 ...r,
@@ -1597,8 +1598,8 @@ export default function DraftDeclarationsModal({
                                     {x.allStar ? "All-Star invite" : LABEL[x.decision]}
                                   </span>
                                   {x.auto && (
-                                    <span title="Saved by the overnight check" className={styles.tag}>
-                                      <Moon size={10} /> Overnight
+                                    <span title="Saved by the Automatic Search" className={styles.tag}>
+                                      <SearchCheck size={10} /> Automatic
                                     </span>
                                   )}
                                   {isNew && timelineSeen && <span className={styles.newTag}>NEW</span>}
@@ -2150,7 +2151,11 @@ export default function DraftDeclarationsModal({
               <>
                 <h3>
                   Review{" "}
-                  {fromOvernight ? "overnight findings" : reviewKind === "scan" ? "scan results" : "your entries"}{" "}
+                  {fromOvernight
+                    ? "Automatic Search findings"
+                    : reviewKind === "scan"
+                      ? "scan results"
+                      : "your entries"}{" "}
                   <span className="muted">
                     · {rows.filter(r => r.assessment !== "UNDECIDED").length} with a decision
                     {reviewKind === "scan" && !fromOvernight ? ` of ${rows.length} scanned` : ""}
@@ -2319,7 +2324,7 @@ export default function DraftDeclarationsModal({
                       await markOvernightReviewed(rows.filter(r => r.state !== "error").map(r => r.playerId));
                       home();
                     }}
-                    title="Clear these from the overnight list without applying anything"
+                    title="Clear these from the review list without applying anything"
                   >
                     Mark reviewed, apply nothing
                   </button>

@@ -161,17 +161,17 @@ export async function GET(req: Request) {
       scheduled(
         "declaration-sources",
         "Declarations: tracker + your sources",
-        "Every ~3 hours, Dec 1 – Jan 31",
+        "About 9 PM, midnight and 6 AM ET, Dec 1 – Jan 31",
         runs["declaration-sources"],
-        6 * HOUR,
+        20 * HOUR,
         { offseason: !inDeclarationSeason() },
       ),
       scheduled(
         "draft-declarations",
-        "Draft declarations check",
-        "Nightly ~3 AM ET, Dec 1 – Jan 31",
+        "Draft declarations: Automatic Search",
+        "About 3 AM, 9 AM, noon, 3 PM and 6 PM ET, Dec 1 – Jan 31",
         runs["draft-declarations"],
-        36 * HOUR,
+        14 * HOUR,
         { offseason: !inDeclarationSeason() },
       ),
       scheduled("ktc", "KTC dynasty values", "Every day ~6:30 AM ET", runs.ktc, 36 * HOUR, {
