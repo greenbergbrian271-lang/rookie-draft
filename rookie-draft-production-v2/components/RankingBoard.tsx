@@ -3,7 +3,7 @@
 import {Fragment,type CSSProperties,type ReactNode} from "react";
 import PlayerImage from "@/components/PlayerImage";
 import PlayerName from "@/components/PlayerName";
-import {num2} from "@/lib/format-number";
+import {grade2} from "@/lib/format-number";
 import {schoolStyle} from "@/lib/school-colors";
 
 type Pos="QB"|"RB"|"WR"|"TE";
@@ -12,6 +12,10 @@ export type BoardRow={
   rank:number|null;positionRank:number|null;tier:number|null;tierGapBefore:number|null;grade:number|null;
   /** Draft result line under the name. */
   detail?:string|null;
+  /** Replaces the default tier description. */
+  tierLabel?:string;
+  /** Colour for the row's left edge. */
+  accent?:string;
 };
 /** Extra columns between the prospect and the grade. On phones they become a line under the player, unless phone is false. */
 export type BoardColumn<T>={key:string;label:string;className?:(row:T)=>string;phone?:(row:T)=>boolean;cell:(row:T)=>ReactNode};
@@ -34,14 +38,14 @@ export default function RankingBoard<T extends BoardRow>({rows,columns=[],eyebro
         <thead><tr><th className="rank-col">#</th><th>Pos Rank</th><th>Prospect</th>{columns.map(c=><th key={c.key}>{c.label}</th>)}<th className="board-grade-col">Grade</th></tr></thead>
         <tbody>{rows.map((row,index)=>{
           const startsTier=row.tier!=null&&(index===0||rows[index-1]?.tier!==row.tier);
-          const tierText=row.tier===1?"Top grade cluster":row.tierGapBefore!=null?num2(row.tierGapBefore)+" point drop from the previous prospect":"Automatic grade tier";
+          const tierText=row.tierLabel??(row.tier===1?"Top grade cluster":row.tierGapBefore!=null?grade2(row.tierGapBefore)+" point drop from the previous prospect":"Automatic grade tier");
           return <Fragment key={row.key}>
             {startsTier&&<tr className={"board-tier-row "+(compactTiers?"compact":"")}><td colSpan={4+columns.length}>
               <div className={"board-tier-break "+(compactTiers?"compact":"")} title={`Tier ${row.tier} · ${tierText}`}>
                 <strong>{(compactTiers?"T":"Tier ")+row.tier}</strong>{compactTiers?<i/>:<span>{tierText}</span>}
               </div>
             </td></tr>}
-            <tr>
+            <tr className={row.accent?"board-accent-row":undefined} style={row.accent?{"--row-accent":row.accent} as CSSProperties:undefined}>
               <td className="overall-rank">{row.rank??"—"}</td>
               <td className="board-desktop-only"><span className={posClass(row.position)}>{row.position}{row.positionRank??"—"}</span></td>
               <td><div className="board-player">
@@ -59,8 +63,8 @@ export default function RankingBoard<T extends BoardRow>({rows,columns=[],eyebro
               </div></td>
               {columns.map(c=><td key={c.key} data-label={c.label} className={(c.phone&&!c.phone(row)?"board-desktop-only ":"")+"board-extra "+(c.className?.(row)||"")}>{c.cell(row)}</td>)}
               <td className="board-grade-cell">{row.grade==null?<span className="board-incomplete">—</span>:<div className={"board-grade "+gradeTone(row.grade)}>
-                <strong>{num2(row.grade)}</strong>
-                <input className="qb-grade-slider heat board-grade-slider" style={{"--heat":heatColor(row.grade/100)} as CSSProperties} type="range" min="0" max="100" step=".25" value={Math.max(0,Math.min(100,row.grade))} readOnly tabIndex={-1} aria-label={row.name+" grade "+num2(row.grade)}/>
+                <strong>{grade2(row.grade)}</strong>
+                <input className="qb-grade-slider heat board-grade-slider" style={{"--heat":heatColor(row.grade/100)} as CSSProperties} type="range" min="0" max="100" step=".25" value={Math.max(0,Math.min(100,row.grade))} readOnly tabIndex={-1} aria-label={row.name+" grade "+grade2(row.grade)}/>
               </div>}</td>
             </tr>
           </Fragment>;
@@ -122,7 +126,8 @@ export function BoardStyles(){return <style jsx global>{`
   .board-tier-break.compact{gap:7px;min-height:12px;padding:2px 11px;background:transparent;border-left:0}
   .board-tier-break.compact strong{display:inline-grid;place-items:center;min-width:24px;height:14px;padding:0 4px;border:1px solid #416b98;border-radius:999px;background:var(--surface-hover);color:#9ccaff;font-size:9px;letter-spacing:.04em}
   .board-tier-break.compact i{display:block;flex:1;height:1px;background:linear-gradient(90deg,#4d82b9,rgba(32,226,221,.32),rgba(49,82,127,.2));border-radius:999px}
-  .overall-rank{font-size:20px;font-weight:950;color:var(--text)!important}
+  .overall-rank{font-size:20px;font-weight:950;color:var(--text)!important;white-space:nowrap}
+  .board-photo[data-school-logo]{object-fit:contain;object-position:center;padding:5px}
   .board-pos{display:inline-flex;align-items:center;justify-content:center;min-width:52px;padding:5px 8px;border-radius:6px;color:var(--bg);font-size:11px;font-weight:950}
   .board-pos-qb{background:var(--pos-qb);color:#fff!important}
   .board-pos-rb{background:var(--pos-rb)}
@@ -172,21 +177,25 @@ export function BoardStyles(){return <style jsx global>{`
     .board-auto-note{display:block}
   }
   .board-year{display:inline-flex;align-items:center;justify-content:center;min-height:23px;padding:3px 8px;border:1px solid var(--line-strong);border-radius:999px;background:var(--panel2);color:#c9d9ed;font-size:10px;font-weight:950}
-  .board-year.focal{border-color:#704fc1;background:#2a1f4d;color:#e5dcff}
+  .board-year{border-color:color-mix(in srgb,var(--row-accent,var(--line-strong)) 75%,transparent);background:color-mix(in srgb,var(--row-accent,var(--panel2)) 20%,var(--panel2));color:var(--row-accent,#c9d9ed)}
+  .board-accent-row td.overall-rank{box-shadow:inset 5px 0 0 var(--row-accent)}
   .board-class-rank{color:#a8bad2;font-weight:900;white-space:nowrap}
   /* Phones: one card-like row per player, everything on screen, nothing to scroll sideways. */
   @media(max-width:700px){
     .final-board-table,.final-board-table tbody{display:block;min-width:0}
     .final-board-table thead{display:none}
-    .final-board-table tr{display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-items:center;column-gap:9px;padding:10px 11px;border-bottom:1px solid #172d4d}
+    .final-board-table tr{display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;column-gap:8px;padding:10px 11px 10px 9px;border-bottom:1px solid #172d4d}
     .final-board-table tbody tr:not(.board-tier-row):nth-child(even){background:var(--panel)}
     .final-board-table td,.final-board-table tbody tr:not(.board-tier-row):nth-child(even) td,.final-board-table tbody tr:not(.board-tier-row):hover td{display:block;padding:0;border:0;background:none}
-    .final-board-table td.overall-rank{width:auto;font-size:16px}
+    .final-board-table td.overall-rank{width:auto;font-size:15px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+    .final-board-table tr.board-accent-row{box-shadow:inset 5px 0 0 var(--row-accent)}
+    .board-accent-row td.overall-rank{box-shadow:none}
     .final-board-table tr.board-tier-row{display:block;padding:0;border-bottom:1px solid var(--line-strong)}
     .final-board-table .board-desktop-only{display:none!important}
     .board-phone-only{display:inline-flex!important}
     .board-player{min-width:0;gap:9px}
     .board-player-main{flex-wrap:wrap;gap:5px}
+    .board-college{padding:3px 6px}
     .board-player-name{flex:1 0 100%;white-space:normal!important;justify-content:flex-start!important;text-align:left!important;line-height:1.2}
     .board-player .board-pos{min-width:0;min-height:23px;padding:3px 7px;font-size:10px}
     .final-board-table td.board-grade-cell{grid-column:3;grid-row:1}

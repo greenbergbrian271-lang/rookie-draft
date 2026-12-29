@@ -1,30 +1,68 @@
-// Headshots for players in a locked class who have none saved. Locked player records are never written to:
-// what ESPN returns is kept in the cache, one list per class. "" means looked up and not found.
+// Photo fixes for one draft class: players with no saved headshot, or whose saved one no longer loads.
+// Player records are never written to (past classes are locked); results are kept in the cache per class.
+// Every photo is checked before it is used, and a namesake at another school is rejected.
+// A player with no photo anywhere gets his own school's logo.
 import {ensureTursoSchema,rows} from "@/lib/turso";
-import {resolvePlayerMedia} from "@/lib/college-team";
+import {collegeKey,findCollegeTeam,resolvePlayerMedia} from "@/lib/college-team";
+import {nflPlayersCached} from "@/lib/in-season-leagues";
+import {playerNameKey} from "@/lib/player-name";
 import {cacheGet,cacheSet} from "@/lib/cache";
 
 export const dynamic="force-dynamic";
 export const maxDuration=60;
-const BATCH=24,TTL=90*86400;
+const BATCH=36,TTL=90*86400,RETRY_MISS=14*86400_000;
+/** saved: the player's own headshot when checked. url: replacement ("" = none found). ok: the saved one works. */
+type Entry={saved:string;ok?:boolean;url:string;logo:string;at:number;why?:string};
+const espn=(league:string,id:unknown)=>/^\d+$/.test(String(id??""))?`https://a.espncdn.com/i/headshots/${league}/players/full/${id}.png`:"";
+
+/** Throws when the host can't be reached, so an outage is never remembered as "no photo". */
+async function loads(url:string){
+  if(!url)return false;
+  const r=await fetch(url,{method:"HEAD",cache:"no-store",signal:AbortSignal.timeout(8000)});
+  if(r.status>=500||r.status===429)throw new Error("Photo host "+r.status);
+  return r.ok&&/^image\//.test(r.headers.get("content-type")||"image/");
+}
+async function firstThatLoads(urls:string[]){for(const url of urls)if(await loads(url))return url;return ""}
 
 export async function GET(req:Request){
   try{
     const draftClass=Number(new URL(req.url).searchParams.get("draftClass"));
     if(!Number.isInteger(draftClass)||draftClass<2000||draftClass>2100)return Response.json({error:"Valid draftClass required."},{status:400});
     const c=await ensureTursoSchema();
-    const locked=rows(await c.execute({sql:"select is_locked from draft_class_state where draft_class=?",args:[draftClass]}))[0] as any;
-    if(Number(locked?.is_locked||0)!==1)return Response.json({photos:{},remaining:0});
-    const missing=rows(await c.execute({sql:"select id,name,college from players where draft_class=? and (headshot_url is null or trim(headshot_url)='') order by watch_order,id",args:[draftClass]})) as any[];
-    const key="player-photos:"+draftClass,found=(await cacheGet<Record<string,string>>(key))||{};
-    const todo=missing.filter(p=>found[String(p.id)]===undefined),batch=todo.slice(0,BATCH);
+    const players=rows(await c.execute({sql:"select id,name,position,college,headshot_url from players where draft_class=? order by watch_order,id",args:[draftClass]})) as any[];
+    const key="player-photos:v2:"+draftClass,known=(await cacheGet<Record<string,Entry>>(key))||{},now=Date.now();
+    const current=(p:any)=>{const e=known[String(p.id)];return e&&e.saved===String(p.headshot_url||"")&&(e.ok||e.url||now-e.at<RETRY_MISS)?e:undefined};
+    const todo=players.filter(p=>!current(p)),batch=todo.slice(0,BATCH);
     let failed=0;
-    for(let i=0;i<batch.length;i+=6)await Promise.all(batch.slice(i,i+6).map(async p=>{
-      try{found[String(p.id)]=(await resolvePlayerMedia(String(p.name),String(p.college||""))).url||""}catch{failed++}
-    }));
-    if(batch.length>failed)await cacheSet(key,found,TTL);
-    // A whole batch failing means ESPN is unreachable: stop, and let a later visit try again.
-    const remaining=failed===batch.length?0:todo.length-batch.length;
-    return Response.json({photos:Object.fromEntries(Object.entries(found).filter(([,url])=>url)),remaining});
+    if(batch.length){
+      const byName=new Map<string,any[]>();
+      try{for(const p of Object.values(await nflPlayersCached())){const k=playerNameKey(p?.full_name||[p?.first_name,p?.last_name].join(" "));if(k)byName.set(k,[...(byName.get(k)||[]),p])}}catch{}
+      const check=async(p:any)=>{
+        const saved=String(p.headshot_url||""),name=String(p.name),college=String(p.college||"");
+        if(saved&&await loads(saved)){known[String(p.id)]={saved,ok:true,url:"",logo:"",at:now};return}
+        const team=await findCollegeTeam(college),logo=team?.logo||"";
+        // Sleeper lists school and rookie year, so a match there is the right man, and gives his ESPN id.
+        const pro=(byName.get(playerNameKey(name))||[]).find(x=>(x.position===p.position||(x.fantasy_positions||[]).includes(p.position))&&((x.college&&collegeKey(x.college)===collegeKey(college))||String(x.metadata?.rookie_year||"")===String(draftClass)));
+        const urls=pro?[espn("college-football",pro.espn_id),espn("nfl",pro.espn_id)]:[];
+        let why="";
+        const media=await resolvePlayerMedia(name,college);
+        const same=!media.teamId||!team||String(media.teamId)===String(team.id);
+        if(media.espnId&&same)urls.push(media.url,espn("college-football",media.espnId),espn("nfl",media.espnId));
+        else if(media.espnId)why="ESPN match is at another school";
+        if(pro)urls.push(`https://sleepercdn.com/content/nfl/players/${pro.player_id}.jpg`);
+        const url=await firstThatLoads([...new Set(urls.filter(Boolean))]);
+        known[String(p.id)]={saved,url,logo,at:now,...(url?{}:{why:why||(urls.length?"no working photo":"not found")})};
+      };
+      for(let i=0;i<batch.length;i+=8)await Promise.all(batch.slice(i,i+8).map(p=>check(p).catch(()=>{failed++})));
+      if(batch.length>failed)await cacheSet(key,known,TTL);
+    }
+    const fixes:Record<string,{url:string;logo:string}>={},unresolved:any[]=[];
+    for(const p of players){
+      const e=current(p);if(!e||e.ok)continue;
+      fixes[String(p.id)]={url:e.url,logo:e.logo};
+      if(!e.url)unresolved.push({id:p.id,name:p.name,college:p.college,logo:Boolean(e.logo),why:e.why});
+    }
+    // A whole batch failing means the photo hosts are unreachable: stop, and let a later visit try again.
+    return Response.json({fixes,unresolved,remaining:batch.length&&failed===batch.length?0:todo.length-batch.length+failed});
   }catch(e:any){return Response.json({error:"Could not load photos",detail:e?.message},{status:500})}
 }

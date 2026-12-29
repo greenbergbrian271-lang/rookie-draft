@@ -111,16 +111,37 @@ test("iPhone: both boards show photo, name and a one-line grade with nothing to 
   await openArchive(page,2024);
   const long={...ARCHIVE[0],headshot_url:"https://photos.test/701.png",gradeSource:"Final",draftResult:"1.01, Bears",authoritativeGrade:102.38946875,preDraftGrade:97.4,finalGrade:102.38946875};
   await page.route("https://photos.test/**",r=>r.fulfill({contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==","base64")}));
-  await page.route("**/api/player-photos*",r=>r.fulfill({json:{photos:{702:"https://photos.test/702.png"},remaining:0}}));
+  await page.route("**/api/player-photos*",r=>r.fulfill({json:{fixes:{702:{url:"https://photos.test/702.png",logo:""}},unresolved:[],remaining:0}}));
   const rows=[{...long,overallRank:1,positionRank:1,tier:1,tierGapBefore:null,boardGrade:102.38946875,sourceGrade:102.38946875,handcuffAdjustment:0},{...ARCHIVE[1],gradeSource:"Final",draftResult:null,authoritativeGrade:94.00000000000003,overallRank:2,positionRank:2,tier:2,tierGapBefore:8.39,boardGrade:94.00000000000003,sourceGrade:94,handcuffAdjustment:0}];
   await page.route("**/api/final-board/live*",r=>r.fulfill({json:{rows}}));
   await page.route("**/api/grades?*",r=>r.fulfill({json:r.request().url().endsWith("2024")?rows:[]}));
   for(const path of ["/final-draft-board","/historical"]){
     await page.goto(path);
     const grades=page.locator(".board-grade strong");
-    await expect(grades).toHaveText(["102.39","94"]);
+    await expect(grades).toHaveText(["102.39","94.00"]);
     for(const g of await grades.all()){expect((await g.boundingBox())!.height).toBeLessThan(32);await expect(g).toBeInViewport({ratio:1}).catch(async()=>{await g.scrollIntoViewIfNeeded();await expect(g).toBeInViewport({ratio:1})})}
     await expect(page.locator("img.board-photo")).toHaveCount(2); // the second one comes from the archive photo lookup
     expect(await page.locator(".board-table-wrap").evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
   }
+});
+
+test("iPhone: Historical Rankings keeps 3-digit ranks on one line, tiers by grade range, and colours each class",async({page})=>{
+  await openArchive(page,2024);
+  const row=(year:number,i:number)=>({id:year*1000+i,name:`Player ${year} ${i}`,position:"WR",college:"Army",draft_class:year,gradeSource:"Final",draftResult:null,authoritativeGrade:101-i*.6-(2024-year)*.2});
+  await page.route("**/api/final-board/live*",r=>r.fulfill({json:{rows:[]}}));
+  await page.route("**/api/grades?*",r=>{const year=Number(new URL(r.request().url()).searchParams.get("draftClass"));return r.fulfill({json:Array.from({length:50},(_,i)=>row(year,i))})});
+  await page.route("https://photos.test/**",r=>r.request().url().includes("logo")?r.fulfill({contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==","base64")}):r.fulfill({status:404}));
+  await page.route("**/api/player-photos*",r=>r.fulfill({json:{fixes:{2024000:{url:"https://photos.test/gone.png",logo:"https://photos.test/logo.png"}},unresolved:[],remaining:0}}));
+  await page.goto("/historical");
+  const ranks=page.locator("td.overall-rank");
+  await expect(ranks).toHaveCount(150);
+  const last=ranks.nth(149);await expect(last).toHaveText("150");
+  expect((await last.boundingBox())!.height).toBeLessThan(26);
+  expect(await last.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(0);
+  await expect(page.locator(".board-tier-break").first()).toContainText("100.00 and up");
+  await expect(page.locator(".board-tier-break").nth(1)).toContainText("95.00 – 99.99");
+  const colours=await page.locator(".board-accent-row").evaluateAll(rows=>new Set(rows.map(r=>(r as HTMLElement).style.getPropertyValue("--row-accent"))).size);
+  expect(colours).toBe(3);
+  // a player whose photo can't be loaded shows his school's logo, not initials
+  await expect(page.locator("img[data-school-logo]")).toHaveCount(1);
 });

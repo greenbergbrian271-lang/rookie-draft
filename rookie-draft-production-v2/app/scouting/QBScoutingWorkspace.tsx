@@ -1,5 +1,5 @@
 "use client";
-import {num2,capDecimals} from "@/lib/format-number";
+import {num2,capDecimals,grade2} from "@/lib/format-number";
 import {GameNoteField,NewGameForm} from "./GameNoteField";
 import {cachedColleges,loadColleges,loadSessions,rememberSessions,seedSessions} from "./scouting-cache";
 
@@ -357,7 +357,7 @@ export default function QBScoutingWorkspace({players,vals,setVals,imports,glossa
           <ConstrainedField label="Draft projection" {...nflseInput(p,"Draft Projection")} options={[...PROJECTION_OPTIONS]} onCommit={v=>{keepOwnProjection(nflse[String(p.id)]);return persist(p,"Draft Projection",v)}}/>
         </div>
         <div className="qb-film-grid">{FILM.map(trait=>{const n=num(evalFor(p,trait));return <div className="qb-trait-card" key={trait} style={{"--heat":heatColor((n??50)/100)} as any}>
-          <div className="qb-trait-head"><div><span>{trait}</span><small>{scoreLabel(n)}</small></div><strong>{n==null?"—":num2(n)}</strong></div>
+          <div className="qb-trait-head"><div><span>{trait}</span><small>{scoreLabel(n)}</small></div><strong>{n==null?"—":grade2(n)}</strong></div>
           <GradeSlider className="qb-grade-slider heat" style={{color:heatColor((n??50)/100)}} value={n??50} onCommit={value=>persist(p,trait,value)}/>
           <div className="qb-trait-scale"><span>0</span><span>50</span><span>100</span></div>
           <input className="qb-grade-number" type="number" min="0" max="100" step=".01" value={inputValue(evalFor(p,trait))} onChange={e=>local(p,trait,e.target.value)} onBlur={e=>persist(p,trait,e.target.value===""?"":Math.round(Number(e.target.value)*100)/100)} placeholder="—"/>
@@ -403,7 +403,7 @@ export default function QBScoutingWorkspace({players,vals,setVals,imports,glossa
       <div className="qb-rail-head"><div><span className="ey">{draftClass} Quarterbacks</span><strong>{players.length} available</strong></div><button className="qb-add" onClick={onAdd} title="New Players Watched">+</button></div><RankLockBar locked={rankLock.locked} pending={rankLock.pending} onToggle={()=>rankLock.toggle(selectedId?"qb-eval-"+selectedId:undefined)}/>
       <div className="qb-mode-toggle">{(["Evaluate","Compare"] as Mode[]).map(x=><button key={x} className={mode===x?"active":""} onClick={()=>setMode(x)}>{x}</button>)}</div>
       <input className="qb-search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search quarterbacks…"/><button type="button" className={"qb-zero-games-filter "+(zeroGamesOnly?"active":"")} onClick={()=>setZeroGamesOnly(x=>!x)}><span>0 Games Watched</span><b>{rankedPlayers.filter(p=>gameCountFor(p)<1).length}</b></button>
-      <div className="qb-prospect-list">{filtered.map(p=>{const g=rankingGradeFor(p),done=FILM.filter(x=>num(evalFor(p,x))!=null).length,rank=rankedPlayers.indexOf(p)+1;return <div className={"qb-prospect-row "+(String(p.id)===selectedId?"active":"")} key={p.id}><button className="qb-prospect-item" onClick={()=>jumpToPlayer(p)}><span className="qb-rank">QB{rank}</span><span className="qb-prospect-copy"><b>{p.name}</b><small>{p.college||"College TBD"} · {done}/9 traits</small></span><span className="qb-mini-grade">{g==null?"—":num2(g)}</span></button></div>})}</div>
+      <div className="qb-prospect-list">{filtered.map(p=>{const g=rankingGradeFor(p),done=FILM.filter(x=>num(evalFor(p,x))!=null).length,rank=rankedPlayers.indexOf(p)+1;return <div className={"qb-prospect-row "+(String(p.id)===selectedId?"active":"")} key={p.id}><button className="qb-prospect-item" onClick={()=>jumpToPlayer(p)}><span className="qb-rank">QB{rank}</span><span className="qb-prospect-copy"><b>{p.name}</b><small>{p.college||"College TBD"} · {done}/9 traits</small></span><span className="qb-mini-grade">{g==null?"—":grade2(g)}</span></button></div>})}</div>
       {demoMode&&<div className="qb-demo-note">Preview data is local to this QB scouting build.</div>}
     </aside>
     <section className={"qb-scouting-pane "+(mode==="Evaluate"?"evaluate":"compare")}>
@@ -430,7 +430,7 @@ function CompareView({nflseInput,players,allPlayers,compareIds,setCompareIds,val
     {key:"archetype",group:"Profile",label:"Archetype",get:p=>inputValue(vals[p.id+"|Archetype"])||"—"},
     {key:"draftProjection",group:"Profile",label:"Draft Projection",get:p=>nflseInput(p,"Draft Projection").value||"—"},
     {key:"draftResult",group:"Profile",label:"Draft Result",get:p=>draftContextFor(p).result||"—"},
-    ...FILM.map(label=>({key:"film-"+label,group:"Film",label,numeric:true,get:(p:Player)=>num(vals[p.id+"|"+label]),format:(v:any)=>v==null?"—":num2(Number(v))})),
+    ...FILM.map(label=>({key:"film-"+label,group:"Film",label,numeric:true,get:(p:Player)=>num(vals[p.id+"|"+label]),format:(v:any)=>v==null?"—":grade2(Number(v))})),
     {key:"comp",group:"Production",label:"Comp %",numeric:true,get:(p:Player)=>num(importedFor(p)["Completion %"],true),format:(v:any)=>v==null?"—":(Number(v)*100).toFixed(1)+"%"},
     {key:"ypa",group:"Production",label:"Yards / Att",numeric:true,get:(p:Player)=>num(importedFor(p)["Yards/Attempt"]),format:(v:any)=>formatNumber(v,2)},
     {key:"passTd",group:"Production",label:"Pass TD",numeric:true,get:(p:Player)=>num(importedFor(p).Touchdowns),format:(v:any)=>formatNumber(v,0)},
@@ -504,8 +504,8 @@ function conditionalStyle(value:any,values:number[],inverse=false){
   return {background:`hsl(${h} 72% 42% / .18)`,boxShadow:`inset 0 -2px 0 hsl(${h} 72% 48% / .75)`};
 }
 function formatNumber(v:any,digits=2){return typeof v==="number"&&Number.isFinite(v)?v.toLocaleString(undefined,{minimumFractionDigits:digits,maximumFractionDigits:digits}):"—"}
-function fmt(v:number|null){return v==null?"—":num2(v)}
-function GradeCard({label,value,accent,hint}:{label:string,value:number|null,accent:string,hint:string}){return <div className={"qb-grade-card "+accent}><span>{label}</span><strong>{value==null?"—":num2(value)}</strong><small>{hint}</small></div>}
-function GradePill({value}:{value:number|null}){return <div className="qb-grade-pill"><span>Grade</span><b>{value==null?"—":num2(value)}</b></div>}
+function fmt(v:number|null){return v==null?"—":grade2(v)}
+function GradeCard({label,value,accent,hint}:{label:string,value:number|null,accent:string,hint:string}){return <div className={"qb-grade-card "+accent}><span>{label}</span><strong>{value==null?"—":grade2(value)}</strong><small>{hint}</small></div>}
+function GradePill({value}:{value:number|null}){return <div className="qb-grade-pill"><span>Grade</span><b>{value==null?"—":grade2(value)}</b></div>}
 function Field({label,source,children}:{label:string,source:string,children:React.ReactNode}){return <label className="qb-field"><span>{label}<em>{source}</em></span>{children}</label>}
 function ReadOnly({label,value}:{label:string,value:any}){return <div className="qb-readonly"><span>{label}<em>Data</em></span><strong>{value==null||value===""?"—":capDecimals(value)}</strong></div>}

@@ -1,6 +1,6 @@
 "use client";
 
-import {num2} from "@/lib/format-number";
+import {grade2} from "@/lib/format-number";
 import {useEffect,useMemo,useState} from "react";
 import RankingBoard,{BoardStyles,posClass,type BoardColumn,type BoardRow} from "@/components/RankingBoard";
 import {useDraftClass} from "@/lib/use-draft-class";
@@ -152,9 +152,9 @@ export default function Page(){
 
   const columns:BoardColumn<ScoredRow&BoardRow>[]=[
     ...(showGradeDetails?[{key:"used",label:"Grade Used",cell:(row:ScoredRow)=>row.sourceGrade==null?<span className="board-incomplete">Incomplete scouting</span>:<div className="grade-used">
-      <span className={"grade-source "+(row.gradeSource==="Final"?"final":"pre")}>{row.gradeSource==="Final"?"Final Draft":"Pre-Draft"}</span><strong>{num2(row.sourceGrade)}</strong>
+      <span className={"grade-source "+(row.gradeSource==="Final"?"final":"pre")}>{row.gradeSource==="Final"?"Final Draft":"Pre-Draft"}</span><strong>{grade2(row.sourceGrade)}</strong>
     </div>}]:[]),
-    ...(showHandcuff?[{key:"handcuff",label:"Handcuff",phone:(row:ScoredRow)=>Boolean(row.handcuffAdjustment),className:(row:ScoredRow)=>"formula-cell "+(row.handcuffAdjustment?"boost":""),cell:(row:ScoredRow)=>row.handcuffAdjustment?<span className="handcuff-bonus">{"+"+num2(row.handcuffAdjustment)}{row.handcuffPlayers?.length?<button type="button" className="handcuff-info" aria-label={"Handcuff: "+row.handcuffPlayers.join(", ")} data-tip={"Handcuff: "+row.handcuffPlayers.join(", ")}>i</button>:null}</span>:"—"}]:[]),
+    ...(showHandcuff?[{key:"handcuff",label:"Handcuff",phone:(row:ScoredRow)=>Boolean(row.handcuffAdjustment),className:(row:ScoredRow)=>"formula-cell "+(row.handcuffAdjustment?"boost":""),cell:(row:ScoredRow)=>row.handcuffAdjustment?<span className="handcuff-bonus">{"+"+grade2(row.handcuffAdjustment)}{row.handcuffPlayers?.length?<button type="button" className="handcuff-info" aria-label={"Handcuff: "+row.handcuffPlayers.join(", ")} data-tip={"Handcuff: "+row.handcuffPlayers.join(", ")}>i</button>:null}</span>:"—"}]:[]),
   ];
 
   function exportBoard(){

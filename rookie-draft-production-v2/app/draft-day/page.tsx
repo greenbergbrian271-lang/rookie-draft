@@ -1,5 +1,5 @@
 "use client";
-import {num2} from "@/lib/format-number";
+import {grade2} from "@/lib/format-number";
 import {formatOdds} from "@/lib/season-sim";
 import PlayerImage from "@/components/PlayerImage";
 
@@ -60,7 +60,7 @@ type TradeResponse={
 };
 
 const normName=(value:any)=>String(value||"").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]/g,"");
-const gradeText=(n:number|null)=>n==null?"—":num2(n);
+const gradeText=(n:number|null)=>n==null?"—":grade2(n);
 const deltaText=(n:number|null)=>n==null?"—":n===0?"EVEN":n>0?"+"+n:String(n);
 const posTone=(p?:string|null)=>p?"dd-pos-"+p.toLowerCase():"";
 const gradeTone=(n:number|null)=>n==null?"":n>=85?"elite":n>=75?"plus":n>=65?"solid":n>=55?"fringe":"concern";

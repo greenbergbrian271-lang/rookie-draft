@@ -1,6 +1,6 @@
 "use client";
 
-import {num2} from "@/lib/format-number";
+import {grade2} from "@/lib/format-number";
 import {useEffect,useMemo,useState} from "react";
 import RankingBoard,{BoardStyles,posClass,type BoardColumn,type BoardRow} from "@/components/RankingBoard";
 import {useDraftClass} from "@/lib/use-draft-class";
@@ -34,7 +34,22 @@ type RankedRow=GradeRow&{
 };
 
 const POSITIONS:Pos[]=["QB","RB","WR","TE"];
-const TIER_GAP=2.5;
+// Pooled classes have no real gaps between grades, so tiers here are fixed 5-point grade ranges. They mean the same
+// thing whichever year is selected. Everything under 40 is one tier.
+const TIER_SIZE=5,TOP_TIER=100,LAST_TIER=40;
+const LAST=(TOP_TIER-LAST_TIER)/TIER_SIZE+2;
+function tierFor(grade:number){
+  const shown=Math.round(grade*100)/100;
+  return shown>=TOP_TIER?1:shown<LAST_TIER?LAST:Math.floor((TOP_TIER-shown-.001)/TIER_SIZE)+2;
+}
+function tierRange(tier:number){
+  if(tier===1)return grade2(TOP_TIER)+" and up";
+  if(tier===LAST)return "Below "+grade2(LAST_TIER);
+  const low=TOP_TIER-(tier-1)*TIER_SIZE;return grade2(low)+" – "+grade2(low+TIER_SIZE-.01);
+}
+/** One colour per class, kept clear of the position colours and the same every time that class appears. */
+const CLASS_COLORS=["#f2c94c","#7ddc6f","#7cc7ff","#ff8a65","#b79bff","#f58be0"];
+const classColor=(year:number)=>CLASS_COLORS[(((year-2022)%CLASS_COLORS.length)+CLASS_COLORS.length)%CLASS_COLORS.length];
 const SOURCE_YEARS:Record<number,number[]>={
   2022:[],
   2023:[2022,2023],
@@ -59,20 +74,8 @@ function rankRows(rows:(GradeRow&{sourceYear:number;sourceGrade:number|null;clas
     if(b.sourceGrade==null)return -1;
     return b.sourceGrade-a.sourceGrade||b.sourceYear-a.sourceYear||a.position.localeCompare(b.position)||a.name.localeCompare(b.name);
   });
-  let rank=0,tier=1,previous:number|null=null;
-  return sorted.map(row=>{
-    const poolRank=row.sourceGrade==null?null:++rank;
-    let rowTier:number|null=null,tierGapBefore:number|null=null;
-    if(row.sourceGrade!=null){
-      if(previous!=null){
-        const gap=previous-row.sourceGrade;
-        if(gap>=TIER_GAP){tier++;tierGapBefore=gap}
-      }
-      rowTier=tier;
-      previous=row.sourceGrade;
-    }
-    return {...row,poolRank,positionRank:positionRanks.get(row.sourceYear+":"+String(row.id))??null,tier:rowTier,tierGapBefore};
-  });
+  let rank=0;
+  return sorted.map(row=>({...row,poolRank:row.sourceGrade==null?null:++rank,positionRank:positionRanks.get(row.sourceYear+":"+String(row.id))??null,tier:row.sourceGrade==null?null:tierFor(row.sourceGrade),tierGapBefore:null}));
 }
 
 export default function Page(){
@@ -150,16 +153,17 @@ export default function Page(){
     );
   },[rows,position,classFilter,search]);
 
+  const tierCounts=useMemo(()=>{const m=new Map<number,number>();for(const row of visible)if(row.tier!=null)m.set(row.tier,(m.get(row.tier)||0)+1);return m},[visible]);
   const classCounts=useMemo(()=>Object.fromEntries(sourceYears.map(year=>[year,rows.filter(row=>row.sourceYear===year).length])),[rows,draftClass]);
   const top=rows.find(row=>row.sourceGrade!=null);
   const gradedCount=rows.filter(row=>row.sourceGrade!=null).length;
 
   const columns:BoardColumn<RankedRow&BoardRow>[]=[
-    {key:"class",label:"Class",phone:()=>false,cell:row=><span className={"board-year"+(row.sourceYear===draftClass?" focal":"")}>{row.sourceYear}</span>},
+    {key:"class",label:"Class",phone:()=>false,cell:row=><span className={"board-year"}>{row.sourceYear}</span>},
     {key:"classRank",label:"Rank in Class",phone:()=>false,cell:row=><span className="board-class-rank">{row.classOverallRank==null?"—":`#${row.classOverallRank} · ${row.position}${row.classPositionRank??"—"}`}</span>},
     ...(showGradeDetails?[{key:"used",label:"Grade Used",cell:(row:RankedRow)=><div className="grade-used">
       <span className={"grade-source "+(row.gradeSource==="Final"?"final":"pre")}>{row.gradeSource==="Final"?"Final Draft":"Pre-Draft"}</span>
-      <span className="muted">Pre {num2(asNum(row.preDraftGrade))} · Final {num2(asNum(row.finalGrade))}</span>
+      <span className="muted">Pre {grade2(asNum(row.preDraftGrade))} · Final {grade2(asNum(row.finalGrade))}</span>
     </div>}]:[]),
   ];
 
@@ -219,13 +223,13 @@ export default function Page(){
       <div><span>Classes</span><strong>{sourceYears.length}</strong><small>{sourceYears.join(" · ")}</small></div>
       <div><span>Prospects</span><strong>{rows.length}</strong><small>{gradedCount} with a ranking grade</small></div>
       <div><span>{draftClass} Class</span><strong>{classCounts[draftClass]||0}</strong><small>players in the focal class</small></div>
-      <div><span>Top Historical Grade</span><strong>{top?num2(top.sourceGrade):"—"}</strong><small>{top?top.name+" · "+top.sourceYear:"No graded prospects"}</small></div>
+      <div><span>Top Historical Grade</span><strong>{top?grade2(top.sourceGrade):"—"}</strong><small>{top?top.name+" · "+top.sourceYear:"No graded prospects"}</small></div>
     </div>
 
     <div className="history-class-tabs" role="tablist" aria-label="Draft class filter">
       <button type="button" className={classFilter==="ALL"?"active":""} onClick={()=>setClassFilter("ALL")}>All Classes <span>{rows.length}</span></button>
       {[...sourceYears].reverse().map(year=><button type="button" key={year} className={(classFilter===year?"active ":"")+(year===draftClass?"focal":"")} onClick={()=>setClassFilter(year)}>
-        {year}{year===draftClass&&<small>FOCAL</small>}<span>{classCounts[year]||0}</span>
+        <i className="history-class-dot" style={{background:classColor(year)}}/>{year}{year===draftClass&&<small>FOCAL</small>}<span>{classCounts[year]||0}</span>
       </button>)}
     </div>
 
@@ -248,11 +252,11 @@ export default function Page(){
     {error&&<div className="board-error">{error}</div>}
 
     <RankingBoard
-      rows={visible.map(row=>({...row,key:row.sourceYear+":"+row.id,rank:row.poolRank,grade:row.sourceGrade,detail:row.draftResult}))}
+      rows={visible.map(row=>({...row,key:row.sourceYear+":"+row.id,rank:row.poolRank,grade:row.sourceGrade,detail:row.draftResult,accent:classColor(row.sourceYear),tierLabel:row.tier==null?undefined:`${tierRange(row.tier)} · ${tierCounts.get(row.tier)} ${tierCounts.get(row.tier)===1?"player":"players"}`}))}
       columns={columns} eyebrow={classFilter==="ALL"?"All Eligible Classes":classFilter+" Class"} title={draftClass+" Historical Big Board"} compactTiers={compactTiers} loading={loading}
-      tierNote={`Auto tiers · new tier at a ${TIER_GAP}+ point drop`}
+      tierNote={`Tiers are ${TIER_SIZE}-point grade ranges`}
       empty={error?"":"No prospects match the current filters."}
-      phoneChips={row=><span className={"board-year board-phone-only"+(row.sourceYear===draftClass?" focal":"")}>{row.sourceYear}</span>}
+      phoneChips={row=><span className={"board-year board-phone-only"}>{row.sourceYear}</span>}
       phoneDetail={row=>row.classOverallRank==null?"Not ranked in his class":`#${row.classOverallRank} in ${row.sourceYear} · ${row.position}${row.classPositionRank??"—"}`}
     />
     <BoardStyles/>
@@ -268,6 +272,7 @@ const historyStyles=`
   .history-summary-grid small{display:block;overflow:hidden;margin-top:3px;color:#7890b0;font-size:10px;white-space:nowrap;text-overflow:ellipsis}
   .history-class-tabs{display:flex;gap:7px;overflow-x:auto;padding:2px 0 11px}
   .history-class-tabs button{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto;background:var(--panel);border:1px solid var(--line-strong);color:#9eb2ce;border-radius:var(--radius-sm);padding:8px 11px;font-size:11px;font-weight:900}
+  .history-class-dot{width:9px;height:9px;border-radius:50%}
   .history-class-tabs button:hover{background:var(--surface-hover);color:#fff}
   .history-class-tabs button.active{background:var(--surface-hover);border:1px solid var(--cyan);color:var(--text);box-shadow:none}
   .history-class-tabs button.focal:not(.active){border-color:#5b567d}

@@ -1,7 +1,12 @@
-/** Shows a number with at most 2 decimals and never adds any: 289.0714 -> "289.07", 94.00000003 -> "94", 8.5 -> "8.5". */
+/** For stats. Shows a number with at most 2 decimals and never adds any: 289.0714 -> "289.07", 94.00000003 -> "94", 8.5 -> "8.5". */
 export function num2(value:number|null|undefined,places=2):string{
   if(value==null||!Number.isFinite(value))return "—";
   return String(Number(value.toFixed(places))+0);
+}
+/** Grades and scores always show exactly 2 decimals, so a column of them lines up: 95 -> "95.00". */
+export function grade2(value:number|null|undefined):string{
+  if(value==null||!Number.isFinite(value))return "—";
+  const text=value.toFixed(2);return text==="-0.00"?"0.00":text;
 }
 /** Same rule for table cells that may hold text ("62.5714%", "1,204", "6-2"). Anything that isn't a plain number is left alone. */
 export function capDecimals(value:unknown):string{

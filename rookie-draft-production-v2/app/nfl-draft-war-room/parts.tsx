@@ -1,12 +1,11 @@
 "use client";
-import {num2} from "@/lib/format-number";
 import {useState} from "react";
 import NflPlayerName from "@/components/NflPlayerName";
 import {LOCAL_LOGOS,TEAM_ABBR,TEAM_LOGO_SLUG,TEAM_META} from "@/lib/war-room/data";
 import {POSITIONS,type Pos} from "@/lib/war-room/model";
 import styles from "./war-room.module.css";
 
-export const fmt=(v:number|null|undefined,digits=2)=>v==null||!Number.isFinite(Number(v))?"—":num2(Number(v),digits);
+export const fmt=(v:number|null|undefined,digits=2)=>v==null||!Number.isFinite(Number(v))?"—":Number(v).toFixed(digits);
 
 /** Team logo with two sources, then the abbreviation if neither loads. */
 export function TeamLogo({team,size=28,onColor=false}:{team:string;size?:number;onColor?:boolean}){
@@ -24,7 +23,7 @@ export const PlayerName=({name,pos,team}:{name:string;pos?:string;team?:string})
 /** PFF-style grade: 80+ good, 65+ average, below that poor. The label always shows, so color is never the only signal. */
 export function Grade({value,label}:{value:number|null|undefined;label:string}){
   const n=value==null?NaN:Number(value),tone=!Number.isFinite(n)?styles.gradeNone:n>=80?styles.gradeGood:n>=65?styles.gradeMid:styles.gradeLow;
-  return <span className={styles.grade+" "+tone}><small>{label}</small>{fmt(value,1)}</span>;
+  return <span className={styles.grade+" "+tone}><small>{label}</small>{fmt(value,2)}</span>;
 }
 
 export function PositionFilter<T extends string>({value,onChange,options,label,counts}:{value:T;onChange:(v:T)=>void;options:readonly T[];label:string;counts?:Record<string,number>}){
