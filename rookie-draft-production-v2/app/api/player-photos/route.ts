@@ -12,8 +12,13 @@ export const dynamic="force-dynamic";
 export const maxDuration=60;
 const BATCH=36,TTL=90*86400,RETRY_MISS=14*86400_000;
 /** saved: the player's own headshot when checked. url: replacement ("" = none found). ok: the saved one works. */
-type Entry={saved:string;ok?:boolean;url:string;logo:string;at:number;why?:string};
+type Entry={saved:string;ok?:boolean;url:string;logo:string;at:number;why?:string;tried?:boolean};
 const espn=(league:string,id:unknown)=>/^\d+$/.test(String(id??""))?`https://a.espncdn.com/i/headshots/${league}/players/full/${id}.png`:"";
+
+// ESPN profiles found by hand (school and position checked) for players the search misses. Keyed by name and class, so a namesake can't match.
+const VERIFIED:Record<string,string>=Object.fromEntries([
+  ["Sawyer Robertson",2026,"4432759"],["Rahsul Faison",2026,"5156933"],["Le'Veon Moss",2026,"4685470"],["Eric McAlister",2026,"4602185"],["Devin Voisin",2026,"4570507"],["Samuel Brown",2025,"4587977"],
+].map(([name,year,id])=>[playerNameKey(name)+"|"+year,String(id)]));
 
 /** Throws when the host can't be reached, so an outage is never remembered as "no photo". */
 async function loads(url:string){
@@ -31,8 +36,8 @@ export async function GET(req:Request){
     if(!Number.isInteger(draftClass)||draftClass<2000||draftClass>2100)return Response.json({error:"Valid draftClass required."},{status:400});
     const c=await ensureTursoSchema();
     const players=rows(await c.execute({sql:"select id,name,position,college,headshot_url from players where draft_class=? order by watch_order,id",args:[draftClass]})) as any[];
-    const key="player-photos:v3:"+draftClass,known=(await cacheGet<Record<string,Entry>>(key))||{},now=Date.now();
-    const current=(p:any)=>{const e=known[String(p.id)];return e&&e.saved===String(p.headshot_url||"")&&(e.ok||e.url||now-e.at<RETRY_MISS)?e:undefined};
+    const key="player-photos:v3:"+draftClass,verifiedId=(p:any)=>VERIFIED[playerNameKey(p.name)+"|"+draftClass],known=(await cacheGet<Record<string,Entry>>(key))||{},now=Date.now();
+    const current=(p:any)=>{const e=known[String(p.id)];return e&&e.saved===String(p.headshot_url||"")&&(e.ok||e.url||(now-e.at<RETRY_MISS&&!(verifiedId(p)&&!e.tried)))?e:undefined};
     const todo=players.filter(p=>!current(p)),batch=todo.slice(0,BATCH);
     let failed=0;
     if(batch.length){
@@ -50,7 +55,7 @@ export async function GET(req:Request){
           const first=normalizePlayerName(name).slice(0,2),near=(byLast.get(lastName(name))||[]).filter(x=>position(x)&&school(x)&&(rookie(x)||normalizePlayerName(x.first_name||"").slice(0,2)===first));
           if(near.length===1)pro=near[0];
         }
-        const urls=pro?[espn("college-football",pro.espn_id),espn("nfl",pro.espn_id)]:[];
+        const urls=[verifiedId(p),pro?.espn_id].flatMap(id=>[espn("college-football",id),espn("nfl",id)]).filter(Boolean);
         let why="";
         const media=await resolvePlayerMedia(pro?.full_name||name,college);
         const same=!media.teamId||!team||String(media.teamId)===String(team.id);
@@ -58,7 +63,7 @@ export async function GET(req:Request){
         else if(media.espnId)why="ESPN match is at another school";
         if(pro)urls.push(`https://sleepercdn.com/content/nfl/players/${pro.player_id}.jpg`);
         const url=await firstThatLoads([...new Set(urls.filter(Boolean))]);
-        known[String(p.id)]={saved,url,logo,at:now,...(url?{}:{why:why||(urls.length?"no working photo":"not found")})};
+        known[String(p.id)]={saved,url,logo,at:now,tried:Boolean(verifiedId(p)),...(url?{}:{why:why||(urls.length?"no working photo":"not found")})};
       };
       for(let i=0;i<batch.length;i+=8)await Promise.all(batch.slice(i,i+8).map(p=>check(p).catch(()=>{failed++})));
       if(batch.length>failed)await cacheSet(key,known,TTL);
