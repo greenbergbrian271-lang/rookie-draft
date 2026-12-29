@@ -182,7 +182,7 @@
 .qb-rail-head>div{min-width:0}.qb-rail-head .ey{display:block;margin-bottom:4px}.qb-rail-head strong{font-size:16px}.qb-add{width:34px;height:34px;border-radius:50%;padding:0;font-size:22px;flex:0 0 auto;background:var(--action)}
 .qb-search{margin:12px;width:calc(100% - 24px);background:var(--sidebar);border-color:var(--line-strong)}
 .qb-prospect-list{overflow:auto;padding:0 8px 10px;display:flex;flex-direction:column;gap:5px}
-.qb-prospect-item{display:grid;grid-template-columns:42px minmax(0,1fr) 42px;align-items:center;gap:8px;width:100%;padding:10px 9px;background:transparent;border:1px solid transparent;border-radius:var(--radius-sm);text-align:left;color:#dce8f6}
+.qb-prospect-item{display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;padding:10px 9px;background:transparent;border:1px solid transparent;border-radius:var(--radius-sm);text-align:left;color:#dce8f6}
 .qb-prospect-item:hover{background:var(--surface-hover);border-color:var(--line)}.qb-prospect-item.active{background:#162f50;border-color:#3e6a9d;box-shadow:inset 3px 0 0 var(--pos-qb)}
 .qb-rank{font-size:10px;font-weight:950;color:#fc77a2;letter-spacing:.04em}.qb-prospect-copy{min-width:0}.qb-prospect-copy b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.qb-prospect-copy small{display:block;color:#839ab9;font-size:10px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .qb-mini-grade{justify-self:end;font-size:15px;font-weight:950;font-variant-numeric:tabular-nums}
@@ -1030,3 +1030,5 @@ body.scouting-compact-tabs .qb-prospect-rail{top:100px;max-height:calc(100vh - 1
 .tool-dropdown .tool-dropdown-action:disabled{opacity:.5;cursor:not-allowed}
 .tool-dropdown .tool-dropdown-action:disabled:hover{background:transparent;color:#c9d8ec}
 .glossary-editor.is-locked :is(.glossary-row-delete,.glossary-section-delete){display:none}
+/* A grade is always one line, including the ones over 100. */
+.qb-mini-grade,.qb-grade-card strong,.qb-grade-pill b,.qb-trait-head strong,.profile-final strong,.profile-grade-highlight strong,.dd-grade{white-space:nowrap}

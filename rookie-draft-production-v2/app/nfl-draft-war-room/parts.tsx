@@ -1,11 +1,12 @@
 "use client";
+import {num2} from "@/lib/format-number";
 import {useState} from "react";
 import NflPlayerName from "@/components/NflPlayerName";
 import {LOCAL_LOGOS,TEAM_ABBR,TEAM_LOGO_SLUG,TEAM_META} from "@/lib/war-room/data";
 import {POSITIONS,type Pos} from "@/lib/war-room/model";
 import styles from "./war-room.module.css";
 
-export const fmt=(v:number|null|undefined,digits=2)=>v==null||!Number.isFinite(Number(v))?"—":Number(v).toFixed(digits);
+export const fmt=(v:number|null|undefined,digits=2)=>v==null||!Number.isFinite(Number(v))?"—":num2(Number(v),digits);
 
 /** Team logo with two sources, then the abbreviation if neither loads. */
 export function TeamLogo({team,size=28,onColor=false}:{team:string;size?:number;onColor?:boolean}){

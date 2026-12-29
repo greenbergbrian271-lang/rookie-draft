@@ -1,4 +1,5 @@
 "use client";
+import {num2} from "@/lib/format-number";
 import {createContext,useCallback,useContext,useEffect,useMemo,useState} from "react";
 import NflModeToggle from "@/components/NflModeToggle";
 import {usePlayerProfile} from "@/components/PlayerProfile";
@@ -13,7 +14,7 @@ const TABS=["Summary","History","Stats","Team","Game Log","Availability"] as con
 type Tab=typeof TABS[number];
 
 const dash="—";
-const f2=(x:any)=>x==null||!Number.isFinite(Number(x))?dash:Number(x).toFixed(2);
+const f2=(x:any)=>x==null||!Number.isFinite(Number(x))?dash:num2(Number(x));
 const f1=(x:any)=>x==null||!Number.isFinite(Number(x))?dash:Number(x).toFixed(1);
 const int=(x:any)=>x==null||!Number.isFinite(Number(x))?dash:String(Math.round(Number(x)));
 const ordinal=(x:any)=>x==null?dash:"#"+x;

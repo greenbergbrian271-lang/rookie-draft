@@ -1,6 +1,6 @@
 import {test,expect} from "@playwright/test";
 import {mockApi,signIn} from "./fixtures";
-import {openArchive} from "./archive";
+import {ARCHIVE,openArchive} from "./archive";
 
 test("iPhone: toolbar search opens and finds a player",async({page})=>{
   await mockApi(page);await signIn(page);
@@ -104,5 +104,23 @@ test("iPhone: a past year has the same menus and every page fits the screen",asy
     await expect(page.locator(".historical-source-label")).toHaveText("2024 archive · view only");
     expect(await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)).toBeLessThanOrEqual(1);
     await page.screenshot({path:test.info().outputPath("archive-"+link.replace(/ /g,"-")+".png")});
+  }
+});
+
+test("iPhone: both boards show photo, name and a one-line grade with nothing to scroll sideways",async({page})=>{
+  await openArchive(page,2024);
+  const long={...ARCHIVE[0],headshot_url:"https://photos.test/701.png",gradeSource:"Final",draftResult:"1.01, Bears",authoritativeGrade:102.38946875,preDraftGrade:97.4,finalGrade:102.38946875};
+  await page.route("https://photos.test/**",r=>r.fulfill({contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==","base64")}));
+  await page.route("**/api/player-photos*",r=>r.fulfill({json:{photos:{702:"https://photos.test/702.png"},remaining:0}}));
+  const rows=[{...long,overallRank:1,positionRank:1,tier:1,tierGapBefore:null,boardGrade:102.38946875,sourceGrade:102.38946875,handcuffAdjustment:0},{...ARCHIVE[1],gradeSource:"Final",draftResult:null,authoritativeGrade:94.00000000000003,overallRank:2,positionRank:2,tier:2,tierGapBefore:8.39,boardGrade:94.00000000000003,sourceGrade:94,handcuffAdjustment:0}];
+  await page.route("**/api/final-board/live*",r=>r.fulfill({json:{rows}}));
+  await page.route("**/api/grades?*",r=>r.fulfill({json:r.request().url().endsWith("2024")?rows:[]}));
+  for(const path of ["/final-draft-board","/historical"]){
+    await page.goto(path);
+    const grades=page.locator(".board-grade strong");
+    await expect(grades).toHaveText(["102.39","94"]);
+    for(const g of await grades.all()){expect((await g.boundingBox())!.height).toBeLessThan(32);await expect(g).toBeInViewport({ratio:1}).catch(async()=>{await g.scrollIntoViewIfNeeded();await expect(g).toBeInViewport({ratio:1})})}
+    await expect(page.locator("img.board-photo")).toHaveCount(2); // the second one comes from the archive photo lookup
+    expect(await page.locator(".board-table-wrap").evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
   }
 });

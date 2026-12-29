@@ -1,8 +1,10 @@
 "use client";
 import {useEffect,useState,type CSSProperties} from "react";
+import {useArchivePhoto} from "@/lib/player-photos";
 
-type PlayerLike={id?:string|number;name?:string;headshot_url?:string|null};
-export default function PlayerImage({player,fallbackUrl="",className="",initialsClassName="",style,alt="",autoResolve=false}:{player:PlayerLike;autoResolve?:boolean;fallbackUrl?:string;className?:string;initialsClassName?:string;style?:CSSProperties;alt?:string}){
+type PlayerLike={id?:string|number;name?:string;headshot_url?:string|null;draft_class?:number};
+export default function PlayerImage({player:given,fallbackUrl="",className="",initialsClassName="",style,alt="",autoResolve=false}:{player:PlayerLike;autoResolve?:boolean;fallbackUrl?:string;className?:string;initialsClassName?:string;style?:CSSProperties;alt?:string}){
+  const archive=useArchivePhoto(given),player=archive?{...given,headshot_url:archive}:given;
   const [src,setSrc]=useState(String(player?.headshot_url||"")),[fallback,setFallback]=useState(fallbackUrl),[refreshTried,setRefreshTried]=useState(false),[fallbackFailed,setFallbackFailed]=useState(false);
   const initials=String(player?.name||"").split(/\s+/).filter(Boolean).map(x=>x[0]).slice(0,2).join("").toUpperCase();
   useEffect(()=>{setSrc(String(player?.headshot_url||""));setFallback(fallbackUrl);setRefreshTried(false);setFallbackFailed(false)},[player?.id,player?.headshot_url,fallbackUrl]);

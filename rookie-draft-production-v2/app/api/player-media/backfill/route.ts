@@ -15,7 +15,7 @@ export async function POST(req:Request){
     const u=new URL(req.url);
     const cursor=Math.max(0,Number(u.searchParams.get("cursor"))||0);
     const q=await ensureTursoSchema();
-    const missing="(headshot_url is null or trim(headshot_url)='') and coalesce(headshot_source,'')<>'manual'";
+    const missing="coalesce((select is_locked from draft_class_state s where s.draft_class=players.draft_class),0)=0 and (headshot_url is null or trim(headshot_url)='') and coalesce(headshot_source,'')<>'manual'";
     const batch=rows(await q.execute({sql:`select id,name,college,draft_class,espn_athlete_id,espn_source from players where ${missing} and id>? order by id limit ?`,args:[cursor,BATCH]}));
     let filled=0;const unresolved:any[]=[];
     for(let i=0;i<batch.length;i+=5){

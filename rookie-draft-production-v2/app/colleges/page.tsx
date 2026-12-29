@@ -1,5 +1,6 @@
 "use client";
 
+import {num2,capDecimals} from "@/lib/format-number";
 import Image from "next/image";
 import {useEffect,useMemo,useState} from "react";
 import {workbookReference as w} from "@/lib/workbook-reference";
@@ -31,7 +32,7 @@ function numeric(value:any){
 }
 function display(value:any){
   if(value==null||value===""||String(value).startsWith("#"))return "—";
-  return String(value);
+  return capDecimals(value);
 }
 function count(value:any){return numeric(value)??0}
 function splitPlayers(value:any){
@@ -49,7 +50,7 @@ function statTone(ci:number){
   return styles.bandInfo;
 }
 
-function fixed(value:number,places=2){return value.toFixed(places)}
+function fixed(value:number){return num2(value)}
 function deriveOffense(row:any[]){
   const n=[...row],games=numeric(n[4]),passAttempts=numeric(n[6]),passYards=numeric(n[7]),rushes=numeric(n[14]),rushYards=numeric(n[15]);
   if(games&&passAttempts!=null)n[12]=fixed(passAttempts/games);

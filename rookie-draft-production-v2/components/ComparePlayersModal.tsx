@@ -1,5 +1,6 @@
 "use client";
 
+import {num2} from "@/lib/format-number";
 import {useEffect,useMemo,useState,type CSSProperties,type MouseEvent,type ChangeEvent} from "react";
 import {schoolStyle} from "@/lib/school-colors";
 import {useDraftClass} from "@/lib/use-draft-class";
@@ -131,7 +132,7 @@ const RANK_METRICS:Metric[]=[
 
 const norm=(v:unknown)=>String(v??"").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
 const num=(v:unknown)=>{const n=Number(v);return Number.isFinite(n)?n:null};
-const fmtGrade=(v:unknown)=>{const n=num(v);return n==null?"—":n.toFixed(2)};
+const fmtGrade=(v:unknown)=>{const n=num(v);return n==null?"—":num2(n)};
 const compact=(v:unknown)=>{const s=String(v??"").trim();return s||"—"};
 function toneClass(v:unknown){const n=num(v);if(n==null)return styles.missing;if(n>=85)return styles.elite;if(n>=75)return styles.plus;if(n>=65)return styles.solid;if(n>=55)return styles.fringe;return styles.concern}
 function bestIndex(rows:GradeRow[],field:keyof GradeRow,lower=false){

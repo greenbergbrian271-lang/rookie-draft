@@ -1,4 +1,5 @@
 "use client";
+import {num2} from "@/lib/format-number";
 import {createContext,useContext,useEffect,useState} from "react";
 import {nflTeamLogo} from "@/app/scouting/ScoutingShared";
 import PlayerImage from "@/components/PlayerImage";
@@ -10,7 +11,7 @@ import NflModeToggle from "@/components/NflModeToggle";
 type BackRef={name:string;position?:string;team?:string;sleeperId?:string};
 type Ctx={openPlayer:(id:string|number,back?:BackRef)=>void};
 const C=createContext<Ctx>({openPlayer:()=>{}});
-const fmt=(x:any)=>x==null||!Number.isFinite(Number(x))?"—":Number(x).toFixed(2);
+const fmt=(x:any)=>x==null||!Number.isFinite(Number(x))?"—":num2(Number(x));
 
 export function usePlayerProfile(){return useContext(C)}
 
@@ -82,7 +83,7 @@ function Summary({d}:{d:any}){
   return <div className="profile-pane"><h2>Grades</h2><GradeHighlights d={d}/><div className="profile-two"><section><h2>NFL Draft Result</h2><DraftResultSummary d={d}/></section><section className="profile-ai-summary"><div className="profile-ai-summary-head"><div><h2>AI Summary of Notes</h2><div className="profile-ai-meta"><span className={"profile-ai-state "+status}>{status==="fresh"?"Fresh":status==="stale"?"Needs refresh":status==="error"?"Unavailable":"No summary"}</span>{summary?.noteCount!=null&&<span>{summary.noteCount} note{summary.noteCount===1?"":"s"}</span>}{generated&&<span>Updated {generated}</span>}</div></div>{!historical&&<button className="ghost small" disabled={refreshing} onClick={()=>void refresh()}>{refreshing?"Refreshing…":"Refresh Summary"}</button>}</div><p>{summary?.text||d.notesSummary}</p>{error&&<div className="profile-transfer-error">{error}</div>}</section></div></div>
 }
 function Timeline({d}:{d:any}){const events=Array.isArray(d.timeline)?d.timeline:[];return <div className="profile-pane profile-timeline-pane"><div className="profile-grade-detail-intro"><span className="ey">PROSPECT HISTORY</span><h2>Timeline</h2><p>Scouting games, transfers, milestones and workflow changes in chronological context.</p></div>{events.length?<div className="profile-timeline">{events.map((x:any,i:number)=><div className={"profile-timeline-item "+String(x.type||"event").toLowerCase()} key={String(x.id||i)+"-"+String(x.date||"")}><div className="profile-timeline-dot"/><div className="profile-timeline-copy"><div><span>{x.date?new Date(x.date).toLocaleString([],{year:"numeric",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"Date unavailable"}</span><b>{x.title}</b></div>{x.detail&&<p>{x.detail}</p>}</div></div>)}</div>:<div className="profile-grade-factor-empty">No timeline events are available yet.</div>}</div>}
-function factorDisplay(v:any){if(v==null||v==="")return "—";const n=Number(v);return Number.isFinite(n)?Number(n.toFixed(2)).toString():String(v)}
+function factorDisplay(v:any){if(v==null||v==="")return "—";const n=Number(v);return Number.isFinite(n)?Number(num2(n)).toString():String(v)}
 function gradeFactorMeter(item:any,percentiles:boolean){const n=Number(percentiles?item.percentile:item.value);return Number.isFinite(n)?Math.max(0,Math.min(100,n)):0}
 function GradeFactorSection({title,eyebrow,items,percentiles=false}:{title:string,eyebrow:string,items:any[],percentiles?:boolean}){return <section className="profile-grade-factor-section"><div className="profile-grade-factor-head"><div><span>{eyebrow}</span><h3>{title}</h3></div><b>{items.length} factors</b></div>{items.length?<div className="profile-grade-factor-grid">{items.map((item:any)=><div className="profile-grade-factor-card" key={item.label}><div><span>{item.label}</span>{percentiles&&item.percentile!=null&&<small>{item.percentile}th percentile</small>}</div><strong>{factorDisplay(item.value)}</strong><div className="profile-factor-percentile-track"><i style={{width:gradeFactorMeter(item,percentiles)+"%"}}/></div></div>)}</div>:<div className="profile-grade-factor-empty">No factors available for this section.</div>}</section>}
 function GradeExplainModal({data,onClose}:{data:any;onClose:()=>void}){
@@ -92,7 +93,7 @@ function GradeExplainModal({data,onClose}:{data:any;onClose:()=>void}){
     {!data?.frozen&&<><div className="grade-explain-chain">{steps.map((s:any)=><div className={"grade-explain-step "+(s.status==="missing"?"missing":"")} key={s.key}><div><span>{s.label}</span><strong>{fmt(s.value)}</strong></div><p>{s.formula}</p><small>Depends on: {(s.dependsOn||[]).join(" · ")}</small></div>)}</div>
     <div className="grade-explain-summary"><div><span>Authoritative</span><strong>{fmt(data.authoritativeGrade)}</strong></div><div><span>Grade source</span><strong>{data.gradeSource||"—"}</strong></div><div><span>Player UID</span><strong>{data?.player?.uid||"—"}</strong></div></div>
     <details className="grade-explain-details"><summary>Film contribution detail</summary><div className="grade-explain-film">{film.map((x:any)=><div key={x.label}><span>{x.label}</span><b>{fmt(x.value)}</b><small>{x.weight!=null?"Weight "+(Number(x.weight)*100).toFixed(1)+"%":"No weight"} · Contribution {fmt(x.weightedContribution)}</small></div>)}</div>{data?.film?.missing?.length?<p className="profile-transfer-error">Missing film inputs: {data.film.missing.join(", ")}</p>:null}</details>
-    <details className="grade-explain-details"><summary>Adjustments / draft inputs</summary><pre>{JSON.stringify(data.adjustments||{},null,2)}</pre></details>
+    <details className="grade-explain-details"><summary>Adjustments / draft inputs</summary><pre>{JSON.stringify(data.adjustments||{},(_,v)=>typeof v==="number"?Number(num2(v)):v,2)}</pre></details>
     <div className="profile-override-note">Engine: {data.engine} · recalculated {data.recalculatedAt?new Date(data.recalculatedAt).toLocaleString():"now"}</div></>}
     <div className="profile-transfer-actions"><button type="button" onClick={onClose}>Close</button></div>
   </div></div>

@@ -1,4 +1,5 @@
 "use client";
+import {num2,capDecimals} from "@/lib/format-number";
 import {GameNoteField,NewGameForm} from "./GameNoteField";
 import {cachedColleges,loadColleges,loadSessions,rememberSessions,seedSessions} from "./scouting-cache";
 
@@ -98,7 +99,7 @@ function num(v:any,pct=false){
 function display(v:any,pct=false,digits=2){
   const n=num(v,pct);
   if(n==null)return "—";
-  return pct?(n*100).toFixed(digits)+"%":n.toLocaleString(undefined,{maximumFractionDigits:digits});
+  return pct?num2(n*100,digits)+"%":n.toLocaleString(undefined,{maximumFractionDigits:digits});
 }
 function inputValue(v:any){return v==null?"":String(v)}
 function valueFor(row:any,label:string){
@@ -356,7 +357,7 @@ export default function QBScoutingWorkspace({players,vals,setVals,imports,glossa
           <ConstrainedField label="Draft projection" {...nflseInput(p,"Draft Projection")} options={[...PROJECTION_OPTIONS]} onCommit={v=>{keepOwnProjection(nflse[String(p.id)]);return persist(p,"Draft Projection",v)}}/>
         </div>
         <div className="qb-film-grid">{FILM.map(trait=>{const n=num(evalFor(p,trait));return <div className="qb-trait-card" key={trait} style={{"--heat":heatColor((n??50)/100)} as any}>
-          <div className="qb-trait-head"><div><span>{trait}</span><small>{scoreLabel(n)}</small></div><strong>{n==null?"—":n.toFixed(2)}</strong></div>
+          <div className="qb-trait-head"><div><span>{trait}</span><small>{scoreLabel(n)}</small></div><strong>{n==null?"—":num2(n)}</strong></div>
           <GradeSlider className="qb-grade-slider heat" style={{color:heatColor((n??50)/100)}} value={n??50} onCommit={value=>persist(p,trait,value)}/>
           <div className="qb-trait-scale"><span>0</span><span>50</span><span>100</span></div>
           <input className="qb-grade-number" type="number" min="0" max="100" step=".01" value={inputValue(evalFor(p,trait))} onChange={e=>local(p,trait,e.target.value)} onBlur={e=>persist(p,trait,e.target.value===""?"":Math.round(Number(e.target.value)*100)/100)} placeholder="—"/>
@@ -382,7 +383,7 @@ export default function QBScoutingWorkspace({players,vals,setVals,imports,glossa
       {tab==="Production"&&<div className="qb-tab-content"><div className="qb-section-head"><div><span className="ey">Imported Data</span><h2>Production</h2><p>Season production shown against the full QB Player Data population.</p></div></div>
         <div className="scouting-model-note"><b>QB production is contextual.</b> There is no separate QB Production Grade in the workbook; these percentiles inform the profile while Scouting + Analytics drive the QB pre-draft grade.</div>
         <div className="qb-analytics-grid">{productionMetrics.map(m=><PercentileMetricCard key={m.label} label={m.label} detail={m.inverse?"Lower raw is better":"QB Player Data percentile"} value={display(m.raw,m.pct,m.pct?1:2)} percentile={m.percentile} inverse={m.inverse}/>)}</div>
-        <div className="qb-per-game"><h3>Per Game</h3>{[["Completions",num(imp?.Completions)],["Attempts",num(imp?.Attempts)],["Pass Yards",num(imp?.Yards)],["Pass TD",num(imp?.Touchdowns)],["INT",num(imp?.Interceptions)],["Rush Attempts",num(imp?.Rushes)],["Rush Yards",num(valueFor(imp,"Yards__rush"))],["Rush TD",num(valueFor(imp,"Touchdowns__rush"))]].map(([label,v])=><div key={String(label)}><span>{label}</span><b>{typeof v==="number"&&num(imp?.Games)?(v/(num(imp?.Games)||1)).toFixed(2):"—"}</b></div>)}</div>
+        <div className="qb-per-game"><h3>Per Game</h3>{[["Completions",num(imp?.Completions)],["Attempts",num(imp?.Attempts)],["Pass Yards",num(imp?.Yards)],["Pass TD",num(imp?.Touchdowns)],["INT",num(imp?.Interceptions)],["Rush Attempts",num(imp?.Rushes)],["Rush Yards",num(valueFor(imp,"Yards__rush"))],["Rush TD",num(valueFor(imp,"Touchdowns__rush"))]].map(([label,v])=><div key={String(label)}><span>{label}</span><b>{typeof v==="number"&&num(imp?.Games)?num2(v/(num(imp?.Games)||1)):"—"}</b></div>)}</div>
       </div>}
 
       {tab==="Combine"&&<CombineTestingSection playerName={p.name} position="QB" data={imp} grade={combine}><div className="qb-combine-grid"><ReadOnly label="Height" value={imp?.Height}/><ReadOnly label="Weight" value={imp?.Weight}/><ReadOnly label="BMI" value={display(imp?.BMI,false,1)}/><ReadOnly label="40 Yard Dash" value={display(imp?.["40 Yard Dash"],false,2)}/><ReadOnly label="Speed Score" value={display(imp?.["Speed Score"],false,1)}/><ReadOnly label="Broad Jump" value={imp?.["Broad Jump"]}/></div></CombineTestingSection>}
@@ -402,7 +403,7 @@ export default function QBScoutingWorkspace({players,vals,setVals,imports,glossa
       <div className="qb-rail-head"><div><span className="ey">{draftClass} Quarterbacks</span><strong>{players.length} available</strong></div><button className="qb-add" onClick={onAdd} title="New Players Watched">+</button></div><RankLockBar locked={rankLock.locked} pending={rankLock.pending} onToggle={()=>rankLock.toggle(selectedId?"qb-eval-"+selectedId:undefined)}/>
       <div className="qb-mode-toggle">{(["Evaluate","Compare"] as Mode[]).map(x=><button key={x} className={mode===x?"active":""} onClick={()=>setMode(x)}>{x}</button>)}</div>
       <input className="qb-search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search quarterbacks…"/><button type="button" className={"qb-zero-games-filter "+(zeroGamesOnly?"active":"")} onClick={()=>setZeroGamesOnly(x=>!x)}><span>0 Games Watched</span><b>{rankedPlayers.filter(p=>gameCountFor(p)<1).length}</b></button>
-      <div className="qb-prospect-list">{filtered.map(p=>{const g=rankingGradeFor(p),done=FILM.filter(x=>num(evalFor(p,x))!=null).length,rank=rankedPlayers.indexOf(p)+1;return <div className={"qb-prospect-row "+(String(p.id)===selectedId?"active":"")} key={p.id}><button className="qb-prospect-item" onClick={()=>jumpToPlayer(p)}><span className="qb-rank">QB{rank}</span><span className="qb-prospect-copy"><b>{p.name}</b><small>{p.college||"College TBD"} · {done}/9 traits</small></span><span className="qb-mini-grade">{g==null?"—":g.toFixed(2)}</span></button></div>})}</div>
+      <div className="qb-prospect-list">{filtered.map(p=>{const g=rankingGradeFor(p),done=FILM.filter(x=>num(evalFor(p,x))!=null).length,rank=rankedPlayers.indexOf(p)+1;return <div className={"qb-prospect-row "+(String(p.id)===selectedId?"active":"")} key={p.id}><button className="qb-prospect-item" onClick={()=>jumpToPlayer(p)}><span className="qb-rank">QB{rank}</span><span className="qb-prospect-copy"><b>{p.name}</b><small>{p.college||"College TBD"} · {done}/9 traits</small></span><span className="qb-mini-grade">{g==null?"—":num2(g)}</span></button></div>})}</div>
       {demoMode&&<div className="qb-demo-note">Preview data is local to this QB scouting build.</div>}
     </aside>
     <section className={"qb-scouting-pane "+(mode==="Evaluate"?"evaluate":"compare")}>
@@ -429,7 +430,7 @@ function CompareView({nflseInput,players,allPlayers,compareIds,setCompareIds,val
     {key:"archetype",group:"Profile",label:"Archetype",get:p=>inputValue(vals[p.id+"|Archetype"])||"—"},
     {key:"draftProjection",group:"Profile",label:"Draft Projection",get:p=>nflseInput(p,"Draft Projection").value||"—"},
     {key:"draftResult",group:"Profile",label:"Draft Result",get:p=>draftContextFor(p).result||"—"},
-    ...FILM.map(label=>({key:"film-"+label,group:"Film",label,numeric:true,get:(p:Player)=>num(vals[p.id+"|"+label]),format:(v:any)=>v==null?"—":Number(v).toFixed(2)})),
+    ...FILM.map(label=>({key:"film-"+label,group:"Film",label,numeric:true,get:(p:Player)=>num(vals[p.id+"|"+label]),format:(v:any)=>v==null?"—":num2(Number(v))})),
     {key:"comp",group:"Production",label:"Comp %",numeric:true,get:(p:Player)=>num(importedFor(p)["Completion %"],true),format:(v:any)=>v==null?"—":(Number(v)*100).toFixed(1)+"%"},
     {key:"ypa",group:"Production",label:"Yards / Att",numeric:true,get:(p:Player)=>num(importedFor(p)["Yards/Attempt"]),format:(v:any)=>formatNumber(v,2)},
     {key:"passTd",group:"Production",label:"Pass TD",numeric:true,get:(p:Player)=>num(importedFor(p).Touchdowns),format:(v:any)=>formatNumber(v,0)},
@@ -503,8 +504,8 @@ function conditionalStyle(value:any,values:number[],inverse=false){
   return {background:`hsl(${h} 72% 42% / .18)`,boxShadow:`inset 0 -2px 0 hsl(${h} 72% 48% / .75)`};
 }
 function formatNumber(v:any,digits=2){return typeof v==="number"&&Number.isFinite(v)?v.toLocaleString(undefined,{minimumFractionDigits:digits,maximumFractionDigits:digits}):"—"}
-function fmt(v:number|null){return v==null?"—":v.toFixed(2)}
-function GradeCard({label,value,accent,hint}:{label:string,value:number|null,accent:string,hint:string}){return <div className={"qb-grade-card "+accent}><span>{label}</span><strong>{value==null?"—":value.toFixed(2)}</strong><small>{hint}</small></div>}
-function GradePill({value}:{value:number|null}){return <div className="qb-grade-pill"><span>Grade</span><b>{value==null?"—":value.toFixed(2)}</b></div>}
+function fmt(v:number|null){return v==null?"—":num2(v)}
+function GradeCard({label,value,accent,hint}:{label:string,value:number|null,accent:string,hint:string}){return <div className={"qb-grade-card "+accent}><span>{label}</span><strong>{value==null?"—":num2(value)}</strong><small>{hint}</small></div>}
+function GradePill({value}:{value:number|null}){return <div className="qb-grade-pill"><span>Grade</span><b>{value==null?"—":num2(value)}</b></div>}
 function Field({label,source,children}:{label:string,source:string,children:React.ReactNode}){return <label className="qb-field"><span>{label}<em>{source}</em></span>{children}</label>}
-function ReadOnly({label,value}:{label:string,value:any}){return <div className="qb-readonly"><span>{label}<em>Data</em></span><strong>{value==null||value===""?"—":String(value)}</strong></div>}
+function ReadOnly({label,value}:{label:string,value:any}){return <div className="qb-readonly"><span>{label}<em>Data</em></span><strong>{value==null||value===""?"—":capDecimals(value)}</strong></div>}

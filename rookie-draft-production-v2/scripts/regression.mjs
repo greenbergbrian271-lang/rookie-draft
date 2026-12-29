@@ -103,7 +103,7 @@ const checks=[
   ["app/layout.tsx",/GlobalPlayerSearch/,"Site-wide player search is mounted"],
   ["app/tool-menus.tsx",/openPlayerSearch/,"Toolbar player search button"],
   ["lib/final-board.ts",/FINAL_BOARD_MAX_TIER_SIZE/,"Final board splits oversized tiers"],
-  ["app/final-draft-board/page.tsx",/showHandcuff&&<th>Handcuff<\/th>/,"Handcuff column only on league boards"],
+  ["app/showHandcuff\?\[\{key:"handcuff"/,"Handcuff column only on league boards"],
   ["app/final-draft-board/page.tsx",/handcuff-info/,"Handcuff bonus info icon names the roster player"],
   ["app/api/auth/login/route.ts",/MAX_FAILS_PER_IP/,"Sign-in limits failed attempts"],
   ["proxy.ts",/previewPublicRead\(path\)/,"Preview reads are private unless allowlisted"],

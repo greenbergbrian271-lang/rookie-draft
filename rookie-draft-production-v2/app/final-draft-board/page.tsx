@@ -1,8 +1,8 @@
 "use client";
 
-import {Fragment,useEffect,useMemo,useState} from "react";
-import {schoolStyle} from "@/lib/school-colors";
-import PlayerName from "@/components/PlayerName";
+import {num2} from "@/lib/format-number";
+import {useEffect,useMemo,useState} from "react";
+import RankingBoard,{BoardStyles,posClass,type BoardColumn,type BoardRow} from "@/components/RankingBoard";
 import {useDraftClass} from "@/lib/use-draft-class";
 
 type Pos="QB"|"RB"|"WR"|"TE";
@@ -65,7 +65,6 @@ const NFL_TEAM_ALIASES:Record<string,string[]>={
   steelers:["steelers","pittsburgh steelers"],texans:["texans","houston texans"],titans:["titans","tennessee titans"],vikings:["vikings","minnesota vikings"]
 };
 const norm=(v:any)=>String(v??"").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]/g,"");
-const fmt=(v:number|null,digits=2)=>v==null?"—":v.toFixed(digits);
 
 function teamKey(value:any){
   const n=norm(value);
@@ -83,20 +82,6 @@ function coverageHasTeam(items:HandcuffItem[]|undefined,slot:string|undefined,te
     return names.includes(team);
   });
 }
-function posClass(position:Pos){return "board-pos board-pos-"+position.toLowerCase()}
-function gradeTone(value:number|null){
-  if(value==null)return "missing";
-  if(value>=85)return "elite";
-  if(value>=75)return "plus";
-  if(value>=65)return "solid";
-  if(value>=55)return "fringe";
-  return "concern";
-}
-function heatColor(ratio:number){
-  const r=Math.max(0,Math.min(1,ratio));
-  return `hsl(${Math.round(r*120)} 72% 48%)`;
-}
-
 export default function Page(){
   const draftClass=useDraftClass();
   const [scored,setScored]=useState<ScoredRow[]>([]);
@@ -165,6 +150,13 @@ export default function Page(){
     return scored.filter(row=>(position==="ALL"||row.position===position)&&(!q||norm(row.name+" "+(row.college||"")).includes(q)));
   },[scored,position,search]);
 
+  const columns:BoardColumn<ScoredRow&BoardRow>[]=[
+    ...(showGradeDetails?[{key:"used",label:"Grade Used",cell:(row:ScoredRow)=>row.sourceGrade==null?<span className="board-incomplete">Incomplete scouting</span>:<div className="grade-used">
+      <span className={"grade-source "+(row.gradeSource==="Final"?"final":"pre")}>{row.gradeSource==="Final"?"Final Draft":"Pre-Draft"}</span><strong>{num2(row.sourceGrade)}</strong>
+    </div>}]:[]),
+    ...(showHandcuff?[{key:"handcuff",label:"Handcuff",phone:(row:ScoredRow)=>Boolean(row.handcuffAdjustment),className:(row:ScoredRow)=>"formula-cell "+(row.handcuffAdjustment?"boost":""),cell:(row:ScoredRow)=>row.handcuffAdjustment?<span className="handcuff-bonus">{"+"+num2(row.handcuffAdjustment)}{row.handcuffPlayers?.length?<button type="button" className="handcuff-info" aria-label={"Handcuff: "+row.handcuffPlayers.join(", ")} data-tip={"Handcuff: "+row.handcuffPlayers.join(", ")}>i</button>:null}</span>:"—"}]:[]),
+  ];
+
   function exportBoard(){
     const header=["Overall Rank","Tier","Position Rank","Position","Player","College","Grade Source","Source Grade",...(showHandcuff?["Handcuff Adjustment"]:[]),"Board Grade"];
     const csv=[header,...scored.map(row=>[
@@ -179,8 +171,8 @@ export default function Page(){
     URL.revokeObjectURL(a.href);
   }
 
-  return <div className="final-board-page">
-    <div className="page-head final-board-head">
+  return <div className="board-page">
+    <div className="page-head board-head">
       <div>
         <div className="ey">{draftClass} Rookie Class</div>
         <h1>Final Draft Board</h1>
@@ -232,183 +224,12 @@ export default function Page(){
 
     {error&&<div className="board-error">{error}</div>}
 
-    <section className="board-card">
-      <div className="board-card-head">
-        <div>
-          <span className="ey">{activeView.label}</span>
-          <h2>{draftClass} Big Board</h2>
-        </div>
-        <div className="board-auto-stack">
-          <span className="board-auto-note">Automatically sorted by board grade</span>
-          <span className="board-tier-note">Auto tiers · new tier at a {TIER_GAP.toFixed(1)}+ point drop · tiers over {MAX_TIER_SIZE} split at their biggest drop</span>
-        </div>
-      </div>
-
-      {loading?<div className="board-loading">Building grade-driven board…</div>:<div className="board-table-wrap">
-        <table className="final-board-table">
-          <thead><tr>
-            <th className="rank-col">#</th>
-            <th>Pos Rank</th>
-            <th>Prospect</th>
-            {showGradeDetails&&<th>Grade Used</th>}
-            {showHandcuff&&<th>Handcuff</th>}
-            <th className="board-grade-col">Board Grade</th>
-          </tr></thead>
-          <tbody>
-            {visible.map((row,index)=>{
-              const tone=gradeTone(row.boardGrade),previous=visible[index-1];
-              const startsTier=row.tier!=null&&(index===0||previous?.tier!==row.tier);
-              return <Fragment key={row.id}>
-                {startsTier&&<tr className={"board-tier-row "+(compactTiers?"compact":"")}><td colSpan={4+(showGradeDetails?1:0)+(showHandcuff?1:0)}>
-                  <div
-                    className={"board-tier-break "+(compactTiers?"compact":"")}
-                    title={row.tier===1?"Tier 1 · Top grade cluster":"Tier "+row.tier+(row.tierGapBefore!=null?" · "+fmt(row.tierGapBefore,2)+" point drop from the previous prospect":"")}
-                  >
-                    <strong>{compactTiers?"T"+row.tier:"Tier "+row.tier}</strong>
-                    {compactTiers?<i/>:<span>{row.tier===1?"Top grade cluster":row.tierGapBefore!=null?fmt(row.tierGapBefore,2)+" point drop from the previous prospect":"Automatic grade tier"}</span>}
-                  </div>
-                </td></tr>}
-                <tr>
-                  <td className="overall-rank">{row.overallRank??"—"}</td>
-                  <td><span className={posClass(row.position)}>{row.position}{row.positionRank??"—"}</span></td>
-                  <td>
-                    <div className="board-player">
-                      <div className="board-player-main">
-                        <PlayerName id={row.id} className="board-player-name">{row.name}</PlayerName>
-                        <span className="board-college" style={schoolStyle(row.college)}>{row.college||"—"}</span>
-                      </div>
-                      {row.draftResult&&row.gradeSource==="Final"&&<small>{row.draftResult}</small>}
-                    </div>
-                  </td>
-                  {showGradeDetails&&<td>
-                    {row.sourceGrade==null?<span className="board-incomplete">Incomplete scouting</span>:<div className="grade-used">
-                      <span className={"grade-source "+(row.gradeSource==="Final"?"final":"pre")}>{row.gradeSource==="Final"?"Final Draft":"Pre-Draft"}</span>
-                      <strong>{fmt(row.sourceGrade)}</strong>
-                    </div>}
-                  </td>}
-                  {showHandcuff&&<td className={"formula-cell "+(row.handcuffAdjustment?"boost":"")}>{row.handcuffAdjustment?<span className="handcuff-bonus">{"+"+fmt(row.handcuffAdjustment)}{row.handcuffPlayers?.length?<button type="button" className="handcuff-info" aria-label={"Handcuff: "+row.handcuffPlayers.join(", ")} data-tip={"Handcuff: "+row.handcuffPlayers.join(", ")}>i</button>:null}</span>:"—"}</td>}
-                  <td>
-                    {row.boardGrade==null?<span className="board-incomplete">—</span>:<div className={"board-grade "+tone}>
-                      <strong>{fmt(row.boardGrade)}</strong>
-                      <input
-                        className="qb-grade-slider heat board-grade-slider"
-                        style={{"--heat":heatColor(row.boardGrade/100)} as any}
-                        type="range"
-                        min="0"
-                        max="100"
-                        step=".25"
-                        value={Math.max(0,Math.min(100,row.boardGrade))}
-                        readOnly
-                        tabIndex={-1}
-                        aria-label={row.name+" board grade "+fmt(row.boardGrade)}
-                      />
-                    </div>}
-                  </td>
-                </tr>
-              </Fragment>
-            })}
-          </tbody>
-        </table>
-        {!visible.length&&<div className="board-empty">No scouting-tab prospects match this filter.</div>}
-      </div>}
-    </section>
-
-    <style jsx global>{`
-      .final-board-page{max-width:1560px;margin:0 auto}
-      .final-board-head{align-items:center;margin-bottom:12px}
-      .final-board-head p{max-width:900px;margin:5px 0 0;line-height:1.5}
-      .board-rule-strip{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-bottom:13px;padding:10px 13px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--sidebar);color:var(--muted);font-size:11px}
-      .board-rule-strip b{color:var(--text)}
-      .board-view-tabs{display:flex;gap:7px;overflow-x:auto;padding:2px 0 11px}
-      .board-view-tabs button{flex:0 0 auto;background:var(--panel);border:1px solid var(--line-strong);color:#9eb2ce;border-radius:var(--radius-sm);padding:9px 13px;font-size:12px;font-weight:900}
-      .board-view-tabs button:hover{background:var(--surface-hover);color:#fff}
-      .board-view-tabs button.active{background:var(--surface-hover);border:1px solid var(--cyan);color:var(--text);box-shadow:none}
-      .board-toolbar{display:grid;grid-template-columns:minmax(260px,1fr) auto auto auto;gap:10px;align-items:center;margin-bottom:12px}
-      .board-search-wrap{position:relative}
-      .board-search-wrap>span{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:18px;pointer-events:none}
-      .board-search-wrap input{height:40px;padding-left:36px;background:var(--sidebar)}
-      .board-position-filter{display:flex;gap:5px}
-      .board-position-filter button{min-width:43px;height:38px;padding:0 10px;background:var(--panel2);border:1px solid var(--line-strong);color:#9eb2ce}
-      .board-position-filter button.active{background:var(--surface-hover);border:1px solid var(--cyan);color:var(--text);box-shadow:none;outline:0}
-      .board-position-filter .board-pos{min-width:43px;border-radius:var(--radius-sm)}
-      .board-toolbar-options{display:flex;gap:6px;align-items:center}
-      .board-detail-toggle{display:flex;align-items:center;gap:7px;height:40px;padding:0 11px;border:1px solid var(--line-strong);border-radius:var(--radius-sm);background:var(--panel);color:#a8bad2;font-size:10px;font-weight:900;white-space:nowrap;cursor:pointer}
-      .board-detail-toggle input{width:14px;height:14px;margin:0;padding:0;accent-color:var(--cyan)}
-      .board-detail-toggle:hover,.board-detail-toggle.active{background:var(--surface-hover);color:#fff;border-color:#3f668f}
-      .board-export{height:40px;white-space:nowrap}
-      .board-card{overflow:hidden;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--sidebar);box-shadow:0 16px 40px rgba(0,0,0,.16)}
-      .board-card-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px 17px;background:linear-gradient(180deg,var(--panel2),var(--panel));border-bottom:1px solid var(--line)}
-      .board-card-head h2{margin:2px 0 0;font-size:20px}
-      .board-auto-stack{display:grid;justify-items:end;gap:4px}
-      .board-auto-note{color:#7f98ba;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.065em}
-      .board-tier-note{color:var(--pos-wr);font-size:10px;font-weight:850}
-      .board-table-wrap{overflow:auto;max-height:calc(100vh - 305px)}
-      .final-board-table{width:100%;min-width:930px;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
-      .final-board-table th{position:sticky;top:0;z-index:8;background:var(--panel2);color:var(--muted);padding:10px 12px;border-bottom:1px solid var(--line-strong);text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.075em}
-      .final-board-table th.rank-col,.final-board-table td.overall-rank{text-align:center;width:62px}
-      .final-board-table th.board-grade-col{min-width:175px}
-      .handcuff-bonus{display:inline-flex;align-items:center;gap:6px}
-      .handcuff-info{position:relative;display:inline-grid;place-items:center;width:17px;height:17px;padding:0;border-radius:50%;border:1px solid var(--line-strong);background:var(--panel2);color:var(--cyan);font:italic 800 11px/1 Georgia,serif;cursor:help}
-      .handcuff-info::after{content:attr(data-tip);position:absolute;right:0;bottom:calc(100% + 6px);z-index:20;width:max-content;max-width:220px;padding:6px 9px;border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--panel);color:var(--text);font:600 12px/1.35 var(--font-body);font-style:normal;white-space:normal;text-align:left;box-shadow:0 8px 20px rgba(0,0,0,.45);opacity:0;pointer-events:none;transform:translateY(3px);transition:opacity .12s,transform .12s}
-      .handcuff-info:hover::after,.handcuff-info:focus::after,.handcuff-info:focus-visible::after{opacity:1;transform:none}
-      .final-board-table td{padding:10px 12px;border-bottom:1px solid #172d4d;background:var(--sidebar);color:#dce7f6;vertical-align:middle}
-      .final-board-table tbody tr:not(.board-tier-row):nth-child(even) td{background:var(--panel)}
-      .final-board-table tbody tr:not(.board-tier-row):hover td{background:var(--surface-hover)}
-      .final-board-table tbody tr:last-child td{border-bottom:0}
-      .board-tier-row td{padding:0!important;border-bottom:1px solid var(--line-strong)!important;background:var(--sidebar)!important}
-      .board-tier-break{display:flex;align-items:center;gap:10px;padding:8px 12px;background:linear-gradient(90deg,rgba(88,167,255,.16),rgba(32,226,221,.04) 45%,transparent);border-left:3px solid var(--pos-wr)}
-      .board-tier-break strong{color:var(--text);font-size:10px;font-weight:950;letter-spacing:.09em;text-transform:uppercase}
-      .board-tier-break span{color:#7794ba;font-size:10px;font-weight:800}
-      .board-tier-row.compact td{border-bottom:0!important;background:var(--sidebar)!important}
-      .board-tier-break.compact{gap:7px;min-height:12px;padding:2px 11px;background:transparent;border-left:0}
-      .board-tier-break.compact strong{display:inline-grid;place-items:center;min-width:24px;height:14px;padding:0 4px;border:1px solid #416b98;border-radius:999px;background:var(--surface-hover);color:#9ccaff;font-size:9px;letter-spacing:.04em}
-      .board-tier-break.compact i{display:block;flex:1;height:1px;background:linear-gradient(90deg,#4d82b9,rgba(32,226,221,.32),rgba(49,82,127,.2));border-radius:999px}
-      .overall-rank{font-size:20px;font-weight:950;color:var(--text)!important}
-      .board-pos{display:inline-flex;align-items:center;justify-content:center;min-width:52px;padding:5px 8px;border-radius:6px;color:var(--bg);font-size:11px;font-weight:950}
-      .board-pos-qb{background:var(--pos-qb);color:#fff!important}
-      .board-pos-rb{background:var(--pos-rb)}
-      .board-pos-wr{background:var(--pos-wr)}
-      .board-pos-te{background:var(--pos-te)}
-      .board-player{display:grid;gap:4px;min-width:250px}
-      .board-player-main{display:flex;align-items:center;gap:9px;min-width:0}
-      .board-player-name{font-size:14px!important;font-weight:950!important;color:var(--text)!important;white-space:nowrap}
-      .board-college{display:inline-flex;align-items:center;min-height:23px;padding:3px 7px;border-radius:6px;font-size:10px;font-weight:900;white-space:nowrap}
-      .board-player small{color:#738dac;font-size:10px}
-      .grade-used{display:flex;align-items:center;gap:8px}
-      .grade-used strong{font-size:14px}
-      .grade-source{display:inline-flex;align-items:center;border-radius:999px;padding:4px 7px;font-size:10px;font-weight:950;text-transform:uppercase;letter-spacing:.04em;border:1px solid}
-      .grade-source.pre{color:#8ff0e9;border-color:#1e817d;background:rgba(32,226,221,.08)}
-      .grade-source.final{color:#ffe39a;border-color:#876923;background:rgba(255,209,102,.09)}
-      .formula-cell{color:#a8bad2;font-weight:900;white-space:nowrap}
-      .formula-cell.boost{color:var(--green)}
-      .board-grade{display:grid;grid-template-columns:52px minmax(110px,1fr);gap:11px;align-items:center;min-width:185px}
-      .board-grade strong{font-size:16px;text-align:right}
-      .board-grade-slider{width:100%!important;margin:0!important;pointer-events:none}
-      .board-grade.elite strong{color:var(--green)}
-      .board-grade.plus strong{color:#8ee8b1}
-      .board-grade.solid strong{color:var(--text)}
-      .board-grade.fringe strong{color:var(--yellow)}
-      .board-grade.concern strong{color:#ff8e9d}
-      .board-incomplete{color:#667f9f;font-size:11px;font-weight:800}
-      .board-loading,.board-empty{padding:34px;text-align:center;color:var(--muted)}
-      .board-error{margin:0 0 12px;padding:10px 12px;border:1px solid #7a3341;border-radius:var(--radius-sm);background:#351a23;color:#ffc0c8;font-weight:800}
-      @media(max-width:980px){
-        .board-toolbar{grid-template-columns:1fr auto auto}
-        .board-position-filter{grid-column:1/-1;overflow:auto}
-        .board-table-wrap{max-height:none}
-      }
-      @media(max-width:650px){
-        .final-board-head{display:block}
-        .final-board-head .status{margin-top:10px}
-        .board-toolbar{grid-template-columns:1fr}
-        .board-position-filter{grid-column:auto}
-        .board-toolbar-options{display:grid;width:100%}
-        .board-detail-toggle,.board-export{width:100%}
-        .board-detail-toggle{justify-content:center}
-        .board-card-head{display:block}
-        .board-auto-stack{justify-items:start;margin-top:8px}
-        .board-auto-note{display:block}
-      }
-    `}</style>
+    <RankingBoard
+      rows={visible.map(row=>({...row,key:String(row.id),rank:row.overallRank,grade:row.boardGrade,detail:row.gradeSource==="Final"?row.draftResult:null}))}
+      columns={columns} eyebrow={activeView.label} title={draftClass+" Big Board"} compactTiers={compactTiers} loading={loading}
+      tierNote={`Auto tiers · new tier at a ${TIER_GAP}+ point drop · tiers over ${MAX_TIER_SIZE} split at their biggest drop`}
+      empty="No scouting-tab prospects match this filter."
+    />
+    <BoardStyles/>
   </div>;
 }
