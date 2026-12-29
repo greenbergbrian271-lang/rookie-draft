@@ -69,6 +69,8 @@ export function splitPosts(raw: string): PastedPost[] {
     .filter(p => /[a-z]/i.test(p.text));
 }
 
+// Line breaks and sentence ends, but not the period in "Jr." or an initial.
+const SENTENCES = /\n+|(?<=[.!?])(?<!\b(?:jr|sr|st|vs|no|[a-z])\.)\s+/i;
 // "C.J. Baxter" and "CJ Baxter" are the same name.
 const flat = (s: string) => " " + normalizePlayerName(s).replace(/\b([a-z]) (?=[a-z]\b)/g, "$1") + " ";
 const names = (text: string, player: PastePlayer) => {
@@ -83,7 +85,7 @@ export function readPastedPosts(raw: string, players: PastePlayer[]): { posts: n
   for (const post of posts) {
     const text = plainPost(post.text),
       named = players.filter(p => names(text, p));
-    const pieces = text.split(/\n+|(?<=[.!?])\s+/).filter(Boolean);
+    const pieces = text.split(SENTENCES).filter(Boolean);
     for (const p of named) {
       // His own sentence first. If that isn't a clear call, the rest of what the post says before it names another player.
       const own = pieces.filter(s => names(s, p)).join("\n");

@@ -22,6 +22,8 @@ assert.deepEqual(call("Texas Tech QB C.J. Mockridge just told ESPN.\n\nHe's retu
   "RETURNING",
   "Medium",
 ]);
+// The period in "Jr." doesn't end the sentence.
+assert.deepEqual(call("Navy RB Dante Fixture Jr. has declared for the 2027 NFL Draft", 2), ["DECLARED", "High"]);
 // The portal is Returning, never Declared.
 const portal = read("Air Force TE Owen Sampleton plans to enter the @TransferPortal, he tells @On3sports")[4];
 assert.equal(portal.decision, "RETURNING");
