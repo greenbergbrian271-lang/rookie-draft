@@ -343,3 +343,13 @@ test("a stand-in scouting grade is tagged Provisional, and tapping the tag expla
   await expect(page.getByText(/average of his Production and Analytical Grades/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+test("iPhone: the PDF upload says to remove the password, and a locked file explains itself", async ({ page }) => {
+  await mockApi(page);
+  await signIn(page);
+  await page.goto("/data-center#analyst-reports");
+  await expect(page.getByText("If it has a password, remove it first.")).toBeVisible();
+  if (process.env.SHOTS) await page.locator("#analyst-reports").screenshot({ path: process.env.SHOTS + "/upload.png" });
+  await page.locator('#analyst-reports input[type="file"]').setInputFiles("e2e/locked.pdf");
+  await expect(page.getByRole("alert").filter({ hasText: "locked with a password" })).toBeVisible();
+});
