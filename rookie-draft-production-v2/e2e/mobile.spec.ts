@@ -343,3 +343,68 @@ test("a stand-in scouting grade is tagged Provisional, and tapping the tag expla
   await expect(page.getByText(/average of his Production and Analytical Grades/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+test("iPhone: pasted posts go to the review table, and nothing saves until approved", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-22T14:00:00Z"));
+  const calls = await mockApi(page);
+  await signIn(page);
+  const evidence = (headline: string) => [
+    { outlet: "@PeteExample on X", url: "", headline, date: "", claim: headline, kind: "paste", grounded: true },
+  ];
+  await page.route("**/api/draft-declarations/paste", r =>
+    r.fulfill({
+      json: {
+        posts: 2,
+        decided: ["Nate Alreadydone (already Declared)"],
+        results: [
+          {
+            playerId: 901,
+            name: "Marcus Testwell",
+            position: "WR",
+            college: "Army",
+            decision: "DECLARED",
+            confidence: "High",
+            summary: "",
+            evidence: evidence("Army WR Marcus Testwell has declared for the 2027 NFL Draft."),
+          },
+          {
+            playerId: 902,
+            name: "Dante Fixture",
+            position: "RB",
+            college: "Navy",
+            decision: "UNDECIDED",
+            confidence: "None",
+            summary: "",
+            evidence: evidence("Navy RB Dante Fixture had 140 yards."),
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Paste X posts" }).click();
+  await page.getByRole("textbox").last().fill("Army WR Marcus Testwell has declared for the 2027 NFL Draft.");
+  await page.getByRole("button", { name: "Find players" }).click();
+  await expect(page.getByText("Not clear, your call")).toBeVisible();
+  await expect(page.getByLabel("Your call for Marcus Testwell")).toHaveValue("DECLARED");
+  await expect(page.getByLabel("Your call for Dante Fixture")).toHaveValue("SKIP");
+  await expect(page.getByText(/Already decided: Nate Alreadydone/)).toBeVisible();
+  expect(calls.filter(c => c.method !== "GET" && c.path !== "/api/draft-declarations/overnight")).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/review.png" });
+  await page.getByRole("button", { name: "Apply 1 decision" }).click();
+  await expect(page.getByText("Saved as Declared", { exact: true })).toBeVisible();
+  const saved = calls.filter(c => c.path === "/api/workflow-tags" && c.method === "POST");
+  expect(saved.map(c => [c.body.playerId, c.body.tag])).toEqual([[901, "DECLARES"]]);
+  expect(saved[0].body.detail).toContain("@PeteExample on X");
+});
+
+test("iPhone: the PDF upload says to remove the password, and a locked file explains itself", async ({ page }) => {
+  await mockApi(page);
+  await signIn(page);
+  await page.goto("/data-center#analyst-reports");
+  await expect(page.getByText("If it has a password, remove it first.")).toBeVisible();
+  if (process.env.SHOTS) await page.locator("#analyst-reports").screenshot({ path: process.env.SHOTS + "/upload.png" });
+  await page.locator('#analyst-reports input[type="file"]').setInputFiles("e2e/locked.pdf");
+  await expect(page.getByRole("alert").filter({ hasText: "locked with a password" })).toBeVisible();
+});

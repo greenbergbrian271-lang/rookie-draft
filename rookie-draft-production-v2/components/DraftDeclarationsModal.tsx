@@ -17,6 +17,7 @@ import {
   RefreshCw,
   CalendarClock,
   UserSearch,
+  ClipboardPaste,
 } from "lucide-react";
 import styles from "./DraftDeclarationsModal.module.css";
 import { useDraftClass, setDraftClass } from "@/lib/use-draft-class";
@@ -33,7 +34,7 @@ type Player = {
   watch_order?: number | null;
   headshot_url?: string | null;
 };
-type Mode = "home" | "scan" | "manual" | "undecided" | "decided" | "timeline";
+type Mode = "home" | "scan" | "manual" | "paste" | "undecided" | "decided" | "timeline";
 type DecidedSource = { outlet: string; url: string; headline?: string };
 type Decided = {
   playerId: number;
@@ -165,7 +166,7 @@ function PlayerPicker({
     </div>
   );
 }
-export type DeclarationsStart = "home" | "timeline" | "review" | "decided" | "returning" | "undecided";
+export type DeclarationsStart = "home" | "timeline" | "review" | "decided" | "returning" | "undecided" | "paste";
 export default function DraftDeclarationsModal({
   open,
   onClose,
@@ -236,6 +237,9 @@ export default function DraftDeclarationsModal({
     [prioInput, setPrioInput] = useState(""),
     [prioBusy, setPrioBusy] = useState(""),
     [prioMsg, setPrioMsg] = useState<{ id: string; text: string } | null>(null);
+  const [pasteText, setPasteText] = useState(""),
+    [pasteBusy, setPasteBusy] = useState(false),
+    [pasteMsg, setPasteMsg] = useState("");
   const [tracker, setTracker] = useState(""),
     [trackerEdit, setTrackerEdit] = useState(false),
     [trackerDraft, setTrackerDraft] = useState(""),
@@ -628,6 +632,8 @@ export default function DraftDeclarationsModal({
       setRecheck(false);
       setMovedTo(null);
       setOvernightMsg("");
+      setPasteText("");
+      setPasteMsg("");
       void load();
       void loadTracker();
       void loadPrio();
@@ -641,6 +647,7 @@ export default function DraftDeclarationsModal({
           void loadDecided();
         } else if (startAt === "undecided") setMode("undecided");
       });
+      if (startAt === "paste") setMode("paste");
     } else cancel.current = true;
   }, [open, draftClass]);
 
@@ -999,6 +1006,67 @@ export default function DraftDeclarationsModal({
     setDecidedTab("RETURNING");
     setMode("decided");
     void loadDecided();
+  }
+
+  function openPaste() {
+    setRecheck(false);
+    setFromOvernight(false);
+    setRows([]);
+    setScanNotes([]);
+    setError("");
+    setPasteText("");
+    setPasteMsg("");
+    setPhase("intro");
+    setMode("paste");
+  }
+  // Pasted posts are matched to undecided players and go to the same review table. Nothing is saved until he applies it.
+  async function readPaste() {
+    setPasteBusy(true);
+    setPasteMsg("");
+    try {
+      const r = await fetch("/api/draft-declarations/paste", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ draftClass, text: pasteText }),
+        }),
+        j = await r.json().catch(() => ({}));
+      if (!r.ok)
+        throw new Error(r.status === 401 ? "Sign in first, then try again." : j.error || "Could not read that.");
+      const list: any[] = j.results || [],
+        decided: string[] = j.decided || [];
+      const already = decided.length
+        ? `Already decided: ${decided.join(", ")}. To change one, use View Decided Players.`
+        : "";
+      if (!list.length) {
+        setPasteMsg(
+          !j.posts
+            ? "That's only a link, and the site can't open X posts. Copy the post's text and paste that too."
+            : already || "None of your undecided players are named in that. The post needs his full name.",
+        );
+        return;
+      }
+      setRows(
+        list.map(x => ({
+          playerId: Number(x.playerId),
+          name: x.name,
+          position: x.position,
+          college: x.college || "",
+          assessment: x.decision,
+          confidence: x.confidence,
+          summary: x.summary || "",
+          evidence: x.evidence || [],
+          call: x.confidence === "High" || x.confidence === "Medium" ? x.decision : "SKIP",
+        })),
+      );
+      setScanNotes(already ? [already] : []);
+      setShowUndecided(true);
+      setReviewKind("scan");
+      setPhase("review");
+    } catch (e: any) {
+      setPasteMsg(e?.message || "Could not read that.");
+    } finally {
+      setPasteBusy(false);
+    }
   }
 
   function buildManualReview() {
@@ -1430,6 +1498,11 @@ export default function DraftDeclarationsModal({
                 <p className="muted">
                   Mark players Declared or Returning (moves him to {draftClass + 1}); sources teach future scans.
                 </p>
+              </button>
+              <button className={"card " + styles.tile} onClick={openPaste}>
+                <ClipboardPaste size={18} />
+                <h3>Paste X posts</h3>
+                <p className="muted">For accounts the site can&apos;t read. Review the calls before anything saves.</p>
               </button>
               <button
                 className={"card " + styles.tile}
@@ -2119,6 +2192,40 @@ export default function DraftDeclarationsModal({
           </div>
         )}
 
+        {mode === "paste" && phase !== "review" && (
+          <form
+            className={styles.manualList}
+            onSubmit={e => {
+              e.preventDefault();
+              void readPaste();
+            }}
+          >
+            <h3 className={styles.flush}>Paste X posts</h3>
+            <label className={styles.field}>
+              One post or several, with a blank line or two between them
+              <textarea
+                rows={8}
+                value={pasteText}
+                disabled={pasteBusy}
+                onChange={e => setPasteText(e.target.value)}
+                className={styles.pasteBox}
+              />
+            </label>
+            <p className={"muted " + styles.note}>
+              Include the post&apos;s link if you have it, and it&apos;s saved as the source. Transfer portal posts
+              count as Returning. Nothing is saved until you approve it.
+            </p>
+            {pasteMsg && (
+              <div className="notice" role="alert">
+                {pasteMsg}
+              </div>
+            )}
+            <div className={styles.rowWrap}>
+              <button disabled={pasteBusy || !pasteText.trim()}>{pasteBusy ? "Reading…" : "Find players"}</button>
+            </div>
+          </form>
+        )}
+
         {phase === "review" && mode !== "home" && mode !== "undecided" && (
           <div>
             {recheck ? (
@@ -2150,10 +2257,20 @@ export default function DraftDeclarationsModal({
               <>
                 <h3>
                   Review{" "}
-                  {fromOvernight ? "overnight findings" : reviewKind === "scan" ? "scan results" : "your entries"}{" "}
+                  {mode === "paste"
+                    ? "pasted posts"
+                    : fromOvernight
+                      ? "overnight findings"
+                      : reviewKind === "scan"
+                        ? "scan results"
+                        : "your entries"}{" "}
                   <span className="muted">
                     · {rows.filter(r => r.assessment !== "UNDECIDED").length} with a decision
-                    {reviewKind === "scan" && !fromOvernight ? ` of ${rows.length} scanned` : ""}
+                    {mode === "paste"
+                      ? ` of ${rows.length} named`
+                      : reviewKind === "scan" && !fromOvernight
+                        ? ` of ${rows.length} scanned`
+                        : ""}
                   </span>
                 </h3>
                 <p className="muted">
@@ -2198,7 +2315,9 @@ export default function DraftDeclarationsModal({
                               ? r.assessment === "DECLARED"
                                 ? "Now declaring"
                                 : "No change found"
-                              : LABEL[r.assessment]}
+                              : mode === "paste" && r.assessment === "UNDECIDED"
+                                ? "Not clear, your call"
+                                : LABEL[r.assessment]}
                           </strong>
                           {r.confidence !== "None" && (
                             <div className={"muted " + styles.meta}>
@@ -2322,6 +2441,11 @@ export default function DraftDeclarationsModal({
                     title="Clear these from the overnight list without applying anything"
                   >
                     Mark reviewed, apply nothing
+                  </button>
+                )}
+                {mode === "paste" && (
+                  <button className="ghost" disabled={applying} onClick={openPaste}>
+                    Paste more
                   </button>
                 )}
                 {recheck && (

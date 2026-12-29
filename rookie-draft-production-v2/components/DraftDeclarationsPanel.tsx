@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarClock, Moon, UserCheck, Undo2, Users, ExternalLink } from "lucide-react";
+import { CalendarClock, ClipboardPaste, Moon, UserCheck, Undo2, Users, ExternalLink } from "lucide-react";
 import { schoolStyle } from "@/lib/school-colors";
 import { usePlayerProfile } from "@/components/PlayerProfile";
 import PlayerImage from "@/components/PlayerImage";
@@ -182,9 +182,14 @@ export default function DraftDeclarationsPanel({ players, draftClass }: { player
               : "Checks run automatically every few hours through Jan 31."}
           </p>
         </div>
-        <button type="button" className="small" onClick={() => go("home")}>
-          <ExternalLink size={14} /> Open Draft Declarations
-        </button>
+        <div className={styles.declActions}>
+          <button type="button" className="small ghost" onClick={() => go("paste")}>
+            <ClipboardPaste size={14} /> Paste X posts
+          </button>
+          <button type="button" className="small" onClick={() => go("home")}>
+            <ExternalLink size={14} /> Open Draft Declarations
+          </button>
+        </div>
       </div>
       {error && (
         <div className="notice" role="alert">

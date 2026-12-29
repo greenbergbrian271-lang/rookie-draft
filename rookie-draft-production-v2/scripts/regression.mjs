@@ -4,12 +4,12 @@ import { readFile } from "node:fs/promises";
 const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
 const checks = [
   [
-    "lib/draft-declarations-priority.ts",
+    "lib/draft-declarations-wording.ts",
     /to \(enter\|declare for\) the \(20\\d\\d \)\?\(nfl \)\?draft/,
     "'plans to enter' only means declaring when the draft follows (not the portal)",
   ],
   [
-    "lib/draft-declarations-priority.ts",
+    "lib/draft-declarations-wording.ts",
     /transfer_\?portal/,
     "@TransferPortal / #TransferPortal posts count as the transfer portal",
   ],

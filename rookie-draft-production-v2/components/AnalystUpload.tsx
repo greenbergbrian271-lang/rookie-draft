@@ -42,6 +42,8 @@ const HELP: Record<Kind, string> = {
   web: "A public article or rankings page. If the page needs a login, save it as a PDF and upload that.",
   youtube: "A public rankings video. It's read 20 minutes at a time, so an hour-long show takes a few minutes.",
 };
+const UNLOCK =
+  "Open it on a computer with its password, then save an unlocked copy. In Preview: File, Export, with Encrypt off. In Chrome: Print, Save as PDF.";
 const TEMPLATE = "Name,Position,School,Rank,Position Rank,Grade,Report\n",
   POSITIONS = ["QB", "RB", "WR", "TE"],
   CHUNK = 60_000;
@@ -59,7 +61,11 @@ async function openPdf(file: File) {
 /** Reads the PDF's text on this device. The Beast stops after the tight ends. */
 async function readPdf(file: File, progress: (s: string) => void): Promise<PdfText[][]> {
   const task = await openPdf(file),
-    doc = await task.promise,
+    doc = await task.promise.catch((e: unknown) => {
+      if ((e as { name?: string })?.name === "PasswordException")
+        throw new Error("This PDF is locked with a password, so nothing was read. " + UNLOCK);
+      throw e;
+    }),
     pages: PdfText[][] = [];
   try {
     for (let n = 1; n <= doc.numPages; n++) {
@@ -433,6 +439,11 @@ export default function AnalystUpload() {
         <label className={styles.drop}>
           <b>{kind === "pdf" ? "Choose a PDF" : "Choose a CSV"}</b>
           <span className="muted">{HELP[kind]}</span>
+          {kind === "pdf" && (
+            <span>
+              <b>If it has a password, remove it first.</b> {UNLOCK}
+            </span>
+          )}
           <input
             type="file"
             disabled={!!busy}

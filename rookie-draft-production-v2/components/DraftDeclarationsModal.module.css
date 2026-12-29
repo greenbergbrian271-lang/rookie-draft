@@ -51,6 +51,7 @@
 .root .pad{padding:12px}
 .root .panel{padding:12px;margin-bottom:12px;display:grid;gap:8px}
 .root .panelHead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.root .pasteBox{width:100%;min-height:160px;font-size:16px;line-height:1.45;resize:vertical}
 .root .photo{border-radius:50%;object-fit:cover;background:var(--panel2);flex:0 0 auto}
 .root .photoBlank{width:36px;height:36px;flex:0 0 auto}
 .root .picker{position:relative}
