@@ -1,87 +1,225 @@
 "use client";
 // The ranked player table used by both the Final Draft Board and Historical Rankings, so the two always match.
-import {Fragment,useState,type CSSProperties,type ReactNode} from "react";
+import { Fragment, useState, type CSSProperties, type ReactNode } from "react";
 import PlayerImage from "@/components/PlayerImage";
 import PlayerName from "@/components/PlayerName";
-import {grade2} from "@/lib/format-number";
-import {schoolStyle} from "@/lib/school-colors";
+import { grade2 } from "@/lib/format-number";
+import { schoolStyle } from "@/lib/school-colors";
 
-type Pos="QB"|"RB"|"WR"|"TE";
-export type BoardRow={
-  key:string;id:string|number;name:string;position:Pos;college?:string;draft_class:number;headshot_url?:string|null;
-  rank:number|null;positionRank:number|null;tier:number|null;tierGapBefore:number|null;grade:number|null;
+type Pos = "QB" | "RB" | "WR" | "TE";
+export type BoardRow = {
+  key: string;
+  id: string | number;
+  name: string;
+  position: Pos;
+  college?: string;
+  draft_class: number;
+  headshot_url?: string | null;
+  rank: number | null;
+  positionRank: number | null;
+  tier: number | null;
+  tierGapBefore: number | null;
+  grade: number | null;
   /** Draft result line under the name. */
-  detail?:string|null;
+  detail?: string | null;
   /** Shows a Provisional tag; tapping it opens this explanation. */
-  provisional?:string|null;
+  provisional?: string | null;
   /** Replaces the default tier description. */
-  tierLabel?:string;
+  tierLabel?: string;
   /** Colour for the row's left edge. */
-  accent?:string;
+  accent?: string;
 };
 /** Extra columns between the prospect and the grade. On phones they become a line under the player, unless phone is false. */
-export type BoardColumn<T>={key:string;label:string;className?:(row:T)=>string;phone?:(row:T)=>boolean;cell:(row:T)=>ReactNode};
+export type BoardColumn<T> = {
+  key: string;
+  label: string;
+  className?: (row: T) => string;
+  phone?: (row: T) => boolean;
+  cell: (row: T) => ReactNode;
+};
 
-export const posClass=(position:Pos)=>"board-pos board-pos-"+position.toLowerCase();
-const gradeTone=(v:number|null)=>v==null?"missing":v>=85?"elite":v>=75?"plus":v>=65?"solid":v>=55?"fringe":"concern";
-const heatColor=(ratio:number)=>`hsl(${Math.round(Math.max(0,Math.min(1,ratio))*120)} 72% 48%)`;
+export const posClass = (position: Pos) => "board-pos board-pos-" + position.toLowerCase();
+const gradeTone = (v: number | null) =>
+  v == null ? "missing" : v >= 85 ? "elite" : v >= 75 ? "plus" : v >= 65 ? "solid" : v >= 55 ? "fringe" : "concern";
+const heatColor = (ratio: number) => `hsl(${Math.round(Math.max(0, Math.min(1, ratio)) * 120)} 72% 48%)`;
 
-export default function RankingBoard<T extends BoardRow>({rows,columns=[],eyebrow,title,tierNote,compactTiers,loading,empty,phoneChips,phoneDetail}:{
-  rows:T[];columns?:BoardColumn<T>[];eyebrow:string;title:string;tierNote:string;compactTiers:boolean;loading:boolean;empty:string;
-  phoneChips?:(row:T)=>ReactNode;phoneDetail?:(row:T)=>string;
-}){
-  const [openNote,setOpenNote]=useState<string|null>(null);
-  return <section className="board-card">
-    <div className="board-card-head">
-      <div><span className="ey">{eyebrow}</span><h2>{title}</h2></div>
-      <div className="board-auto-stack"><span className="board-auto-note">Automatically sorted by grade</span><span className="board-tier-note">{tierNote}</span></div>
-    </div>
-    {loading?<div className="board-loading">Building the board…</div>:<div className="board-table-wrap">
-      <table className="final-board-table">
-        <thead><tr><th className="rank-col">#</th><th>Pos Rank</th><th>Prospect</th>{columns.map(c=><th key={c.key}>{c.label}</th>)}<th className="board-grade-col">Grade</th></tr></thead>
-        <tbody>{rows.map((row,index)=>{
-          const startsTier=row.tier!=null&&(index===0||rows[index-1]?.tier!==row.tier);
-          const tierText=row.tierLabel??(row.tier===1?"Top grade cluster":row.tierGapBefore!=null?grade2(row.tierGapBefore)+" point drop from the previous prospect":"Automatic grade tier");
-          return <Fragment key={row.key}>
-            {startsTier&&<tr className={"board-tier-row "+(compactTiers?"compact":"")}><td colSpan={4+columns.length}>
-              <div className={"board-tier-break "+(compactTiers?"compact":"")} title={`Tier ${row.tier} · ${tierText}`}>
-                <strong>{(compactTiers?"T":"Tier ")+row.tier}</strong>{compactTiers?<i/>:<span>{tierText}</span>}
-              </div>
-            </td></tr>}
-            <tr className={row.accent?"board-accent-row":undefined} style={row.accent?{"--row-accent":row.accent} as CSSProperties:undefined}>
-              <td className="overall-rank">{row.rank??"—"}</td>
-              <td className="board-desktop-only"><span className={posClass(row.position)}>{row.position}{row.positionRank??"—"}</span></td>
-              <td><div className="board-player">
-                <PlayerImage player={row} className="board-photo" initialsClassName="board-photo"/>
-                <div className="board-player-copy">
-                  <div className="board-player-main">
-                    <PlayerName id={row.id} className="board-player-name">{row.name}</PlayerName>
-                    <span className={posClass(row.position)+" board-phone-only"}>{row.position}{row.positionRank??"—"}</span>
-                    <span className="board-college" style={schoolStyle(row.college)}>{row.college||"—"}</span>
-                    {row.provisional&&<button type="button" className="board-provisional" aria-expanded={openNote===row.key} title={row.provisional} onClick={()=>setOpenNote(openNote===row.key?null:row.key)}>Provisional</button>}
-                    {phoneChips?.(row)}
-                  </div>
-                  {row.provisional&&openNote===row.key&&<small className="board-provisional-note" role="note">{row.provisional}</small>}
-                  {row.detail&&<small>{row.detail}</small>}
-                  {phoneDetail&&<small className="board-phone-only">{phoneDetail(row)}</small>}
-                </div>
-              </div></td>
-              {columns.map(c=><td key={c.key} data-label={c.label} className={(c.phone&&!c.phone(row)?"board-desktop-only ":"")+"board-extra "+(c.className?.(row)||"")}>{c.cell(row)}</td>)}
-              <td className="board-grade-cell">{row.grade==null?<span className="board-incomplete">—</span>:<div className={"board-grade "+gradeTone(row.grade)}>
-                <strong>{grade2(row.grade)}</strong>
-                <input className="qb-grade-slider heat board-grade-slider" style={{"--heat":heatColor(row.grade/100)} as CSSProperties} type="range" min="0" max="100" step=".25" value={Math.max(0,Math.min(100,row.grade))} readOnly tabIndex={-1} aria-label={row.name+" grade "+grade2(row.grade)}/>
-              </div>}</td>
-            </tr>
-          </Fragment>;
-        })}</tbody>
-      </table>
-      {!rows.length&&<div className="board-empty">{empty}</div>}
-    </div>}
-  </section>;
+export default function RankingBoard<T extends BoardRow>({
+  rows,
+  columns = [],
+  eyebrow,
+  title,
+  tierNote,
+  compactTiers,
+  loading,
+  empty,
+  phoneChips,
+  phoneDetail,
+}: {
+  rows: T[];
+  columns?: BoardColumn<T>[];
+  eyebrow: string;
+  title: string;
+  tierNote: string;
+  compactTiers: boolean;
+  loading: boolean;
+  empty: string;
+  phoneChips?: (row: T) => ReactNode;
+  phoneDetail?: (row: T) => string;
+}) {
+  const [openNote, setOpenNote] = useState<string | null>(null);
+  return (
+    <section className="board-card">
+      <div className="board-card-head">
+        <div>
+          <span className="ey">{eyebrow}</span>
+          <h2>{title}</h2>
+        </div>
+        <div className="board-auto-stack">
+          <span className="board-auto-note">Automatically sorted by grade</span>
+          <span className="board-tier-note">{tierNote}</span>
+        </div>
+      </div>
+      {loading ? (
+        <div className="board-loading">Building the board…</div>
+      ) : (
+        <div className="board-table-wrap">
+          <table className="final-board-table">
+            <thead>
+              <tr>
+                <th className="rank-col">#</th>
+                <th>Pos Rank</th>
+                <th>Prospect</th>
+                {columns.map(c => (
+                  <th key={c.key}>{c.label}</th>
+                ))}
+                <th className="board-grade-col">Grade</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, index) => {
+                const startsTier = row.tier != null && (index === 0 || rows[index - 1]?.tier !== row.tier);
+                const tierText =
+                  row.tierLabel ??
+                  (row.tier === 1
+                    ? "Top grade cluster"
+                    : row.tierGapBefore != null
+                      ? grade2(row.tierGapBefore) + " point drop from the previous prospect"
+                      : "Automatic grade tier");
+                return (
+                  <Fragment key={row.key}>
+                    {startsTier && (
+                      <tr className={"board-tier-row " + (compactTiers ? "compact" : "")}>
+                        <td colSpan={4 + columns.length}>
+                          <div
+                            className={"board-tier-break " + (compactTiers ? "compact" : "")}
+                            title={`Tier ${row.tier} · ${tierText}`}
+                          >
+                            <strong>{(compactTiers ? "T" : "Tier ") + row.tier}</strong>
+                            {compactTiers ? <i /> : <span>{tierText}</span>}
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                    <tr
+                      className={row.accent ? "board-accent-row" : undefined}
+                      style={row.accent ? ({ "--row-accent": row.accent } as CSSProperties) : undefined}
+                    >
+                      <td className="overall-rank">{row.rank ?? "—"}</td>
+                      <td className="board-desktop-only">
+                        <span className={posClass(row.position)}>
+                          {row.position}
+                          {row.positionRank ?? "—"}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="board-player">
+                          <PlayerImage player={row} className="board-photo" initialsClassName="board-photo" />
+                          <div className="board-player-copy">
+                            <div className="board-player-main">
+                              <PlayerName id={row.id} className="board-player-name">
+                                {row.name}
+                              </PlayerName>
+                              <span className={posClass(row.position) + " board-phone-only"}>
+                                {row.position}
+                                {row.positionRank ?? "—"}
+                              </span>
+                              <span className="board-college" style={schoolStyle(row.college)}>
+                                {row.college || "—"}
+                              </span>
+                              {row.provisional && (
+                                <button
+                                  type="button"
+                                  className="board-provisional"
+                                  aria-expanded={openNote === row.key}
+                                  title={row.provisional}
+                                  onClick={() => setOpenNote(openNote === row.key ? null : row.key)}
+                                >
+                                  Provisional
+                                </button>
+                              )}
+                              {phoneChips?.(row)}
+                            </div>
+                            {row.provisional && openNote === row.key && (
+                              <small className="board-provisional-note" role="note">
+                                {row.provisional}
+                              </small>
+                            )}
+                            {row.detail && <small>{row.detail}</small>}
+                            {phoneDetail && <small className="board-phone-only">{phoneDetail(row)}</small>}
+                          </div>
+                        </div>
+                      </td>
+                      {columns.map(c => (
+                        <td
+                          key={c.key}
+                          data-label={c.label}
+                          className={
+                            (c.phone && !c.phone(row) ? "board-desktop-only " : "") +
+                            "board-extra " +
+                            (c.className?.(row) || "")
+                          }
+                        >
+                          {c.cell(row)}
+                        </td>
+                      ))}
+                      <td className="board-grade-cell">
+                        {row.grade == null ? (
+                          <span className="board-incomplete">—</span>
+                        ) : (
+                          <div className={"board-grade " + gradeTone(row.grade)}>
+                            <strong>{grade2(row.grade)}</strong>
+                            <input
+                              className="qb-grade-slider heat board-grade-slider"
+                              style={{ "--heat": heatColor(row.grade / 100) } as CSSProperties}
+                              type="range"
+                              min="0"
+                              max="100"
+                              step=".25"
+                              value={Math.max(0, Math.min(100, row.grade))}
+                              readOnly
+                              tabIndex={-1}
+                              aria-label={row.name + " grade " + grade2(row.grade)}
+                            />
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+          {!rows.length && <div className="board-empty">{empty}</div>}
+        </div>
+      )}
+    </section>
+  );
 }
 
 /** Page-level styles (toolbar + table) shared by both boards. */
-export function BoardStyles(){return <style jsx global>{`
+export function BoardStyles() {
+  return (
+    <style jsx global>{`
   .board-page{max-width:1560px;margin:0 auto}
   .board-head{align-items:center;margin-bottom:12px}
   .board-head p{max-width:900px;margin:5px 0 0;line-height:1.5}
@@ -215,4 +353,6 @@ export function BoardStyles(){return <style jsx global>{`
     .final-board-table td.board-extra>div{display:inline-flex}
     .handcuff-info::after{left:0;right:auto}
   }
-`}</style>}
+`}</style>
+  );
+}

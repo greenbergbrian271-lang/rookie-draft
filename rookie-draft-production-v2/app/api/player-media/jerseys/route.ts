@@ -8,6 +8,9 @@ export async function POST() {
   try {
     return Response.json({ saved: await fillMissingJerseys() });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Could not update jersey numbers" }, { status: 503 });
+    return Response.json(
+      { error: e instanceof Error ? e.message : "Could not update jersey numbers" },
+      { status: 503 },
+    );
   }
 }

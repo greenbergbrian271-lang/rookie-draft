@@ -26,7 +26,7 @@ Scheduled jobs are in `vercel.json`. Their last run shows on the Data Health pag
 ## Working on it
 1. `npm install`, then copy `.env.example` to `.env.local` and fill it in.
 2. `npm run dev`
-3. Before pushing: `npm run check` (types, regression, unit tests, build) and `npm run test:e2e` (browser tests with made-up players). GitHub runs both on every push.
+3. Before pushing: `npm run format` (tidies the code layout), then `npm run check` (types, regression, unit tests, build) and `npm run test:e2e` (browser tests with made-up players). GitHub runs both on every push.
 
 Build on a `feature/…` branch, review the preview, then fast-forward `main`.
 

@@ -32,7 +32,11 @@ export function parseGameNotePlayers(notes: string): NotePlayer[] {
   let team = "";
   const found: NotePlayer[] = [];
   for (const raw of String(notes || "").split(/\r?\n/)) {
-    const line = raw.trim().replace(/\*\*(.+?)\*\*/g, "$1").replace(/==(.+?)==/g, "$1").replace(/_([^_]+?)_/g, "$1");
+    const line = raw
+      .trim()
+      .replace(/\*\*(.+?)\*\*/g, "$1")
+      .replace(/==(.+?)==/g, "$1")
+      .replace(/_([^_]+?)_/g, "$1");
     if (!line) continue;
     if (/^[◦▪‣]/.test(line)) continue;
     const bullet = line.match(/^[•\-*]\s*(.+)$/);
@@ -42,11 +46,9 @@ export function parseGameNotePlayers(notes: string): NotePlayer[] {
     }
     const m = bullet[1].match(/^(?:#?\d{1,3}\s+)?(QB|RB|HB|WR|TE)\b[.:]?\s+(.+)$/i);
     if (!m) continue;
-    const name = m[2]
-      .split(/\s+[-–—]\s+|\s*\(|\s*:\s/)[0]
-      .trim();
+    const name = m[2].split(/\s+[-–—]\s+|\s*\(|\s*:\s/)[0].trim();
     const key = nameKey(name);
-    if (!key || found.some((p) => p.key === key)) continue;
+    if (!key || found.some(p => p.key === key)) continue;
     found.push({ name, position: POSITION_ALIASES[m[1].toUpperCase()], college: team, key });
   }
   return found;
@@ -62,14 +64,14 @@ export type NoteMatch = {
 
 /** Splits the players listed in a note by whether they already have an active scouting profile. */
 export function matchNotePlayers(listed: NotePlayer[], db: DbPlayer[], draftClass: number): NoteMatch {
-  const pool = db.filter((p) => p.draft_class === draftClass);
+  const pool = db.filter(p => p.draft_class === draftClass);
   const out: NoteMatch = { toAdd: [], hasProfile: [], onMaybe: [], finished: [], notFound: [] };
   const seen = new Set<string>();
   for (const n of listed) {
-    const same = pool.filter((p) => nameKey(p.name) === n.key);
+    const same = pool.filter(p => nameKey(p.name) === n.key);
     const hit =
-      same.find((p) => p.position === n.position && nameKey(p.college) === nameKey(n.college)) ||
-      same.find((p) => p.position === n.position) ||
+      same.find(p => p.position === n.position && nameKey(p.college) === nameKey(n.college)) ||
+      same.find(p => p.position === n.position) ||
       same[0];
     if (!hit) {
       out.notFound.push(n);
@@ -113,17 +115,21 @@ export async function addPlayersToScouting(players: Pick<DbPlayer, "id" | "name"
         if (j?.authRequired || r.status === 401) {
           // Preview deployments (and a locked admin session) reject every write; no point trying the rest.
           locked = true;
-          throw new Error(
-            "Admin is locked, so changes can't be saved. Unlock admin (top right) and try again.",
-          );
+          throw new Error("Admin is locked, so changes can't be saved. Unlock admin (top right) and try again.");
         }
-        throw new Error(j?.error ? `${j.error}${j.detail ? ` (${j.detail})` : ""}` : `Could not add ${p.name} to scouting (HTTP ${r.status}).`);
+        throw new Error(
+          j?.error
+            ? `${j.error}${j.detail ? ` (${j.detail})` : ""}`
+            : `Could not add ${p.name} to scouting (HTTP ${r.status}).`,
+        );
       }
       // A bowl decision stored before the player reached the Scouting tab must survive the default seeding.
       const defaults: Record<string, string> = {};
       for (const [k, v] of Object.entries(defaultsFor(p.position))) if (typeof v === "string") defaults[k] = v;
       try {
-        const have = await fetch(`/api/evaluations?playerId=${p.id}`, { cache: "no-store" }).then((x) => (x.ok ? x.json() : []));
+        const have = await fetch(`/api/evaluations?playerId=${p.id}`, { cache: "no-store" }).then(x =>
+          x.ok ? x.json() : [],
+        );
         const stored = Array.isArray(have) ? have.find((e: any) => e.category === "All Star Game?") : null;
         const bowl = String(stored?.commentary ?? "").trim();
         if (bowl && !/^none$/i.test(bowl)) defaults["All Star Game?"] = bowl;

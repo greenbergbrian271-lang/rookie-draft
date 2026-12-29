@@ -1,463 +1,723 @@
 "use client";
 
-import {useEffect,useMemo,useState} from "react";
+import { useEffect, useMemo, useState } from "react";
 import NflPlayerName from "@/components/NflPlayerName";
 import TradeCalculator from "./trade-calculator";
 import RosterTradeIdeas from "./trade-ideas-launcher";
 import MyTeamInsights from "./my-team-insights";
 import ShopPlayerButton from "./shop-player-button";
 
-type Player={name:string;position:string;team:string;age:string;ktc:string;ktcStatus?:string};
-type TradeAsset={
-  id:string;type:"player"|"pick";name:string;detail:string;value:number|null;
-  valueLabel?:string;position?:string;team?:string;status?:string;
+type Player = { name: string; position: string; team: string; age: string; ktc: string; ktcStatus?: string };
+type TradeAsset = {
+  id: string;
+  type: "player" | "pick";
+  name: string;
+  detail: string;
+  value: number | null;
+  valueLabel?: string;
+  position?: string;
+  team?: string;
+  status?: string;
 };
-type TradePreference="actively-shopping"|"open"|"neutral"|"reluctant"|"untouchable";
-type HandcuffItem={slot:string;name:string;team:string};
-type RosterView={
-  key:string;label:string;league:string;leagueId:string;updated:string;source:string;
-  ktcUpdatedAt?:string;ktcSource?:string;
-  players:Player[];totalKtc:number;avgAge:number;
-  starters:HandcuffItem[];benchPlayers:HandcuffItem[];startingCoverage:HandcuffItem[];
-  benchCoverage:HandcuffItem[];bonus:HandcuffItem[];
+type TradePreference = "actively-shopping" | "open" | "neutral" | "reluctant" | "untouchable";
+type HandcuffItem = { slot: string; name: string; team: string };
+type RosterView = {
+  key: string;
+  label: string;
+  league: string;
+  leagueId: string;
+  updated: string;
+  source: string;
+  ktcUpdatedAt?: string;
+  ktcSource?: string;
+  players: Player[];
+  totalKtc: number;
+  avgAge: number;
+  starters: HandcuffItem[];
+  benchPlayers: HandcuffItem[];
+  startingCoverage: HandcuffItem[];
+  benchCoverage: HandcuffItem[];
+  bonus: HandcuffItem[];
 };
-type SortKey="name"|"position"|"team"|"age"|"ktc";
-type SortState={key:SortKey;dir:"asc"|"desc"}|null;
+type SortKey = "name" | "position" | "team" | "age" | "ktc";
+type SortState = { key: SortKey; dir: "asc" | "desc" } | null;
 
-const POS_ORDER:Record<string,number>={QB:1,RB:2,WR:3,TE:4};
-const TRADE_PREF_OPTIONS:{value:TradePreference;label:string;short:string}[]=[
-  {value:"actively-shopping",label:"Actively Shopping",short:"Shopping"},
-  {value:"open",label:"Open to Trade",short:"Open"},
-  {value:"neutral",label:"Neutral",short:"Neutral"},
-  {value:"reluctant",label:"Reluctant",short:"Reluctant"},
-  {value:"untouchable",label:"Untouchable",short:"Untouchable"},
+const POS_ORDER: Record<string, number> = { QB: 1, RB: 2, WR: 3, TE: 4 };
+const TRADE_PREF_OPTIONS: { value: TradePreference; label: string; short: string }[] = [
+  { value: "actively-shopping", label: "Actively Shopping", short: "Shopping" },
+  { value: "open", label: "Open to Trade", short: "Open" },
+  { value: "neutral", label: "Neutral", short: "Neutral" },
+  { value: "reluctant", label: "Reluctant", short: "Reluctant" },
+  { value: "untouchable", label: "Untouchable", short: "Untouchable" },
 ];
-function tradePrefKey(name:string){
-  return String(name||"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
+function tradePrefKey(name: string) {
+  return String(name || "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
 }
 
-function posClass(pos:string){
-  const key=pos.toLowerCase().replace(/\s+/g,"-");
-  return ["qb","rb","wr","te","bench"].includes(key)?key:"other";
+function posClass(pos: string) {
+  const key = pos.toLowerCase().replace(/\s+/g, "-");
+  return ["qb", "rb", "wr", "te", "bench"].includes(key) ? key : "other";
 }
-function fmtKtc(value:string){
-  const n=Number(value);
-  return Number.isFinite(n)?new Intl.NumberFormat("en-US").format(n):value||"—";
+function fmtKtc(value: string) {
+  const n = Number(value);
+  return Number.isFinite(n) ? new Intl.NumberFormat("en-US").format(n) : value || "—";
 }
-function fmtTimestamp(value?:string){
-  if(!value)return "Not refreshed";
-  const parsed=Date.parse(value);
-  if(!Number.isFinite(parsed))return value;
-  return new Date(parsed).toLocaleString("en-US",{
-    timeZone:"America/New_York",
-    month:"numeric",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit",
+function fmtTimestamp(value?: string) {
+  if (!value) return "Not refreshed";
+  const parsed = Date.parse(value);
+  if (!Number.isFinite(parsed)) return value;
+  return new Date(parsed).toLocaleString("en-US", {
+    timeZone: "America/New_York",
+    month: "numeric",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
   });
 }
 
-function WrtBadge(){
-  return <span className="slot-icon slot-wrt" title="WR / RB / TE flex">
-    <span className="slot-w">W</span><span className="slot-r">R</span><span className="slot-t">T</span>
-  </span>;
+function WrtBadge() {
+  return (
+    <span className="slot-icon slot-wrt" title="WR / RB / TE flex">
+      <span className="slot-w">W</span>
+      <span className="slot-r">R</span>
+      <span className="slot-t">T</span>
+    </span>
+  );
 }
 
-function QwrtBadge(){
-  return <span className="slot-icon slot-qwrt" title="QB / WR / RB / TE superflex">
-    <span className="slot-w">W</span><span className="slot-r">R</span>
-    <span className="slot-t">T</span><span className="slot-q">Q</span>
-  </span>;
+function QwrtBadge() {
+  return (
+    <span className="slot-icon slot-qwrt" title="QB / WR / RB / TE superflex">
+      <span className="slot-w">W</span>
+      <span className="slot-r">R</span>
+      <span className="slot-t">T</span>
+      <span className="slot-q">Q</span>
+    </span>
+  );
 }
 
-function PositionBadge({position}:{position:string}){
-  const normalized=position.toLowerCase();
-  if(normalized==="flex")return <WrtBadge/>;
-  if(normalized==="super")return <QwrtBadge/>;
-  return <span className={"dynasty-pos "+posClass(position)}>{position}</span>;
+function PositionBadge({ position }: { position: string }) {
+  const normalized = position.toLowerCase();
+  if (normalized === "flex") return <WrtBadge />;
+  if (normalized === "super") return <QwrtBadge />;
+  return <span className={"dynasty-pos " + posClass(position)}>{position}</span>;
 }
 
-function HandcuffList({title,items,coverage=false,note}:{title:string;items:HandcuffItem[];coverage?:boolean;note?:string}){
-  return <section className="dynasty-panel">
-    <div className="dynasty-panel-title"><div className="dynasty-panel-title-main"><div><span className="dynasty-panel-name">{title}</span>{note&&<em className="dynasty-panel-note">{note}</em>}</div></div><span>{items.length}</span></div>
-    {items.length?<div className="dynasty-handcuff-list">
-      {items.map((item,i)=><div className="dynasty-handcuff-row" key={title+"-"+i}>
-        <PositionBadge position={item.slot||"Bench"}/>
-        <div className="dynasty-handcuff-copy">
-          <strong><NflPlayerName name={item.name}/></strong>
-          {!coverage&&item.team&&<span>{item.team}</span>}
+function HandcuffList({
+  title,
+  items,
+  coverage = false,
+  note,
+}: {
+  title: string;
+  items: HandcuffItem[];
+  coverage?: boolean;
+  note?: string;
+}) {
+  return (
+    <section className="dynasty-panel">
+      <div className="dynasty-panel-title">
+        <div className="dynasty-panel-title-main">
+          <div>
+            <span className="dynasty-panel-name">{title}</span>
+            {note && <em className="dynasty-panel-note">{note}</em>}
+          </div>
         </div>
-      </div>)}
-    </div>:<div className="dynasty-empty">No entries.</div>}
-  </section>;
-}
-
-function HandcuffBonusList({items}:{items:HandcuffItem[]}){
-  const players=items.filter(item=>!/^no handcuffs? found$/i.test(String(item.name||"").trim()));
-  return <section className="dynasty-panel dynasty-bonus-panel">
-    <div className="dynasty-panel-title">
-      <div className="dynasty-panel-title-main">
-        <div><span className="dynasty-panel-name">Handcuff Bonus Players</span><em className="dynasty-panel-note">Extra handcuff targets that qualify beyond the core starter and bench lists</em></div>
+        <span>{items.length}</span>
       </div>
-      <span>{players.length} players</span>
-    </div>
-    {players.length?<div className="dynasty-handcuff-list dynasty-bonus-list">
-      {players.map((item,i)=><div className="dynasty-handcuff-row dynasty-bonus-row" key={"bonus-"+i}>
-        <PositionBadge position={item.slot||"Bench"}/>
-        <div className="dynasty-handcuff-copy">
-          <strong><NflPlayerName name={item.name}/></strong>
-          {item.team&&<span>{item.team}</span>}
+      {items.length ? (
+        <div className="dynasty-handcuff-list">
+          {items.map((item, i) => (
+            <div className="dynasty-handcuff-row" key={title + "-" + i}>
+              <PositionBadge position={item.slot || "Bench"} />
+              <div className="dynasty-handcuff-copy">
+                <strong>
+                  <NflPlayerName name={item.name} />
+                </strong>
+                {!coverage && item.team && <span>{item.team}</span>}
+              </div>
+            </div>
+          ))}
         </div>
-      </div>)}
-    </div>:<div className="dynasty-empty">No bonus handcuff targets found.</div>}
-  </section>;
+      ) : (
+        <div className="dynasty-empty">No entries.</div>
+      )}
+    </section>
+  );
 }
 
-export default function Page(){
-  const [rosters,setRosters]=useState<RosterView[]>([]);
-  const [tab,setTab]=useState("");
-  const [sort,setSort]=useState<SortState>(null);
-  const [loading,setLoading]=useState(true);
-  const [refreshing,setRefreshing]=useState(false);
-  const [message,setMessage]=useState("");
-  const [messageTone,setMessageTone]=useState<"ok"|"warn">("warn");
-  const [tradePreferences,setTradePreferences]=useState<Record<string,TradePreference>>({});
-  const [savingPreference,setSavingPreference]=useState("");
-  const [applyAllPreferences,setApplyAllPreferences]=useState<Record<string,boolean>>({});
-  const [tradeAssets,setTradeAssets]=useState<{players:TradeAsset[];picks:TradeAsset[]}>({players:[],picks:[]});
-  const [loadingTradeAssets,setLoadingTradeAssets]=useState(false);
-  const [strengthRefreshToken,setStrengthRefreshToken]=useState(0);
+function HandcuffBonusList({ items }: { items: HandcuffItem[] }) {
+  const players = items.filter(item => !/^no handcuffs? found$/i.test(String(item.name || "").trim()));
+  return (
+    <section className="dynasty-panel dynasty-bonus-panel">
+      <div className="dynasty-panel-title">
+        <div className="dynasty-panel-title-main">
+          <div>
+            <span className="dynasty-panel-name">Handcuff Bonus Players</span>
+            <em className="dynasty-panel-note">
+              Extra handcuff targets that qualify beyond the core starter and bench lists
+            </em>
+          </div>
+        </div>
+        <span>{players.length} players</span>
+      </div>
+      {players.length ? (
+        <div className="dynasty-handcuff-list dynasty-bonus-list">
+          {players.map((item, i) => (
+            <div className="dynasty-handcuff-row dynasty-bonus-row" key={"bonus-" + i}>
+              <PositionBadge position={item.slot || "Bench"} />
+              <div className="dynasty-handcuff-copy">
+                <strong>
+                  <NflPlayerName name={item.name} />
+                </strong>
+                {item.team && <span>{item.team}</span>}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="dynasty-empty">No bonus handcuff targets found.</div>
+      )}
+    </section>
+  );
+}
 
-  useEffect(()=>{void load()},[]);
-  useEffect(()=>{
-    if(!tab)return;
+export default function Page() {
+  const [rosters, setRosters] = useState<RosterView[]>([]);
+  const [tab, setTab] = useState("");
+  const [sort, setSort] = useState<SortState>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [message, setMessage] = useState("");
+  const [messageTone, setMessageTone] = useState<"ok" | "warn">("warn");
+  const [tradePreferences, setTradePreferences] = useState<Record<string, TradePreference>>({});
+  const [savingPreference, setSavingPreference] = useState("");
+  const [applyAllPreferences, setApplyAllPreferences] = useState<Record<string, boolean>>({});
+  const [tradeAssets, setTradeAssets] = useState<{ players: TradeAsset[]; picks: TradeAsset[] }>({
+    players: [],
+    picks: [],
+  });
+  const [loadingTradeAssets, setLoadingTradeAssets] = useState(false);
+  const [strengthRefreshToken, setStrengthRefreshToken] = useState(0);
+
+  useEffect(() => {
+    void load();
+  }, []);
+  useEffect(() => {
+    if (!tab) return;
     void loadTradePreferences(tab);
     void loadTradeAssets(tab);
-  },[tab]);
+  }, [tab]);
 
-  function applyRosters(next:RosterView[]){
+  function applyRosters(next: RosterView[]) {
     setRosters(next);
-    setTab(current=>next.some(r=>r.key===current)?current:(next[0]?.key||""));
+    setTab(current => (next.some(r => r.key === current) ? current : next[0]?.key || ""));
   }
 
-  async function load(){
+  async function load() {
     setLoading(true);
-    try{
-      const res=await fetch("/api/dynasty-rosters",{cache:"no-store"});
-      const data=await res.json();
-      if(!res.ok)throw new Error(data?.error||"Could not load rosters");
-      applyRosters((data?.rosters||[]) as RosterView[]);
-      if(data?.errors?.length){
+    try {
+      const res = await fetch("/api/dynasty-rosters", { cache: "no-store" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "Could not load rosters");
+      applyRosters((data?.rosters || []) as RosterView[]);
+      if (data?.errors?.length) {
         setMessageTone("warn");
         setMessage(data.errors.join(" • "));
       }
-    }catch(e:any){
+    } catch (e: any) {
       setMessageTone("warn");
-      setMessage(e?.message||"Could not load rosters");
-    }finally{setLoading(false)}
+      setMessage(e?.message || "Could not load rosters");
+    } finally {
+      setLoading(false);
+    }
   }
 
-  async function loadTradePreferences(leagueKey:string){
-    try{
-      const res=await fetch("/api/dynasty-rosters/trade-preferences?leagueKey="+encodeURIComponent(leagueKey),{cache:"no-store"});
-      const data=await res.json();
-      if(res.ok)setTradePreferences(data?.preferences||{});
-    }catch{}
+  async function loadTradePreferences(leagueKey: string) {
+    try {
+      const res = await fetch("/api/dynasty-rosters/trade-preferences?leagueKey=" + encodeURIComponent(leagueKey), {
+        cache: "no-store",
+      });
+      const data = await res.json();
+      if (res.ok) setTradePreferences(data?.preferences || {});
+    } catch {}
   }
 
-  async function loadTradeAssets(leagueKey:string){
+  async function loadTradeAssets(leagueKey: string) {
     setLoadingTradeAssets(true);
-    try{
-      const res=await fetch("/api/dynasty-rosters/trade?leagueKey="+encodeURIComponent(leagueKey)+"&mineAssets=1",{cache:"no-store"});
-      const data=await res.json();
-      if(!res.ok)throw new Error(data?.error||"Could not load trade assets");
-      setTradeAssets(data?.myTeam?.assets||{players:[],picks:[]});
-    }catch(e:any){
-      setTradeAssets({players:[],picks:[]});
+    try {
+      const res = await fetch(
+        "/api/dynasty-rosters/trade?leagueKey=" + encodeURIComponent(leagueKey) + "&mineAssets=1",
+        { cache: "no-store" },
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "Could not load trade assets");
+      setTradeAssets(data?.myTeam?.assets || { players: [], picks: [] });
+    } catch (e: any) {
+      setTradeAssets({ players: [], picks: [] });
       setMessageTone("warn");
-      setMessage(e?.message||"Could not load draft picks");
-    }finally{
+      setMessage(e?.message || "Could not load draft picks");
+    } finally {
       setLoadingTradeAssets(false);
     }
   }
 
-  async function saveTradePreference(playerName:string,preference:TradePreference,applyAllOverride?:boolean){
-    if(!tab)return;
-    const key=tradePrefKey(playerName);
-    const applyAllLeagues=applyAllOverride??Boolean(applyAllPreferences[key]);
-    const previous=tradePreferences[key]||"neutral";
-    setTradePreferences(current=>{
-      const next={...current};
-      if(preference==="neutral")delete next[key];else next[key]=preference;
+  async function saveTradePreference(playerName: string, preference: TradePreference, applyAllOverride?: boolean) {
+    if (!tab) return;
+    const key = tradePrefKey(playerName);
+    const applyAllLeagues = applyAllOverride ?? Boolean(applyAllPreferences[key]);
+    const previous = tradePreferences[key] || "neutral";
+    setTradePreferences(current => {
+      const next = { ...current };
+      if (preference === "neutral") delete next[key];
+      else next[key] = preference;
       return next;
     });
     setSavingPreference(key);
-    try{
-      const res=await fetch("/api/dynasty-rosters/trade-preferences",{
-        method:"PATCH",headers:{"content-type":"application/json"},
-        body:JSON.stringify({leagueKey:tab,playerName,preference,applyAllLeagues}),
+    try {
+      const res = await fetch("/api/dynasty-rosters/trade-preferences", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ leagueKey: tab, playerName, preference, applyAllLeagues }),
       });
-      const data=await res.json();
-      if(!res.ok)throw new Error(data?.error||"Could not save trade preference");
-      setTradePreferences(data?.preferences||{});
-      if((data?.appliedLeagueKeys||[]).length>1){
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "Could not save trade preference");
+      setTradePreferences(data?.preferences || {});
+      if ((data?.appliedLeagueKeys || []).length > 1) {
         setMessageTone("ok");
-        setMessage("Trade preference applied across "+data.appliedLeagueKeys.length+" leagues.");
+        setMessage("Trade preference applied across " + data.appliedLeagueKeys.length + " leagues.");
       }
-    }catch(e:any){
-      setTradePreferences(current=>{
-        const next={...current};
-        if(previous==="neutral")delete next[key];else next[key]=previous;
+    } catch (e: any) {
+      setTradePreferences(current => {
+        const next = { ...current };
+        if (previous === "neutral") delete next[key];
+        else next[key] = previous;
         return next;
       });
       setMessageTone("warn");
-      setMessage(e?.message||"Could not save trade preference");
-    }finally{
-      setSavingPreference(current=>current===key?"":current);
+      setMessage(e?.message || "Could not save trade preference");
+    } finally {
+      setSavingPreference(current => (current === key ? "" : current));
     }
   }
 
-  async function refresh(){
-    setRefreshing(true);setMessage("");
-    try{
-      const rosterRes=await fetch("/api/dynasty-rosters",{method:"POST"});
-      const rosterData=await rosterRes.json();
-      if(!rosterRes.ok&&!(rosterData?.rosters?.length))throw new Error(rosterData?.error||rosterData?.detail||"Could not refresh rosters");
+  async function refresh() {
+    setRefreshing(true);
+    setMessage("");
+    try {
+      const rosterRes = await fetch("/api/dynasty-rosters", { method: "POST" });
+      const rosterData = await rosterRes.json();
+      if (!rosterRes.ok && !rosterData?.rosters?.length)
+        throw new Error(rosterData?.error || rosterData?.detail || "Could not refresh rosters");
 
-      let finalData=rosterData;
-      let ktcWarning="";
-      try{
-        const ktcRes=await fetch("/api/dynasty-rosters/ktc",{method:"POST"});
-        const ktcData=await ktcRes.json();
-        if(!ktcRes.ok)throw new Error(ktcData?.error||ktcData?.detail||"Could not refresh KTC values");
-        finalData=ktcData;
-      }catch(e:any){
-        ktcWarning=e?.message||"KTC refresh failed";
+      let finalData = rosterData;
+      let ktcWarning = "";
+      try {
+        const ktcRes = await fetch("/api/dynasty-rosters/ktc", { method: "POST" });
+        const ktcData = await ktcRes.json();
+        if (!ktcRes.ok) throw new Error(ktcData?.error || ktcData?.detail || "Could not refresh KTC values");
+        finalData = ktcData;
+      } catch (e: any) {
+        ktcWarning = e?.message || "KTC refresh failed";
       }
 
-      applyRosters((finalData?.rosters||rosterData?.rosters||[]) as RosterView[]);
-      if(tab)void loadTradeAssets(tab);
-      setStrengthRefreshToken(value=>value+1);
+      applyRosters((finalData?.rosters || rosterData?.rosters || []) as RosterView[]);
+      if (tab) void loadTradeAssets(tab);
+      setStrengthRefreshToken(value => value + 1);
 
-      const warnings=[...(rosterData?.errors||[])];
-      if(ktcWarning)warnings.push("KTC: "+ktcWarning);
-      const summary=finalData?.ktcMatchSummary;
-      if(summary?.unmatched)warnings.push(summary.unmatched+" KTC player matches unresolved");
+      const warnings = [...(rosterData?.errors || [])];
+      if (ktcWarning) warnings.push("KTC: " + ktcWarning);
+      const summary = finalData?.ktcMatchSummary;
+      if (summary?.unmatched) warnings.push(summary.unmatched + " KTC player matches unresolved");
 
-      setMessageTone(warnings.length?"warn":"ok");
-      setMessage(warnings.length?"Refresh completed with warnings: "+warnings.join(" • "):"Sleeper rosters and KTC values refreshed.");
-    }catch(e:any){
+      setMessageTone(warnings.length ? "warn" : "ok");
+      setMessage(
+        warnings.length
+          ? "Refresh completed with warnings: " + warnings.join(" • ")
+          : "Sleeper rosters and KTC values refreshed.",
+      );
+    } catch (e: any) {
       setMessageTone("warn");
-      setMessage(e?.message||"Could not refresh rosters + KTC");
-    }finally{setRefreshing(false)}
+      setMessage(e?.message || "Could not refresh rosters + KTC");
+    } finally {
+      setRefreshing(false);
+    }
   }
 
-  function chooseSort(key:SortKey){
-    setSort(current=>current?.key===key?{key,dir:current.dir==="asc"?"desc":"asc"}:{key,dir:"asc"});
+  function chooseSort(key: SortKey) {
+    setSort(current =>
+      current?.key === key ? { key, dir: current.dir === "asc" ? "desc" : "asc" } : { key, dir: "asc" },
+    );
   }
 
-  const roster=rosters.find(r=>r.key===tab)||rosters[0];
-  const playerLeagueExposure=useMemo(()=>{
-    const map=new Map<string,{name:string;count:number;leagues:string[]}>();
-    for(const item of rosters){
-      const seen=new Set<string>();
-      for(const player of item.players||[]){
-        const key=tradePrefKey(player.name);
-        if(seen.has(key))continue;
+  const roster = rosters.find(r => r.key === tab) || rosters[0];
+  const playerLeagueExposure = useMemo(() => {
+    const map = new Map<string, { name: string; count: number; leagues: string[] }>();
+    for (const item of rosters) {
+      const seen = new Set<string>();
+      for (const player of item.players || []) {
+        const key = tradePrefKey(player.name);
+        if (seen.has(key)) continue;
         seen.add(key);
-        const row=map.get(key)||{name:player.name,count:0,leagues:[]};
+        const row = map.get(key) || { name: player.name, count: 0, leagues: [] };
         row.count++;
         row.leagues.push(item.label);
-        map.set(key,row);
+        map.set(key, row);
       }
     }
     return map;
-  },[rosters]);
-  const playerLeagueCounts=useMemo(()=>Object.fromEntries([...playerLeagueExposure.entries()].map(([key,row])=>[key,row.count])),[playerLeagueExposure]);
-  const currentExposure=useMemo(()=>roster?(roster.players||[]).map(player=>playerLeagueExposure.get(tradePrefKey(player.name))).filter((row):row is {name:string;count:number;leagues:string[]}=>Boolean(row&&row.count>1)).sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name)):[],[roster,playerLeagueExposure]);
-  const handcuffTag=(name:string)=>{
-    const key=tradePrefKey(name);
-    if((roster?.starters||[]).some(i=>tradePrefKey(i.name)===key))return "Starter";
-    if((roster?.benchPlayers||[]).some(i=>tradePrefKey(i.name)===key))return "Bench";
+  }, [rosters]);
+  const playerLeagueCounts = useMemo(
+    () => Object.fromEntries([...playerLeagueExposure.entries()].map(([key, row]) => [key, row.count])),
+    [playerLeagueExposure],
+  );
+  const currentExposure = useMemo(
+    () =>
+      roster
+        ? (roster.players || [])
+            .map(player => playerLeagueExposure.get(tradePrefKey(player.name)))
+            .filter((row): row is { name: string; count: number; leagues: string[] } => Boolean(row && row.count > 1))
+            .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+        : [],
+    [roster, playerLeagueExposure],
+  );
+  const handcuffTag = (name: string) => {
+    const key = tradePrefKey(name);
+    if ((roster?.starters || []).some(i => tradePrefKey(i.name) === key)) return "Starter";
+    if ((roster?.benchPlayers || []).some(i => tradePrefKey(i.name) === key)) return "Bench";
     return "";
   };
-  const totalPickValue=useMemo(()=>tradeAssets.picks.reduce((sum,p)=>sum+(Number(p.value)||0),0),[tradeAssets.picks]);
-  const tradeAssetByName=useMemo(()=>new Map((tradeAssets.players||[]).map(asset=>[tradePrefKey(asset.name),asset])),[tradeAssets.players]);
-  const sortedPlayers=useMemo(()=>{
-    if(!roster)return [];
-    if(!sort)return roster.players;
-    const list=[...roster.players];
-    const factor=sort.dir==="asc"?1:-1;
-    list.sort((a,b)=>{
-      if(sort.key==="age"||sort.key==="ktc"){
-        const av=Number(a[sort.key]),bv=Number(b[sort.key]);
-        const aValid=Number.isFinite(av),bValid=Number.isFinite(bv);
-        if(aValid!==bValid)return aValid?-1:1;
-        if(aValid&&bValid)return (av-bv)*factor;
+  const totalPickValue = useMemo(
+    () => tradeAssets.picks.reduce((sum, p) => sum + (Number(p.value) || 0), 0),
+    [tradeAssets.picks],
+  );
+  const tradeAssetByName = useMemo(
+    () => new Map((tradeAssets.players || []).map(asset => [tradePrefKey(asset.name), asset])),
+    [tradeAssets.players],
+  );
+  const sortedPlayers = useMemo(() => {
+    if (!roster) return [];
+    if (!sort) return roster.players;
+    const list = [...roster.players];
+    const factor = sort.dir === "asc" ? 1 : -1;
+    list.sort((a, b) => {
+      if (sort.key === "age" || sort.key === "ktc") {
+        const av = Number(a[sort.key]),
+          bv = Number(b[sort.key]);
+        const aValid = Number.isFinite(av),
+          bValid = Number.isFinite(bv);
+        if (aValid !== bValid) return aValid ? -1 : 1;
+        if (aValid && bValid) return (av - bv) * factor;
         return a.name.localeCompare(b.name);
       }
-      if(sort.key==="position"){
-        const av=POS_ORDER[a.position]||99,bv=POS_ORDER[b.position]||99;
-        return av===bv?a.name.localeCompare(b.name):(av-bv)*factor;
+      if (sort.key === "position") {
+        const av = POS_ORDER[a.position] || 99,
+          bv = POS_ORDER[b.position] || 99;
+        return av === bv ? a.name.localeCompare(b.name) : (av - bv) * factor;
       }
-      return String(a[sort.key]||"").localeCompare(String(b[sort.key]||""),undefined,{numeric:true,sensitivity:"base"})*factor;
+      return (
+        String(a[sort.key] || "").localeCompare(String(b[sort.key] || ""), undefined, {
+          numeric: true,
+          sensitivity: "base",
+        }) * factor
+      );
     });
     return list;
-  },[roster,sort]);
+  }, [roster, sort]);
 
-  const SortHeader=({label,col,center=false}:{label:string;col:SortKey;center?:boolean})=><th className={center?"center":""}>
-    <button className={"sort-header "+(sort?.key===col?"active":"")} onClick={()=>chooseSort(col)} type="button">
-      <span>{label}</span><span className="sort-arrow">{sort?.key===col?(sort.dir==="asc"?"▲":"▼"):"↕"}</span>
-    </button>
-  </th>;
+  const SortHeader = ({ label, col, center = false }: { label: string; col: SortKey; center?: boolean }) => (
+    <th className={center ? "center" : ""}>
+      <button
+        className={"sort-header " + (sort?.key === col ? "active" : "")}
+        onClick={() => chooseSort(col)}
+        type="button"
+      >
+        <span>{label}</span>
+        <span className="sort-arrow">{sort?.key === col ? (sort.dir === "asc" ? "▲" : "▼") : "↕"}</span>
+      </button>
+    </th>
+  );
 
-  return <div className="dynasty-page">
-    <div className="page-head dynasty-page-head">
-      <div>
-        <div className="ey">Dynasty roster reference</div>
-        <h1>Dynasty Rosters</h1>
-        <p className="muted">Your team, your assets and your roster construction across each connected dynasty league.</p>
-      </div>
-      <div className="dynasty-refresh-actions">
-        <button className="refresh-rosters" type="button" onClick={refresh} disabled={refreshing}>
-          {refreshing?"Refreshing rosters + KTC…":"↻ Refresh Rosters + KTC"}
-        </button>
-        <RosterTradeIdeas
-          leagueKey={roster?.key||tab}
-          assets={tradeAssets}
-          preferences={tradePreferences}
-          loading={loadingTradeAssets}
-        />
-      </div>
-    </div>
-
-    {message&&<div className={"dynasty-message "+messageTone}>{message}</div>}
-
-    {loading&&!roster?<div className="dynasty-loading">Loading roster data…</div>:<>
-      <div className="dynasty-tabs" role="tablist" aria-label="Dynasty leagues">
-        {rosters.map(item=><button
-          key={item.key}
-          type="button"
-          role="tab"
-          aria-selected={tab===item.key}
-          className={tab===item.key?"active":""}
-          onClick={()=>{setTab(item.key);setSort(null)}}
-        >{item.label}</button>)}
-      </div>
-
-      {roster&&<>
-        <div className="dynasty-meta-grid">
-          <div className="dynasty-meta league"><span>League</span><strong>{roster.league||roster.label}</strong></div>
-          <div className="dynasty-meta"><span>Rostered Players</span><strong>{roster.players.length}</strong></div>
-          <div className="dynasty-meta"><span>Total KTC Value</span><strong>{new Intl.NumberFormat("en-US").format(roster.totalKtc)}</strong></div>
-          <div className="dynasty-meta"><span>Average Age</span><strong>{roster.avgAge?roster.avgAge.toFixed(1):"—"}</strong></div>
-          <div className="dynasty-meta updated"><span>Roster Updated · {roster.source}</span><strong>{roster.updated||"—"}</strong></div>
-          <div className="dynasty-meta updated"><span>KTC Last Updated · {roster.ktcSource||"KeepTradeCut"}</span><strong>{fmtTimestamp(roster.ktcUpdatedAt)}</strong></div>
+  return (
+    <div className="dynasty-page">
+      <div className="page-head dynasty-page-head">
+        <div>
+          <div className="ey">Dynasty roster reference</div>
+          <h1>Dynasty Rosters</h1>
+          <p className="muted">
+            Your team, your assets and your roster construction across each connected dynasty league.
+          </p>
         </div>
+        <div className="dynasty-refresh-actions">
+          <button className="refresh-rosters" type="button" onClick={refresh} disabled={refreshing}>
+            {refreshing ? "Refreshing rosters + KTC…" : "↻ Refresh Rosters + KTC"}
+          </button>
+          <RosterTradeIdeas
+            leagueKey={roster?.key || tab}
+            assets={tradeAssets}
+            preferences={tradePreferences}
+            loading={loadingTradeAssets}
+          />
+        </div>
+      </div>
 
-        <MyTeamInsights leagueKey={roster.key} refreshToken={strengthRefreshToken} exposure={currentExposure}/>
+      {message && <div className={"dynasty-message " + messageTone}>{message}</div>}
 
-        <div className="dynasty-layout">
-          <div className="dynasty-main-stack">
-          <section className="dynasty-panel dynasty-roster-panel">
-            <div className="dynasty-panel-title">
-              <div className="dynasty-panel-title-main">
-                <div><span className="dynasty-panel-name">Roster</span><em className="dynasty-panel-note">Handcuff column: Starter or Bench (2,500+ KTC) means a rookie on that NFL team boosts that player. ⇄ syncs a trade preference to every league you own that player in</em></div>
-              </div>
-              <span>{roster.players.length} players · click any column to sort · preferences feed Trade Ideas</span>
-            </div>
-            <div className="dynasty-table-wrap">
-              <table className="dynasty-roster-table">
-                <thead><tr>
-                  <SortHeader label="Player Name" col="name"/>
-                  <SortHeader label="Position" col="position" center/>
-                  <SortHeader label="Team" col="team"/>
-                  <SortHeader label="Age" col="age" center/>
-                  <SortHeader label="KTC Value" col="ktc" center/>
-                  <th className="center trade-pref-head">Handcuff</th>
-                  <th className="center trade-pref-head">Trade Preference</th>
-                </tr></thead>
-                <tbody>
-                  {sortedPlayers.map((p,i)=>{
-                    const hasKtc=Number.isFinite(Number(p.ktc));
-                    return <tr key={p.name+"-"+i}>
-                      <td><strong><NflPlayerName name={p.name} position={p.position}/></strong>{tradeAssetByName.get(tradePrefKey(p.name))&&<ShopPlayerButton leagueKey={roster.key} asset={tradeAssetByName.get(tradePrefKey(p.name))!}/>}</td>
-                      <td><PositionBadge position={p.position}/></td>
-                      <td>{p.team||"—"}</td>
-                      <td>{p.age||"—"}</td>
-                      <td className="ktc">
-                        {hasKtc?fmtKtc(p.ktc):<span className="ktc-missing" title="No KTC match found after the latest KTC refresh. The player name was checked using normalized names, aliases, and first/last-name matching.">N/A <span className="ktc-help">?</span></span>}
-                      </td>
-                      <td>{handcuffTag(p.name)?<span className={"dynasty-tag "+handcuffTag(p.name).toLowerCase()}>{handcuffTag(p.name)}</span>:<span className="dynasty-dash">—</span>}</td>
-                      <td className="trade-pref-cell">
-                        <div className="trade-pref-stack">
-                          <select
-                            className={"trade-pref-select pref-"+(tradePreferences[tradePrefKey(p.name)]||"neutral")}
-                            value={tradePreferences[tradePrefKey(p.name)]||"neutral"}
-                            disabled={savingPreference===tradePrefKey(p.name)}
-                            onChange={e=>void saveTradePreference(p.name,e.target.value as TradePreference)}
-                            aria-label={"Trade preference for "+p.name}
-                          >
-                            {TRADE_PREF_OPTIONS.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}
-                          </select>
-                          {(playerLeagueCounts[tradePrefKey(p.name)]||0)>1&&<button
-                            type="button"
-                            className={"trade-pref-sync "+(applyAllPreferences[tradePrefKey(p.name)]?"active":"")}
-                            aria-pressed={Boolean(applyAllPreferences[tradePrefKey(p.name)])}
-                            aria-label={"Apply "+p.name+"'s trade preference to all leagues"}
-                            title={"Apply to all "+playerLeagueCounts[tradePrefKey(p.name)]+" leagues"}
-                            onClick={()=>{
-                              const key=tradePrefKey(p.name);
-                              const next=!applyAllPreferences[key];
-                              setApplyAllPreferences(current=>({...current,[key]:next}));
-                              if(next)void saveTradePreference(p.name,tradePreferences[key]||"neutral",true);
-                            }}
-                          >⇄</button>}
-                        </div>
-                      </td>
-                    </tr>;
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          <section className="dynasty-panel dynasty-picks-panel">
-            <div className="dynasty-panel-title">
-              Draft Picks
-              <span>{tradeAssets.picks.length} picks · {new Intl.NumberFormat("en-US").format(totalPickValue)} total KTC value</span>
-            </div>
-            <div className="dynasty-table-wrap dynasty-picks-wrap">
-              <table className="dynasty-roster-table dynasty-picks-table">
-                <thead><tr>
-                  <th>Pick</th>
-                  <th>Ownership</th>
-                  <th className="center">KTC Value</th>
-                </tr></thead>
-                <tbody>
-                  {loadingTradeAssets?<tr><td colSpan={3} className="dynasty-picks-empty">Loading picks…</td></tr>:tradeAssets.picks.length?tradeAssets.picks.map(p=><tr key={p.id}>
-                    <td><strong>{p.name}</strong></td>
-                    <td>{p.detail||"Own pick"}</td>
-                    <td className="ktc">{p.value==null?"N/A":fmtKtc(String(p.value))}</td>
-                  </tr>):<tr><td colSpan={3} className="dynasty-picks-empty">No valued future picks found.</td></tr>}
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          <HandcuffBonusList items={roster.bonus}/>
+      {loading && !roster ? (
+        <div className="dynasty-loading">Loading roster data…</div>
+      ) : (
+        <>
+          <div className="dynasty-tabs" role="tablist" aria-label="Dynasty leagues">
+            {rosters.map(item => (
+              <button
+                key={item.key}
+                type="button"
+                role="tab"
+                aria-selected={tab === item.key}
+                className={tab === item.key ? "active" : ""}
+                onClick={() => {
+                  setTab(item.key);
+                  setSort(null);
+                }}
+              >
+                {item.label}
+              </button>
+            ))}
           </div>
 
-          <aside className="dynasty-side">
-            <HandcuffList title="Starters to Handcuff" items={roster.starters}/>
-            <HandcuffList title="Bench Players to Handcuff" items={roster.benchPlayers}/>
-            <HandcuffList title="Starting Handcuffs" items={roster.startingCoverage} coverage note="NFL teams covered by your starters"/>
-            <HandcuffList title="Bench Handcuffs" items={roster.benchCoverage} coverage note="NFL teams covered by 2,500+ KTC bench players"/>
-          </aside>
-        </div>
+          {roster && (
+            <>
+              <div className="dynasty-meta-grid">
+                <div className="dynasty-meta league">
+                  <span>League</span>
+                  <strong>{roster.league || roster.label}</strong>
+                </div>
+                <div className="dynasty-meta">
+                  <span>Rostered Players</span>
+                  <strong>{roster.players.length}</strong>
+                </div>
+                <div className="dynasty-meta">
+                  <span>Total KTC Value</span>
+                  <strong>{new Intl.NumberFormat("en-US").format(roster.totalKtc)}</strong>
+                </div>
+                <div className="dynasty-meta">
+                  <span>Average Age</span>
+                  <strong>{roster.avgAge ? roster.avgAge.toFixed(1) : "—"}</strong>
+                </div>
+                <div className="dynasty-meta updated">
+                  <span>Roster Updated · {roster.source}</span>
+                  <strong>{roster.updated || "—"}</strong>
+                </div>
+                <div className="dynasty-meta updated">
+                  <span>KTC Last Updated · {roster.ktcSource || "KeepTradeCut"}</span>
+                  <strong>{fmtTimestamp(roster.ktcUpdatedAt)}</strong>
+                </div>
+              </div>
 
-        <TradeCalculator leagueKey={roster.key}/>
-      </>}
-    </>}
+              <MyTeamInsights leagueKey={roster.key} refreshToken={strengthRefreshToken} exposure={currentExposure} />
 
-    <style jsx global>{`
+              <div className="dynasty-layout">
+                <div className="dynasty-main-stack">
+                  <section className="dynasty-panel dynasty-roster-panel">
+                    <div className="dynasty-panel-title">
+                      <div className="dynasty-panel-title-main">
+                        <div>
+                          <span className="dynasty-panel-name">Roster</span>
+                          <em className="dynasty-panel-note">
+                            Handcuff column: Starter or Bench (2,500+ KTC) means a rookie on that NFL team boosts that
+                            player. ⇄ syncs a trade preference to every league you own that player in
+                          </em>
+                        </div>
+                      </div>
+                      <span>
+                        {roster.players.length} players · click any column to sort · preferences feed Trade Ideas
+                      </span>
+                    </div>
+                    <div className="dynasty-table-wrap">
+                      <table className="dynasty-roster-table">
+                        <thead>
+                          <tr>
+                            <SortHeader label="Player Name" col="name" />
+                            <SortHeader label="Position" col="position" center />
+                            <SortHeader label="Team" col="team" />
+                            <SortHeader label="Age" col="age" center />
+                            <SortHeader label="KTC Value" col="ktc" center />
+                            <th className="center trade-pref-head">Handcuff</th>
+                            <th className="center trade-pref-head">Trade Preference</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {sortedPlayers.map((p, i) => {
+                            const hasKtc = Number.isFinite(Number(p.ktc));
+                            return (
+                              <tr key={p.name + "-" + i}>
+                                <td>
+                                  <strong>
+                                    <NflPlayerName name={p.name} position={p.position} />
+                                  </strong>
+                                  {tradeAssetByName.get(tradePrefKey(p.name)) && (
+                                    <ShopPlayerButton
+                                      leagueKey={roster.key}
+                                      asset={tradeAssetByName.get(tradePrefKey(p.name))!}
+                                    />
+                                  )}
+                                </td>
+                                <td>
+                                  <PositionBadge position={p.position} />
+                                </td>
+                                <td>{p.team || "—"}</td>
+                                <td>{p.age || "—"}</td>
+                                <td className="ktc">
+                                  {hasKtc ? (
+                                    fmtKtc(p.ktc)
+                                  ) : (
+                                    <span
+                                      className="ktc-missing"
+                                      title="No KTC match found after the latest KTC refresh. The player name was checked using normalized names, aliases, and first/last-name matching."
+                                    >
+                                      N/A <span className="ktc-help">?</span>
+                                    </span>
+                                  )}
+                                </td>
+                                <td>
+                                  {handcuffTag(p.name) ? (
+                                    <span className={"dynasty-tag " + handcuffTag(p.name).toLowerCase()}>
+                                      {handcuffTag(p.name)}
+                                    </span>
+                                  ) : (
+                                    <span className="dynasty-dash">—</span>
+                                  )}
+                                </td>
+                                <td className="trade-pref-cell">
+                                  <div className="trade-pref-stack">
+                                    <select
+                                      className={
+                                        "trade-pref-select pref-" +
+                                        (tradePreferences[tradePrefKey(p.name)] || "neutral")
+                                      }
+                                      value={tradePreferences[tradePrefKey(p.name)] || "neutral"}
+                                      disabled={savingPreference === tradePrefKey(p.name)}
+                                      onChange={e =>
+                                        void saveTradePreference(p.name, e.target.value as TradePreference)
+                                      }
+                                      aria-label={"Trade preference for " + p.name}
+                                    >
+                                      {TRADE_PREF_OPTIONS.map(option => (
+                                        <option key={option.value} value={option.value}>
+                                          {option.label}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    {(playerLeagueCounts[tradePrefKey(p.name)] || 0) > 1 && (
+                                      <button
+                                        type="button"
+                                        className={
+                                          "trade-pref-sync " +
+                                          (applyAllPreferences[tradePrefKey(p.name)] ? "active" : "")
+                                        }
+                                        aria-pressed={Boolean(applyAllPreferences[tradePrefKey(p.name)])}
+                                        aria-label={"Apply " + p.name + "'s trade preference to all leagues"}
+                                        title={"Apply to all " + playerLeagueCounts[tradePrefKey(p.name)] + " leagues"}
+                                        onClick={() => {
+                                          const key = tradePrefKey(p.name);
+                                          const next = !applyAllPreferences[key];
+                                          setApplyAllPreferences(current => ({ ...current, [key]: next }));
+                                          if (next)
+                                            void saveTradePreference(p.name, tradePreferences[key] || "neutral", true);
+                                        }}
+                                      >
+                                        ⇄
+                                      </button>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+
+                  <section className="dynasty-panel dynasty-picks-panel">
+                    <div className="dynasty-panel-title">
+                      Draft Picks
+                      <span>
+                        {tradeAssets.picks.length} picks · {new Intl.NumberFormat("en-US").format(totalPickValue)} total
+                        KTC value
+                      </span>
+                    </div>
+                    <div className="dynasty-table-wrap dynasty-picks-wrap">
+                      <table className="dynasty-roster-table dynasty-picks-table">
+                        <thead>
+                          <tr>
+                            <th>Pick</th>
+                            <th>Ownership</th>
+                            <th className="center">KTC Value</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {loadingTradeAssets ? (
+                            <tr>
+                              <td colSpan={3} className="dynasty-picks-empty">
+                                Loading picks…
+                              </td>
+                            </tr>
+                          ) : tradeAssets.picks.length ? (
+                            tradeAssets.picks.map(p => (
+                              <tr key={p.id}>
+                                <td>
+                                  <strong>{p.name}</strong>
+                                </td>
+                                <td>{p.detail || "Own pick"}</td>
+                                <td className="ktc">{p.value == null ? "N/A" : fmtKtc(String(p.value))}</td>
+                              </tr>
+                            ))
+                          ) : (
+                            <tr>
+                              <td colSpan={3} className="dynasty-picks-empty">
+                                No valued future picks found.
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+
+                  <HandcuffBonusList items={roster.bonus} />
+                </div>
+
+                <aside className="dynasty-side">
+                  <HandcuffList title="Starters to Handcuff" items={roster.starters} />
+                  <HandcuffList title="Bench Players to Handcuff" items={roster.benchPlayers} />
+                  <HandcuffList
+                    title="Starting Handcuffs"
+                    items={roster.startingCoverage}
+                    coverage
+                    note="NFL teams covered by your starters"
+                  />
+                  <HandcuffList
+                    title="Bench Handcuffs"
+                    items={roster.benchCoverage}
+                    coverage
+                    note="NFL teams covered by 2,500+ KTC bench players"
+                  />
+                </aside>
+              </div>
+
+              <TradeCalculator leagueKey={roster.key} />
+            </>
+          )}
+        </>
+      )}
+
+      <style jsx global>{`
       .dynasty-page{max-width:1500px;margin:0 auto}
       .dynasty-page-head{margin-bottom:10px;align-items:center}
       .dynasty-page-head p{max-width:760px;margin:4px 0 0}
@@ -609,5 +869,6 @@ export default function Page(){
       .dynasty-handcuff-copy strong{font-size:12px}
       .dynasty-empty{padding:14px;font-size:11px;color:#6f89aa}
     `}</style>
-  </div>;
+    </div>
+  );
 }

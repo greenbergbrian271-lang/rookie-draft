@@ -21,14 +21,22 @@ let cache: { key: string; at: number; data: NflSchedule } | null = null;
 export async function getNflSchedule(season: string, weeks: number[]): Promise<NflSchedule> {
   const key = `${season}:${weeks.join(",")}`;
   if (cache && cache.key === key && Date.now() - cache.at < 20 * 60 * 1000) return cache.data;
-  const results = await Promise.all(weeks.map(async (week) => {
-    const response = await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?week=${week}&seasontype=2&dates=${season}`, { cache: "no-store", headers: { accept: "application/json" } });
-    if (!response.ok) throw new Error(`ESPN scoreboard returned HTTP ${response.status}`);
-    return { week, events: ((await response.json()).events || []) as any[] };
-  }));
+  const results = await Promise.all(
+    weeks.map(async week => {
+      const response = await fetch(
+        `https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?week=${week}&seasontype=2&dates=${season}`,
+        { cache: "no-store", headers: { accept: "application/json" } },
+      );
+      if (!response.ok) throw new Error(`ESPN scoreboard returned HTTP ${response.status}`);
+      return { week, events: ((await response.json()).events || []) as any[] };
+    }),
+  );
   const schedule: NflSchedule = {};
   const allTeams = new Set<string>();
-  for (const { events } of results) for (const event of events) for (const c of event.competitions?.[0]?.competitors || []) if (c.team?.abbreviation) allTeams.add(code(c.team.abbreviation));
+  for (const { events } of results)
+    for (const event of events)
+      for (const c of event.competitions?.[0]?.competitors || [])
+        if (c.team?.abbreviation) allTeams.add(code(c.team.abbreviation));
   for (const { week, events } of results) {
     for (const team of allTeams) (schedule[team] ||= {})[week] = null;
     for (const event of events) {
@@ -47,7 +55,13 @@ export async function getNflSchedule(season: string, weeks: number[]): Promise<N
           indoor: Boolean(comp?.venue?.indoor),
           state: (event.status?.type?.state as NflGame["state"]) || "pre",
           // ESPN occasionally returns a bare condition code (e.g. "3") instead of text; treat that as no forecast.
-          weather: weatherRaw?.displayValue && !/^\d+$/.test(String(weatherRaw.displayValue)) ? { text: String(weatherRaw.displayValue), temp: typeof weatherRaw.temperature === "number" ? weatherRaw.temperature : null } : null,
+          weather:
+            weatherRaw?.displayValue && !/^\d+$/.test(String(weatherRaw.displayValue))
+              ? {
+                  text: String(weatherRaw.displayValue),
+                  temp: typeof weatherRaw.temperature === "number" ? weatherRaw.temperature : null,
+                }
+              : null,
           city: comp?.venue?.address?.city || null,
         };
       }

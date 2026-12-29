@@ -101,7 +101,10 @@ const typeRank = (type: string) => {
 /** Dynasty first, then Redraft, then Guillotine; eliminated leagues last within a type. */
 export function sortLeagues<T extends { type: string; eliminated: boolean; name: string }>(leagues: T[]): T[] {
   return [...leagues].sort(
-    (a, b) => typeRank(a.type) - typeRank(b.type) || Number(a.eliminated) - Number(b.eliminated) || a.name.localeCompare(b.name),
+    (a, b) =>
+      typeRank(a.type) - typeRank(b.type) ||
+      Number(a.eliminated) - Number(b.eliminated) ||
+      a.name.localeCompare(b.name),
   );
 }
 
@@ -119,9 +122,9 @@ export function teamLabel(team: TeamData | undefined | null): string {
 export function findMine(league: LeagueData, knownOwnerIds: string[] = []): TeamData | undefined {
   const teams = league.teams || [];
   return (
-    teams.find((team) => team.isMine) ||
-    teams.find((team) => knownOwnerIds.includes(team.ownerId || "")) ||
-    teams.find((team) => team.owner.toLowerCase() === "cds1204")
+    teams.find(team => team.isMine) ||
+    teams.find(team => knownOwnerIds.includes(team.ownerId || "")) ||
+    teams.find(team => team.owner.toLowerCase() === "cds1204")
   );
 }
 
@@ -129,8 +132,14 @@ export function findMine(league: LeagueData, knownOwnerIds: string[] = []): Team
 
 /** Fantasy weeks turn over on Tuesday. Returns the date (YYYY-MM-DD, Eastern) of the most recent Tuesday. */
 export function weekKey(now: Date): string {
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", weekday: "short" }).formatToParts(now);
-  const get = (type: string) => parts.find((part) => part.type === type)?.value || "";
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    weekday: "short",
+  }).formatToParts(now);
+  const get = (type: string) => parts.find(part => part.type === type)?.value || "";
   const dayIndex = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(get("weekday"));
   const date = new Date(Date.UTC(Number(get("year")), Number(get("month")) - 1, Number(get("day"))));
   date.setUTCDate(date.getUTCDate() - ((dayIndex - 2 + 7) % 7));
@@ -138,11 +147,21 @@ export function weekKey(now: Date): string {
 }
 
 /** Your declared Contend/Rebuild intent overrides the computed window for your own team. */
-export function effectiveWindow(league: LeagueData, team: TeamData | undefined, intents: Intents = {}): WindowInfo | undefined {
+export function effectiveWindow(
+  league: LeagueData,
+  team: TeamData | undefined,
+  intents: Intents = {},
+): WindowInfo | undefined {
   if (!team) return undefined;
   const computed = league.windows?.[team.rosterId];
   const declared = isDynasty(league) && team.isMine ? intents[league.id] : undefined;
-  if (declared) return { classification: declared === "Contend" ? "Contender" : "Rebuilder", windowScore: computed?.windowScore ?? 0, powerRank: computed?.powerRank ?? 0, declared: true };
+  if (declared)
+    return {
+      classification: declared === "Contend" ? "Contender" : "Rebuilder",
+      windowScore: computed?.windowScore ?? 0,
+      powerRank: computed?.powerRank ?? 0,
+      declared: true,
+    };
   return computed;
 }
 
@@ -176,10 +195,12 @@ export type StandingRow = {
 export function buildStandings(league: LeagueData, mineId?: string, intents: Intents = {}): StandingRow[] {
   const guillotine = isGuillotine(league);
   const regularSeasonEnd = playoffFormat(league).regularSeasonEnd;
-  const rows = (league.teams || []).map((team) => {
+  const rows = (league.teams || []).map(team => {
     const max = team.maxPoints || 0;
     const eliminated = Boolean(team.eliminated) || (guillotine && team.players.length === 0);
-    const scored = (league.weeklyScores?.[team.rosterId] || []).slice(0, regularSeasonEnd).filter((value) => value > 0).length;
+    const scored = (league.weeklyScores?.[team.rosterId] || [])
+      .slice(0, regularSeasonEnd)
+      .filter(value => value > 0).length;
     const weeks = scored || team.wins + team.losses + (team.ties || 0) || 0;
     return {
       team,
@@ -205,7 +226,11 @@ export function buildStandings(league: LeagueData, mineId?: string, intents: Int
       ? Number(a.eliminated) - Number(b.eliminated) || b.pf - a.pf
       : pct(b) - pct(a) || b.pf - a.pf || a.team.rosterId.localeCompare(b.team.rosterId),
   );
-  const seeds = lockedSeeds(league.id, league.lastScoredLeg || 0, rows.map((row) => row.team.rosterId));
+  const seeds = lockedSeeds(
+    league.id,
+    league.lastScoredLeg || 0,
+    rows.map(row => row.team.rosterId),
+  );
   if (seeds) rows.sort((a, b) => seeds.indexOf(a.team.rosterId) - seeds.indexOf(b.team.rosterId));
   rows.forEach((row, index) => (row.rank = index + 1));
   return rows;
@@ -246,11 +271,21 @@ export const NISKAYUNA_FINAL_SEEDS = ["4", "1", "6", "9", "8", "2", "3", "5", "7
 /** Official seeds once the regular season is scored, or null while the standings are still live. */
 export function lockedSeeds(leagueId: string, lastScoredWeek: number, rosterIds: string[]): string[] | null {
   if (leagueId !== NISKAYUNA_LEAGUE_ID || lastScoredWeek < 14) return null;
-  return rosterIds.length === NISKAYUNA_FINAL_SEEDS.length && NISKAYUNA_FINAL_SEEDS.every((id) => rosterIds.includes(id)) ? NISKAYUNA_FINAL_SEEDS : null;
+  return rosterIds.length === NISKAYUNA_FINAL_SEEDS.length && NISKAYUNA_FINAL_SEEDS.every(id => rosterIds.includes(id))
+    ? NISKAYUNA_FINAL_SEEDS
+    : null;
 }
 
 export function playoffFormat(league: LeagueData): PlayoffFormat {
-  if (league.id === NISKAYUNA_LEAGUE_ID) return { kind: "niskayuna", teams: 8, topTier: 4, custom: true, weeks: { round1: 15, round2: 16, final: 17 }, regularSeasonEnd: 14 };
+  if (league.id === NISKAYUNA_LEAGUE_ID)
+    return {
+      kind: "niskayuna",
+      teams: 8,
+      topTier: 4,
+      custom: true,
+      weeks: { round1: 15, round2: 16, final: 17 },
+      regularSeasonEnd: 14,
+    };
   const count = league.teams?.length || 0;
   const teams = league.playoffTeams || Number(league.settings?.playoff_teams || 0) || Math.min(6, count);
   return { kind: "standard", teams, topTier: byeSlots(teams), custom: false };
@@ -259,8 +294,13 @@ export function playoffFormat(league: LeagueData): PlayoffFormat {
 /* ---------- live projections ---------- */
 
 const todayET = (now: Date) => {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
-  const get = (type: string) => parts.find((part) => part.type === type)?.value || "";
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const get = (type: string) => parts.find(part => part.type === type)?.value || "";
   return `${get("year")}-${get("month")}-${get("day")}`;
 };
 
@@ -268,7 +308,12 @@ const todayET = (now: Date) => {
  * Projection that updates as games finish, the way Sleeper's "proj." does: a player whose game date has passed counts
  * his actual points, a player playing today counts the higher of actual and projection, and everyone else counts the projection.
  */
-export function livePlayerProjection(league: LeagueData, playerId: string, points: number | null | undefined, now: Date = new Date()): number {
+export function livePlayerProjection(
+  league: LeagueData,
+  playerId: string,
+  points: number | null | undefined,
+  now: Date = new Date(),
+): number {
   const actual = points ?? 0;
   const projection = league.projections?.[playerId];
   if (!projection) return actual;
@@ -277,11 +322,19 @@ export function livePlayerProjection(league: LeagueData, playerId: string, point
   return projection.pts;
 }
 
-export function matchupProjected(league: LeagueData, matchup: MatchupData | undefined, now: Date = new Date()): number | null {
+export function matchupProjected(
+  league: LeagueData,
+  matchup: MatchupData | undefined,
+  now: Date = new Date(),
+): number | null {
   if (!matchup) return null;
-  const ids = (matchup.starters || []).filter((id) => id && id !== "0");
+  const ids = (matchup.starters || []).filter(id => id && id !== "0");
   if (!ids.length) return matchup.projected ?? null;
-  return Math.round(ids.reduce((sum, id) => sum + livePlayerProjection(league, id, matchup.startersPoints?.[id], now), 0) * 100) / 100;
+  return (
+    Math.round(
+      ids.reduce((sum, id) => sum + livePlayerProjection(league, id, matchup.startersPoints?.[id], now), 0) * 100,
+    ) / 100
+  );
 }
 
 export type Verdict = "win" | "lose" | "toss-up" | "none";
@@ -290,9 +343,9 @@ export const TOSS_UP_MARGIN = 2;
 
 /** The other side of a team's game this week, or undefined when it has none (a bye, or out of the playoffs). */
 export function opponentMatchup(league: LeagueData, rosterId: string): MatchupData | undefined {
-  const mine = league.matchups?.find((m) => m.rosterId === rosterId);
+  const mine = league.matchups?.find(m => m.rosterId === rosterId);
   if (!mine || mine.matchupId == null) return undefined;
-  return league.matchups?.find((m) => m.matchupId === mine.matchupId && m.rosterId !== rosterId);
+  return league.matchups?.find(m => m.matchupId === mine.matchupId && m.rosterId !== rosterId);
 }
 
 /** True once the league's regular season is over, so seeds are set. */
@@ -304,9 +357,12 @@ export function inPlayoffs(league: LeagueData): boolean {
 /** Why a team has no opponent this week. */
 export function noGameText(league: LeagueData, rosterId: string): string {
   if (!inPlayoffs(league) || isGuillotine(league)) return "No matchup this week";
-  const rank = buildStandings(league, rosterId).find((row) => row.team.rosterId === rosterId)?.rank || 99, format = playoffFormat(league);
+  const rank = buildStandings(league, rosterId).find(row => row.team.rosterId === rosterId)?.rank || 99,
+    format = playoffFormat(league);
   if (rank > format.teams) return "Season over: no game this week";
-  return league.week === league.playoffWeekStart && rank <= format.topTier ? "First-round bye" : "No playoff game this week";
+  return league.week === league.playoffWeekStart && rank <= format.topTier
+    ? "First-round bye"
+    : "No playoff game this week";
 }
 
 /**
@@ -316,7 +372,11 @@ export function noGameText(league: LeagueData, rosterId: string): string {
 export function bracketGames(winners: any[] | null, losers: any[] | null, round: number): Map<string, number> | null {
   const out = new Map<string, number>();
   const add = (games: any[] | null, offset: number) => {
-    for (const g of games || []) if (g.r === round && g.t1 != null && g.t2 != null) { out.set(String(g.t1), offset + Number(g.m)); out.set(String(g.t2), offset + Number(g.m)); }
+    for (const g of games || [])
+      if (g.r === round && g.t1 != null && g.t2 != null) {
+        out.set(String(g.t1), offset + Number(g.m));
+        out.set(String(g.t2), offset + Number(g.m));
+      }
   };
   add(winners, 0);
   if (!out.size) return null;
@@ -325,29 +385,47 @@ export function bracketGames(winners: any[] | null, losers: any[] | null, round:
 }
 
 export function projectedOutcome(league: LeagueData, rosterId: string, now: Date = new Date()) {
-  const mine = league.matchups?.find((m) => m.rosterId === rosterId);
+  const mine = league.matchups?.find(m => m.rosterId === rosterId);
   const theirs = opponentMatchup(league, rosterId);
-  const myProj = matchupProjected(league, mine, now), theirProj = matchupProjected(league, theirs, now);
+  const myProj = matchupProjected(league, mine, now),
+    theirProj = matchupProjected(league, theirs, now);
   const spread = myProj != null && theirProj != null ? Math.round((myProj - theirProj) * 100) / 100 : null;
-  const verdict: Verdict = spread == null ? "none" : Math.abs(spread) < TOSS_UP_MARGIN ? "toss-up" : spread > 0 ? "win" : "lose";
+  const verdict: Verdict =
+    spread == null ? "none" : Math.abs(spread) < TOSS_UP_MARGIN ? "toss-up" : spread > 0 ? "win" : "lose";
   return { myProj, theirProj, spread, verdict };
 }
 
 /* ---------- lineup ---------- */
 
 export const SLOT_ELIGIBILITY: Record<string, string[]> = {
-  QB: ["QB"], RB: ["RB"], WR: ["WR"], TE: ["TE"], K: ["K"], DEF: ["DEF"],
-  FLEX: ["RB", "WR", "TE"], WRRB_FLEX: ["WR", "RB"], REC_FLEX: ["WR", "TE"],
-  SUPER_FLEX: ["QB", "RB", "WR", "TE"], DL: ["DL"], LB: ["LB"], DB: ["DB"], IDP_FLEX: ["DL", "LB", "DB"],
+  QB: ["QB"],
+  RB: ["RB"],
+  WR: ["WR"],
+  TE: ["TE"],
+  K: ["K"],
+  DEF: ["DEF"],
+  FLEX: ["RB", "WR", "TE"],
+  WRRB_FLEX: ["WR", "RB"],
+  REC_FLEX: ["WR", "TE"],
+  SUPER_FLEX: ["QB", "RB", "WR", "TE"],
+  DL: ["DL"],
+  LB: ["LB"],
+  DB: ["DB"],
+  IDP_FLEX: ["DL", "LB", "DB"],
 };
 
 export function slotLabel(slot: string): string {
   switch (slot) {
-    case "SUPER_FLEX": return "SFLX";
-    case "WRRB_FLEX": return "W/R";
-    case "REC_FLEX": return "W/T";
-    case "IDP_FLEX": return "IDP";
-    default: return slot;
+    case "SUPER_FLEX":
+      return "SFLX";
+    case "WRRB_FLEX":
+      return "W/R";
+    case "REC_FLEX":
+      return "W/T";
+    case "IDP_FLEX":
+      return "IDP";
+    default:
+      return slot;
   }
 }
 
@@ -374,10 +452,15 @@ const byPosition = (a: PlayerDetail, b: PlayerDetail) =>
   (POSITION_ORDER[a.position] || 9) - (POSITION_ORDER[b.position] || 9) || a.name.localeCompare(b.name);
 
 /** Sleeper lists starters in the same order as the non-bench entries of roster_positions. */
-export function buildLineup(league: LeagueData, team: TeamData, matchup?: MatchupData, now: Date = new Date()): LineupView {
-  const slots = (league.rosterPositions || []).filter((slot) => slot !== "BN");
+export function buildLineup(
+  league: LeagueData,
+  team: TeamData,
+  matchup?: MatchupData,
+  now: Date = new Date(),
+): LineupView {
+  const slots = (league.rosterPositions || []).filter(slot => slot !== "BN");
   const ids = matchup?.starters?.length ? matchup.starters : team.starters;
-  const details = new Map((team.playerDetails || []).map((player) => [player.id, player]));
+  const details = new Map((team.playerDetails || []).map(player => [player.id, player]));
   const starters = slots.map((slot, index) => {
     const raw = ids[index];
     const id = raw && raw !== "0" ? raw : null;
@@ -387,19 +470,25 @@ export function buildLineup(league: LeagueData, team: TeamData, matchup?: Matchu
       id,
       player: id ? details.get(id) || null : null,
       points: id && matchup?.startersPoints && matchup.startersPoints[id] != null ? matchup.startersPoints[id] : null,
-      proj: id && projectionFor(league, id) ? Math.round(livePlayerProjection(league, id, matchup?.startersPoints?.[id], now) * 100) / 100 : null,
-      game: id && projectionFor(league, id) ? { opp: projectionFor(league, id)!.opp, date: projectionFor(league, id)!.date } : null,
+      proj:
+        id && projectionFor(league, id)
+          ? Math.round(livePlayerProjection(league, id, matchup?.startersPoints?.[id], now) * 100) / 100
+          : null,
+      game:
+        id && projectionFor(league, id)
+          ? { opp: projectionFor(league, id)!.opp, date: projectionFor(league, id)!.date }
+          : null,
     };
   });
-  const used = new Set(ids.filter((id) => id && id !== "0"));
+  const used = new Set(ids.filter(id => id && id !== "0"));
   const reserveIds = new Set(team.reserve || []);
   const taxiIds = new Set(team.taxi || []);
   const players = team.playerDetails || [];
   return {
     starters,
-    bench: players.filter((p) => !used.has(p.id) && !reserveIds.has(p.id) && !taxiIds.has(p.id)).sort(byPosition),
-    reserve: players.filter((p) => reserveIds.has(p.id)).sort(byPosition),
-    taxi: players.filter((p) => taxiIds.has(p.id)).sort(byPosition),
+    bench: players.filter(p => !used.has(p.id) && !reserveIds.has(p.id) && !taxiIds.has(p.id)).sort(byPosition),
+    reserve: players.filter(p => reserveIds.has(p.id)).sort(byPosition),
+    taxi: players.filter(p => taxiIds.has(p.id)).sort(byPosition),
     projectedTotal: starters.reduce((sum, row) => sum + (row.proj ?? 0), 0),
   };
 }
@@ -455,7 +544,7 @@ export function healthyBenchFor(slot: string, bench: PlayerDetail[], league?: Le
   const allowed = SLOT_ELIGIBILITY[slot] || [slot];
   const score = (player: PlayerDetail) => (league ? playerQuality(league, player.id) : 0);
   return bench
-    .filter((player) => allowed.includes(player.position) && !playerFlag(player) && player.team !== "FA")
+    .filter(player => allowed.includes(player.position) && !playerFlag(player) && player.team !== "FA")
     .sort((a, b) => score(b) - score(a));
 }
 
@@ -486,30 +575,47 @@ export function buildAlerts(leagues: LeagueData[], intents: Intents = {}): InSea
   const irByPlayer = new Map<string, InSeasonAlert>();
   const out: InSeasonAlert[] = [];
   const optionOf = (league: LeagueData, player: PlayerDetail): AlertOption => ({
-    id: player.id, name: player.name, position: player.position,
-    proj: projectionFor(league, player.id)?.pts ?? null, avg: seasonAverage(league, player.id),
+    id: player.id,
+    name: player.name,
+    position: player.position,
+    proj: projectionFor(league, player.id)?.pts ?? null,
+    avg: seasonAverage(league, player.id),
   });
 
   for (const league of sortLeagues(leagues)) {
     if (!league.ok || league.eliminated || league.status !== "in_season") continue;
     const mine = findMine(league);
     if (!mine || mine.eliminated) continue;
-    const matchup = league.matchups?.find((m) => m.rosterId === mine.rosterId);
+    const matchup = league.matchups?.find(m => m.rosterId === mine.rosterId);
     const lineup = buildLineup(league, mine, matchup);
     const tag = { id: league.id, name: league.name, type: league.type };
     const maxSubs = maxSubsFor(league);
 
     for (const row of lineup.starters) {
       if (!row.id) {
-        out.push({ id: `empty:${league.id}:${row.label}`, kind: "empty", severity: "critical", title: `Empty ${row.label} slot in ${league.name}`, detail: "No player is set in this starting slot.", quality: 999, leagues: [tag] });
+        out.push({
+          id: `empty:${league.id}:${row.label}`,
+          kind: "empty",
+          severity: "critical",
+          title: `Empty ${row.label} slot in ${league.name}`,
+          detail: "No player is set in this starting slot.",
+          quality: 999,
+          leagues: [tag],
+        });
         continue;
       }
       if (!row.player) continue;
       const flag = playerFlag(row.player);
       if (!flag) continue;
-      const options = healthyBenchFor(row.slot, lineup.bench, league).slice(0, 3).map((p) => optionOf(league, p));
+      const options = healthyBenchFor(row.slot, lineup.bench, league)
+        .slice(0, 3)
+        .map(p => optionOf(league, p));
       const uncertain = flag.severity !== "critical";
-      const action: AlertAlternative["action"] = !options.length ? "none" : uncertain && maxSubs > 0 ? "auto-sub" : "swap";
+      const action: AlertAlternative["action"] = !options.length
+        ? "none"
+        : uncertain && maxSubs > 0
+          ? "auto-sub"
+          : "swap";
       const note = !options.length
         ? "No healthy bench player is eligible for this slot."
         : action === "auto-sub"
@@ -517,7 +623,16 @@ export function buildAlerts(leagues: LeagueData[], intents: Intents = {}): InSea
           : uncertain
             ? "Auto-Subs aren't enabled in this league, so swap manually if he doesn't play."
             : `${row.player.name} is ${flag.label}. Move a healthy bench player into this slot.`;
-      const alternative: AlertAlternative = { leagueId: league.id, leagueName: league.name, leagueType: league.type, slot: row.label, action, maxSubs, note, options };
+      const alternative: AlertAlternative = {
+        leagueId: league.id,
+        leagueName: league.name,
+        leagueType: league.type,
+        slot: row.label,
+        action,
+        maxSubs,
+        note,
+        options,
+      };
       const quality = playerQuality(league, row.id);
       const existing = byPlayer.get(row.id);
       if (existing) {
@@ -526,7 +641,13 @@ export function buildAlerts(leagues: LeagueData[], intents: Intents = {}): InSea
         existing.quality = Math.max(existing.quality, quality);
       } else {
         byPlayer.set(row.id, {
-          id: `player:${row.id}`, kind: "player", severity: flag.severity, playerId: row.id, quality, leagues: [tag], alternatives: [alternative],
+          id: `player:${row.id}`,
+          kind: "player",
+          severity: flag.severity,
+          playerId: row.id,
+          quality,
+          leagues: [tag],
+          alternatives: [alternative],
           title: `${row.player.name} (${row.player.position}, ${row.player.team}) is ${flag.label}`,
           detail: "",
         });
@@ -539,10 +660,19 @@ export function buildAlerts(leagues: LeagueData[], intents: Intents = {}): InSea
       for (const player of lineup.bench) {
         if (!irEligible(league, player)) continue;
         const existing = irByPlayer.get(player.id);
-        if (existing) { existing.leagues.push(tag); continue; }
+        if (existing) {
+          existing.leagues.push(tag);
+          continue;
+        }
         irByPlayer.set(player.id, {
-          id: `ir:${player.id}`, kind: "ir", severity: "watch", playerId: player.id, quality: playerQuality(league, player.id), leagues: [tag],
-          title: `Move ${player.name} to IR`, detail: "He's injured and still on your active roster. This league has an open IR slot.",
+          id: `ir:${player.id}`,
+          kind: "ir",
+          severity: "watch",
+          playerId: player.id,
+          quality: playerQuality(league, player.id),
+          leagues: [tag],
+          title: `Move ${player.name} to IR`,
+          detail: "He's injured and still on your active roster. This league has an open IR slot.",
         });
       }
     }
@@ -550,11 +680,21 @@ export function buildAlerts(leagues: LeagueData[], intents: Intents = {}): InSea
     // Dynasty: being in the middle is not a strategy. Nag weekly from Week 8 through the last regular-season week.
     const last = (league.playoffWeekStart || 15) - 1;
     const window = isDynasty(league) ? effectiveWindow(league, mine, intents) : undefined;
-    if (window?.classification === "Stuck in the Middle" && (league.week || 0) >= MIDDLE_ALERT_START_WEEK && (league.week || 0) <= last) {
+    if (
+      window?.classification === "Stuck in the Middle" &&
+      (league.week || 0) >= MIDDLE_ALERT_START_WEEK &&
+      (league.week || 0) <= last
+    ) {
       out.push({
-        id: `intent:${league.id}`, kind: "intent", severity: "high", quality: 998, leagues: [tag], intentLeagueId: league.id,
+        id: `intent:${league.id}`,
+        kind: "intent",
+        severity: "high",
+        quality: 998,
+        leagues: [tag],
+        intentLeagueId: league.id,
         title: `${league.name}: you're in the middle`,
-        detail: "Being in the middle isn't an effective strategy. Decide to go for it or step out, and you can re-evaluate in the offseason.",
+        detail:
+          "Being in the middle isn't an effective strategy. Decide to go for it or step out, and you can re-evaluate in the offseason.",
       });
     }
   }
@@ -563,7 +703,9 @@ export function buildAlerts(leagues: LeagueData[], intents: Intents = {}): InSea
     const count = alert.alternatives!.length;
     alert.detail = count > 1 ? `Starting in ${count} of your leagues.` : `Starting in ${alert.leagues[0].name}.`;
   }
-  return [...out, ...byPlayer.values(), ...irByPlayer.values()].sort((a, b) => b.quality - a.quality || a.title.localeCompare(b.title));
+  return [...out, ...byPlayer.values(), ...irByPlayer.values()].sort(
+    (a, b) => b.quality - a.quality || a.title.localeCompare(b.title),
+  );
 }
 
 /* ---------- rooting guide ---------- */
@@ -595,18 +737,28 @@ export function matchupPairs(league: LeagueData): [string, string][] {
     if (match.matchupId == null) continue;
     groups.set(match.matchupId, [...(groups.get(match.matchupId) || []), match.rosterId]);
   }
-  return [...groups.values()].filter((ids) => ids.length === 2).map((ids) => [ids[0], ids[1]] as [string, string]);
+  return [...groups.values()].filter(ids => ids.length === 2).map(ids => [ids[0], ids[1]] as [string, string]);
 }
 
 export function buildRootingGuide(league: LeagueData, intents: Intents = {}): RootingGuide {
   const guillotine = isGuillotine(league);
   if (guillotine) {
-    return { mode: "survival", headline: "Survival guide", detail: "Keep your weekly score above the lowest active team.", items: [] };
+    return {
+      mode: "survival",
+      headline: "Survival guide",
+      detail: "Keep your weekly score above the lowest active team.",
+      items: [],
+    };
   }
   const standings = buildStandings(league, undefined, intents);
-  const mine = standings.find((row) => row.isMine);
+  const mine = standings.find(row => row.isMine);
   if (!mine) {
-    return { mode: "playoff-race", headline: "Rooting guide unavailable", detail: "Your roster was not matched in this league.", items: [] };
+    return {
+      mode: "playoff-race",
+      headline: "Rooting guide unavailable",
+      detail: "Your roster was not matched in this league.",
+      items: [],
+    };
   }
   const count = standings.length;
   const format = playoffFormat(league);
@@ -614,16 +766,24 @@ export function buildRootingGuide(league: LeagueData, intents: Intents = {}): Ro
   const byes = format.topTier;
   // Results no longer move seeds or draft order, so there is nobody to root against.
   if (inPlayoffs(league)) {
-    return { mode: "playoff-race", headline: "Playoffs are on: seeds are locked", detail: mine.rank <= playoffTeams ? `You finished ${mine.rank} of ${count} and made the playoffs. See the bracket for your matchups and odds.` : `You finished ${mine.rank} of ${count} and missed the playoffs.`, items: [] };
+    return {
+      mode: "playoff-race",
+      headline: "Playoffs are on: seeds are locked",
+      detail:
+        mine.rank <= playoffTeams
+          ? `You finished ${mine.rank} of ${count} and made the playoffs. See the bracket for your matchups and odds.`
+          : `You finished ${mine.rank} of ${count} and missed the playoffs.`,
+      items: [],
+    };
   }
-  const byRoster = new Map(standings.map((row) => [row.team.rosterId, row]));
+  const byRoster = new Map(standings.map(row => [row.team.rosterId, row]));
   const pairs = matchupPairs(league);
   const window = isDynasty(league) ? mine.window : undefined;
   const items: RootItem[] = [];
 
-  const myPair = pairs.find((pair) => pair.includes(mine.team.rosterId));
+  const myPair = pairs.find(pair => pair.includes(mine.team.rosterId));
   const myOpponent = myPair ? byRoster.get(myPair[0] === mine.team.rosterId ? myPair[1] : myPair[0]) : undefined;
-  const others = pairs.filter((pair) => pair !== myPair);
+  const others = pairs.filter(pair => pair !== myPair);
 
   const make = (winner: StandingRow, loser: StandingRow, reason: string, impact: "high" | "low"): RootItem => ({
     key: `${winner.team.rosterId}-${loser.team.rosterId}`,
@@ -642,51 +802,95 @@ export function buildRootingGuide(league: LeagueData, intents: Intents = {}): Ro
 
   if (window?.classification === "Contender") {
     mode = "contender";
-    headline = window.declared ? "You declared Contend: root for the weaker teams" : "Contender window: root for the weaker teams";
+    headline = window.declared
+      ? "You declared Contend: root for the weaker teams"
+      : "Contender window: root for the weaker teams";
     detail = `You are ranked ${mine.rank} of ${count}. As a contender, you want the weaker team to win each game so the teams ahead of or near you pick up losses.`;
     for (const [a, b] of others) {
-      const rowA = byRoster.get(a)!, rowB = byRoster.get(b)!;
+      const rowA = byRoster.get(a)!,
+        rowB = byRoster.get(b)!;
       const better = rowA.rank < rowB.rank ? rowA : rowB;
       const worse = better === rowA ? rowB : rowA;
       const rival = better.rank <= playoffTeams || Math.abs(better.rank - mine.rank) <= 3;
-      items.push(make(worse, better, rival ? `${teamLabel(better.team)} (#${better.rank}) is part of your playoff and seeding race, so a loss helps you.` : `${teamLabel(better.team)} (#${better.rank}) is not a direct rival, so this has little effect on your seed.`, rival ? "high" : "low"));
+      items.push(
+        make(
+          worse,
+          better,
+          rival
+            ? `${teamLabel(better.team)} (#${better.rank}) is part of your playoff and seeding race, so a loss helps you.`
+            : `${teamLabel(better.team)} (#${better.rank}) is not a direct rival, so this has little effect on your seed.`,
+          rival ? "high" : "low",
+        ),
+      );
     }
   } else if (window?.classification === "Rebuilder") {
     mode = "rebuilder";
-    headline = window.declared ? "You declared Rebuild: root for the stronger teams" : "Rebuilder window: root for the stronger teams";
+    headline = window.declared
+      ? "You declared Rebuild: root for the stronger teams"
+      : "Rebuilder window: root for the stronger teams";
     detail = `You are ranked ${mine.rank} of ${count}. As a rebuilder, you want the stronger team to win each game so the weaker teams keep losing and their picks hold value.`;
     for (const [a, b] of others) {
-      const rowA = byRoster.get(a)!, rowB = byRoster.get(b)!;
+      const rowA = byRoster.get(a)!,
+        rowB = byRoster.get(b)!;
       const better = rowA.rank < rowB.rank ? rowA : rowB;
       const worse = better === rowA ? rowB : rowA;
       const bottom = worse.rank > Math.ceil((count * 2) / 3);
-      items.push(make(better, worse, bottom ? `${teamLabel(worse.team)} (#${worse.rank}) is near the bottom, and a loss helps their pick position.` : `${teamLabel(worse.team)} (#${worse.rank}) is mid-table, so this has little effect on pick order.`, bottom ? "high" : "low"));
+      items.push(
+        make(
+          better,
+          worse,
+          bottom
+            ? `${teamLabel(worse.team)} (#${worse.rank}) is near the bottom, and a loss helps their pick position.`
+            : `${teamLabel(worse.team)} (#${worse.rank}) is mid-table, so this has little effect on pick order.`,
+          bottom ? "high" : "low",
+        ),
+      );
     }
   } else {
     mode = "playoff-race";
     const cut = playoffTeams;
     const rivalRanks = new Set<number>();
-    if (mine.rank <= byes) { for (let r = byes + 1; r <= byes + 3; r++) rivalRanks.add(r); }
-    else if (mine.rank <= cut) { for (let r = cut + 1; r <= cut + 2; r++) rivalRanks.add(r); if (byes > 0) for (let r = Math.max(1, byes - 1); r <= byes; r++) rivalRanks.add(r); }
-    else { for (let r = Math.max(1, cut - 1); r <= cut; r++) rivalRanks.add(r); }
+    if (mine.rank <= byes) {
+      for (let r = byes + 1; r <= byes + 3; r++) rivalRanks.add(r);
+    } else if (mine.rank <= cut) {
+      for (let r = cut + 1; r <= cut + 2; r++) rivalRanks.add(r);
+      if (byes > 0) for (let r = Math.max(1, byes - 1); r <= byes; r++) rivalRanks.add(r);
+    } else {
+      for (let r = Math.max(1, cut - 1); r <= cut; r++) rivalRanks.add(r);
+    }
     rivalRanks.delete(mine.rank);
     headline = "Playoff race: root against the teams chasing your seed";
     detail = `You are ranked ${mine.rank} of ${count}. ${playoffTeams} teams make the playoffs${format.kind === "niskayuna" ? `, and seeds 1-${byes} get the double-elimination bracket while seeds ${byes + 1}-${playoffTeams} play single elimination` : byes ? ` and the top ${byes} get a first-round bye` : ""}.`;
     if (isDynasty(league)) {
-      note = league.windowError ? "Team window data was unavailable, so this uses the playoff race." : window ? `Your window is ${window.classification}, so this follows the playoff race.` : "No team window was found for this league, so this uses the playoff race.";
+      note = league.windowError
+        ? "Team window data was unavailable, so this uses the playoff race."
+        : window
+          ? `Your window is ${window.classification}, so this follows the playoff race.`
+          : "No team window was found for this league, so this uses the playoff race.";
     }
     for (const [a, b] of others) {
-      const rowA = byRoster.get(a)!, rowB = byRoster.get(b)!;
-      const rivalA = rivalRanks.has(rowA.rank), rivalB = rivalRanks.has(rowB.rank);
+      const rowA = byRoster.get(a)!,
+        rowB = byRoster.get(b)!;
+      const rivalA = rivalRanks.has(rowA.rank),
+        rivalB = rivalRanks.has(rowB.rank);
       if (!rivalA && !rivalB) continue;
       if (rivalA && rivalB) {
         const winner = rowA.rank > rowB.rank ? rowA : rowB;
         const loser = winner === rowA ? rowB : rowA;
-        items.push(make(winner, loser, "Both teams are in your race, so one of them will take a loss either way.", "low"));
+        items.push(
+          make(winner, loser, "Both teams are in your race, so one of them will take a loss either way.", "low"),
+        );
       } else {
         const loser = rivalA ? rowA : rowB;
         const winner = rivalA ? rowB : rowA;
-        items.push(make(winner, loser, `${teamLabel(loser.team)} (#${loser.rank}) is in your race, so a loss helps your seed.`, "high"));
+        items.push(
+          make(
+            winner,
+            loser,
+            `${teamLabel(loser.team)} (#${loser.rank}) is in your race, so a loss helps your seed.`,
+            "high",
+          ),
+        );
       }
     }
   }
@@ -700,7 +904,9 @@ export function buildRootingGuide(league: LeagueData, intents: Intents = {}): Ro
       rootAgainst: teamLabel(myOpponent.team),
       forRecord: recordOf(mine),
       againstRecord: recordOf(myOpponent),
-      reason: rebuilder ? "As a rebuilder, a loss can improve your draft position. Set your lineup accordingly." : "Your own matchup.",
+      reason: rebuilder
+        ? "As a rebuilder, a loss can improve your draft position. Set your lineup accordingly."
+        : "Your own matchup.",
       impact: "high",
       mine: true,
     });
@@ -711,20 +917,39 @@ export function buildRootingGuide(league: LeagueData, intents: Intents = {}): Ro
 /* ---------- guillotine ---------- */
 
 export type GuillotineZone = "chop" | "danger" | "safe";
-export type GuillotineRow = { team: TeamData; rosterId: string; rank: number; projected: number; points: number; zone: GuillotineZone; isMine: boolean };
+export type GuillotineRow = {
+  team: TeamData;
+  rosterId: string;
+  rank: number;
+  projected: number;
+  points: number;
+  zone: GuillotineZone;
+  isMine: boolean;
+};
 
 /** Teams still alive, ranked by live projection (1 = best). Lowest is the chop zone, the next 3 lowest are in danger, everyone above is safe. */
 export function guillotineBoard(league: LeagueData, now: Date = new Date()): GuillotineRow[] {
-  const alive = new Map((league.teams || []).filter((t) => !t.eliminated && t.players.length > 0).map((t) => [t.rosterId, t]));
+  const alive = new Map(
+    (league.teams || []).filter(t => !t.eliminated && t.players.length > 0).map(t => [t.rosterId, t]),
+  );
   const rows = (league.matchups || [])
-    .filter((m) => alive.has(m.rosterId))
-    .map((m) => ({ team: alive.get(m.rosterId)!, rosterId: m.rosterId, projected: matchupProjected(league, m, now) ?? 0, points: m.points }))
+    .filter(m => alive.has(m.rosterId))
+    .map(m => ({
+      team: alive.get(m.rosterId)!,
+      rosterId: m.rosterId,
+      projected: matchupProjected(league, m, now) ?? 0,
+      points: m.points,
+    }))
     .sort((a, b) => b.projected - a.projected || b.points - a.points);
   const count = rows.length;
   return rows.map((row, index) => ({
     ...row,
     rank: index + 1,
-    zone: ((count > 1 && count - 1 - index === 0) ? "chop" : (count > 1 && count - 1 - index <= 3) ? "danger" : "safe") as GuillotineZone,
+    zone: (count > 1 && count - 1 - index === 0
+      ? "chop"
+      : count > 1 && count - 1 - index <= 3
+        ? "danger"
+        : "safe") as GuillotineZone,
     isMine: Boolean(row.team.isMine),
   }));
 }
@@ -740,13 +965,21 @@ export type GuillotineStatus = {
   marginToLow: number;
 };
 
-export function guillotineStatus(league: LeagueData, rosterId: string, now: Date = new Date()): GuillotineStatus | null {
+export function guillotineStatus(
+  league: LeagueData,
+  rosterId: string,
+  now: Date = new Date(),
+): GuillotineStatus | null {
   const board = guillotineBoard(league, now);
-  const mine = board.find((row) => row.rosterId === rosterId);
+  const mine = board.find(row => row.rosterId === rosterId);
   if (!mine) return null;
   const lowest = board[board.length - 1];
   return {
-    rank: mine.rank, of: board.length, zone: mine.zone, points: mine.points, projected: mine.projected,
+    rank: mine.rank,
+    of: board.length,
+    zone: mine.zone,
+    points: mine.points,
+    projected: mine.projected,
     low: { label: teamLabel(lowest.team), value: lowest.projected },
     marginToLow: lowest.rosterId === rosterId ? 0 : Math.round((mine.projected - lowest.projected) * 100) / 100,
   };
@@ -765,10 +998,14 @@ export type RegularRecord = { wins: number; losses: number; ties: number; pf: nu
  * Regular-season records rebuilt from weekly matchups. Niskayuna has no playoff start week in Sleeper, so Sleeper keeps adding wins and
  * points during the playoffs, which would move the seeds and the win boosts. Returns null if any week is incomplete.
  */
-export function regularSeasonRecords(weeks: { week: number; matchups: any[] }[], lastWeek: number, rosterCount: number): Map<string, RegularRecord> | null {
+export function regularSeasonRecords(
+  weeks: { week: number; matchups: any[] }[],
+  lastWeek: number,
+  rosterCount: number,
+): Map<string, RegularRecord> | null {
   const out = new Map<string, RegularRecord>();
   for (let week = 1; week <= lastWeek; week++) {
-    const matchups = weeks.find((item) => item.week === week)?.matchups || [];
+    const matchups = weeks.find(item => item.week === week)?.matchups || [];
     if (!rosterCount || matchups.length !== rosterCount) return null;
     const score = (m: any) => Number(m.custom_points ?? m.points ?? 0);
     for (const m of matchups) {
@@ -776,10 +1013,15 @@ export function regularSeasonRecords(weeks: { week: number; matchups: any[] }[],
       const rec = out.get(id) || { wins: 0, losses: 0, ties: 0, pf: 0, pa: 0 };
       out.set(id, rec);
       rec.pf = Math.round((rec.pf + score(m)) * 100) / 100;
-      const opp = m.matchup_id == null ? undefined : matchups.find((o) => o.matchup_id === m.matchup_id && o.roster_id !== m.roster_id);
+      const opp =
+        m.matchup_id == null
+          ? undefined
+          : matchups.find(o => o.matchup_id === m.matchup_id && o.roster_id !== m.roster_id);
       if (!opp) return null;
       rec.pa = Math.round((rec.pa + score(opp)) * 100) / 100;
-      if (score(m) > score(opp)) rec.wins++; else if (score(m) < score(opp)) rec.losses++; else rec.ties++;
+      if (score(m) > score(opp)) rec.wins++;
+      else if (score(m) < score(opp)) rec.losses++;
+      else rec.ties++;
     }
   }
   return out;

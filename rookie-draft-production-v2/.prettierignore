@@ -1,0 +1,27 @@
+# Build output
+.next
+node_modules
+next-env.d.ts
+package-lock.json
+test-results
+playwright-report
+
+# Generated or imported data: keep these exactly as they were produced.
+lib/comp-profiles
+lib/historical-player-seeds
+lib/historical-scouting-data
+lib/historical-*.ts
+lib/*-reference*.ts
+lib/prior-scouting.ts
+lib/rebuild-2027.ts
+lib/scouting-seed-2027.ts
+lib/seed-v10.ts
+lib/workbook-*.ts
+lib/war-room/data.ts
+scripts/fixtures
+scripts/comp-profile-inputs
+
+# Styles and docs aren't part of this.
+*.css
+*.md
+*.json

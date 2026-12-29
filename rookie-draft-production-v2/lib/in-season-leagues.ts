@@ -41,21 +41,30 @@ export function playerName(id: string, players: Record<string, any>) {
   return player.full_name || [player.first_name, player.last_name].filter(Boolean).join(" ") || "Player " + id;
 }
 
-export const norm = (value: unknown) => String(value ?? "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+export const norm = (value: unknown) =>
+  String(value ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
 // Same rule the dynasty tools use: the configured team identity may be a roster id, owner id, username, display name or team name.
 export function isMineRoster(entry: any, roster: any, users: any[]) {
   const user = users.find((item: any) => String(item.user_id) === String(roster.owner_id));
-  const candidates = [roster.roster_id, roster.owner_id, user?.display_name, user?.username, user?.metadata?.team_name].map(norm);
+  const candidates = [
+    roster.roster_id,
+    roster.owner_id,
+    user?.display_name,
+    user?.username,
+    user?.metadata?.team_name,
+  ].map(norm);
   const wanted = [entry.teamIdentity, "cds1204"].map(norm).filter(Boolean);
-  return wanted.some((value) => candidates.includes(value));
+  return wanted.some(value => candidates.includes(value));
 }
-
 
 /** Every league this workspace covers: the core Sleeper leagues plus the dynasty leagues from Integrations. */
 export async function loadLeagueEntries(): Promise<any[]> {
   const configured = await getIntegrations().catch(() => ({ sleeper: { leagues: [] as any[] } }));
   const byId = new Map<string, any>();
-  CORE_LEAGUES.forEach((entry) => byId.set(entry.id, entry));
+  CORE_LEAGUES.forEach(entry => byId.set(entry.id, entry));
   for (const entry of configured.sleeper.leagues || []) {
     if (entry.enabled === false) continue;
     if (!byId.has(String(entry.leagueId))) {

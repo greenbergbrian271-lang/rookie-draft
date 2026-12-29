@@ -1,66 +1,176 @@
 "use client";
 
-import {useEffect,useMemo,useState} from "react";
+import { useEffect, useMemo, useState } from "react";
 
-type Exposure={name:string;count:number;leagues:string[]};
-type Position="QB"|"RB"|"WR"|"TE";
-const POSITIONS:Position[]=["QB","RB","WR","TE"];
-const fmt=new Intl.NumberFormat("en-US");
+type Exposure = { name: string; count: number; leagues: string[] };
+type Position = "QB" | "RB" | "WR" | "TE";
+const POSITIONS: Position[] = ["QB", "RB", "WR", "TE"];
+const fmt = new Intl.NumberFormat("en-US");
 
-export default function MyTeamInsights({leagueKey,refreshToken=0,exposure=[]}:{leagueKey:string;refreshToken?:number;exposure?:Exposure[]}){
-  const [data,setData]=useState<any>(null);
-  const [loading,setLoading]=useState(false);
-  const [error,setError]=useState("");
+export default function MyTeamInsights({
+  leagueKey,
+  refreshToken = 0,
+  exposure = [],
+}: {
+  leagueKey: string;
+  refreshToken?: number;
+  exposure?: Exposure[];
+}) {
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  useEffect(()=>{
-    if(!leagueKey){setData(null);return}
-    let live=true;setLoading(true);setError("");
-    fetch("/api/dynasty-intelligence?leagueKey="+encodeURIComponent(leagueKey)+"&mode=league",{cache:"no-store"})
-      .then(async r=>{const j=await r.json();if(!r.ok)throw new Error(j?.error||"Could not load roster intelligence");return j})
-      .then(j=>{if(live)setData(j)})
-      .catch(e=>{if(live)setError(e?.message||"Could not load roster intelligence")})
-      .finally(()=>{if(live)setLoading(false)});
-    return()=>{live=false};
-  },[leagueKey,refreshToken]);
+  useEffect(() => {
+    if (!leagueKey) {
+      setData(null);
+      return;
+    }
+    let live = true;
+    setLoading(true);
+    setError("");
+    fetch("/api/dynasty-intelligence?leagueKey=" + encodeURIComponent(leagueKey) + "&mode=league", {
+      cache: "no-store",
+    })
+      .then(async r => {
+        const j = await r.json();
+        if (!r.ok) throw new Error(j?.error || "Could not load roster intelligence");
+        return j;
+      })
+      .then(j => {
+        if (live) setData(j);
+      })
+      .catch(e => {
+        if (live) setError(e?.message || "Could not load roster intelligence");
+      })
+      .finally(() => {
+        if (live) setLoading(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [leagueKey, refreshToken]);
 
-  const mine=useMemo(()=>data?.teams?.find((x:any)=>x.isMine)||null,[data]);
-  const myStrength=useMemo(()=>data?.strengths?.rows?.find((x:any)=>x.isMine)||null,[data]);
-  const teams=Number(data?.strengths?.teams||0);
+  const mine = useMemo(() => data?.teams?.find((x: any) => x.isMine) || null, [data]);
+  const myStrength = useMemo(() => data?.strengths?.rows?.find((x: any) => x.isMine) || null, [data]);
+  const teams = Number(data?.strengths?.teams || 0);
 
-  if(loading&&!data)return <section className="my-team-intel"><div className="my-team-intel-state">Building your team snapshot…</div></section>;
-  if(error&&!data)return <section className="my-team-intel"><div className="my-team-intel-state">{error}</div></section>;
-  if(!mine||!myStrength)return null;
+  if (loading && !data)
+    return (
+      <section className="my-team-intel">
+        <div className="my-team-intel-state">Building your team snapshot…</div>
+      </section>
+    );
+  if (error && !data)
+    return (
+      <section className="my-team-intel">
+        <div className="my-team-intel-state">{error}</div>
+      </section>
+    );
+  if (!mine || !myStrength) return null;
 
-  return <section className="my-team-intel">
-    <div className="my-team-intel-head"><div><span>My Team Snapshot</span><h2>Where this roster stands in the league</h2></div><small>League-relative KTC rankings · #1 is strongest</small></div>
+  return (
+    <section className="my-team-intel">
+      <div className="my-team-intel-head">
+        <div>
+          <span>My Team Snapshot</span>
+          <h2>Where this roster stands in the league</h2>
+        </div>
+        <small>League-relative KTC rankings · #1 is strongest</small>
+      </div>
 
-    <div className="my-team-ranks">
-      <div className="primary"><span>Power</span><strong>#{mine.powerRank}</strong><em>of {teams}</em></div>
-      {POSITIONS.map(pos=><div key={pos} className={"rank-"+String(myStrength.positions[pos]?.label||"").toLowerCase()}><span>{pos}</span><strong>#{myStrength.positions[pos]?.rank||"—"}</strong><em>{myStrength.positions[pos]?.label||"—"}</em></div>)}
-      <div><span>Picks</span><strong>#{mine.pickRank}</strong><em>of {teams}</em></div>
-    </div>
+      <div className="my-team-ranks">
+        <div className="primary">
+          <span>Power</span>
+          <strong>#{mine.powerRank}</strong>
+          <em>of {teams}</em>
+        </div>
+        {POSITIONS.map(pos => (
+          <div key={pos} className={"rank-" + String(myStrength.positions[pos]?.label || "").toLowerCase()}>
+            <span>{pos}</span>
+            <strong>#{myStrength.positions[pos]?.rank || "—"}</strong>
+            <em>{myStrength.positions[pos]?.label || "—"}</em>
+          </div>
+        ))}
+        <div>
+          <span>Picks</span>
+          <strong>#{mine.pickRank}</strong>
+          <em>of {teams}</em>
+        </div>
+      </div>
 
-    <div className="my-team-intel-grid">
-      <article>
-        <h3>Roster Construction</h3>
-        <div className="my-team-stat-row"><span>Team Type</span><strong>{mine.classification}{mine.declared?" (declared)":""}</strong></div>
-        <div className="my-team-stat-row"><span>Win-Now Score</span><strong>{mine.windowScore}/100</strong></div>
-        <div className="my-team-stat-row"><span>Roster Strategy</span><strong>{mine.construction}</strong></div>
-        <div className="my-team-value-split"><div><span>Starters</span><strong>{fmt.format(Math.round(mine.starterValue||0))}</strong><em>#{mine.starterRank}</em></div><div><span>Bench</span><strong>{fmt.format(Math.round(mine.benchValue||0))}</strong><em>#{mine.benchRank||"—"}</em></div></div>
-      </article>
+      <div className="my-team-intel-grid">
+        <article>
+          <h3>Roster Construction</h3>
+          <div className="my-team-stat-row">
+            <span>Team Type</span>
+            <strong>
+              {mine.classification}
+              {mine.declared ? " (declared)" : ""}
+            </strong>
+          </div>
+          <div className="my-team-stat-row">
+            <span>Win-Now Score</span>
+            <strong>{mine.windowScore}/100</strong>
+          </div>
+          <div className="my-team-stat-row">
+            <span>Roster Strategy</span>
+            <strong>{mine.construction}</strong>
+          </div>
+          <div className="my-team-value-split">
+            <div>
+              <span>Starters</span>
+              <strong>{fmt.format(Math.round(mine.starterValue || 0))}</strong>
+              <em>#{mine.starterRank}</em>
+            </div>
+            <div>
+              <span>Bench</span>
+              <strong>{fmt.format(Math.round(mine.benchValue || 0))}</strong>
+              <em>#{mine.benchRank || "—"}</em>
+            </div>
+          </div>
+        </article>
 
-      <article>
-        <h3>Age Risk by Position</h3>
-        <div className="my-team-age-grid">{POSITIONS.map(pos=>{const v=mine.ageByPosition?.[pos]||{};return <div key={pos}><span>{pos}</span><strong>{v.age?Number(v.age).toFixed(1):"—"}</strong><em className={"risk-"+String(v.risk||"unknown").toLowerCase()}>{v.risk||"Unknown"}</em></div>})}</div>
-      </article>
+        <article>
+          <h3>Age Risk by Position</h3>
+          <div className="my-team-age-grid">
+            {POSITIONS.map(pos => {
+              const v = mine.ageByPosition?.[pos] || {};
+              return (
+                <div key={pos}>
+                  <span>{pos}</span>
+                  <strong>{v.age ? Number(v.age).toFixed(1) : "—"}</strong>
+                  <em className={"risk-" + String(v.risk || "unknown").toLowerCase()}>{v.risk || "Unknown"}</em>
+                </div>
+              );
+            })}
+          </div>
+        </article>
 
-      <article>
-        <h3>Cross-League Exposure</h3>
-        {exposure.length?<div className="my-team-exposure">{exposure.slice(0,8).map(x=><div key={x.name} title={x.leagues.join(" · ")}><strong>{x.name}</strong><span>{x.count} leagues</span><em>{x.leagues.length>2?x.leagues.slice(0,2).join(" · ")+" · +"+(x.leagues.length-2)+" more":x.leagues.join(" · ")}</em></div>)}</div>:<p className="my-team-empty">No players on this roster are duplicated across your other connected leagues.</p>}
-      </article>
-    </div>
+        <article>
+          <h3>Cross-League Exposure</h3>
+          {exposure.length ? (
+            <div className="my-team-exposure">
+              {exposure.slice(0, 8).map(x => (
+                <div key={x.name} title={x.leagues.join(" · ")}>
+                  <strong>{x.name}</strong>
+                  <span>{x.count} leagues</span>
+                  <em>
+                    {x.leagues.length > 2
+                      ? x.leagues.slice(0, 2).join(" · ") + " · +" + (x.leagues.length - 2) + " more"
+                      : x.leagues.join(" · ")}
+                  </em>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="my-team-empty">
+              No players on this roster are duplicated across your other connected leagues.
+            </p>
+          )}
+        </article>
+      </div>
 
-    <style jsx global>{`
+      <style jsx global>{`
       .my-team-intel{margin:14px 0;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);overflow:hidden}
       .my-team-intel-head{display:flex;justify-content:space-between;gap:16px;align-items:end;padding:12px 14px;background:linear-gradient(180deg,var(--panel2),var(--panel));border-bottom:1px solid var(--line)}
       .my-team-intel-head span{color:var(--cyan);font-size:10px;font-weight:950;letter-spacing:.1em;text-transform:uppercase}.my-team-intel-head h2{margin:3px 0 0;font-size:17px}.my-team-intel-head small{color:var(--muted)}
@@ -72,5 +182,6 @@ export default function MyTeamInsights({leagueKey,refreshToken=0,exposure=[]}:{l
       @media(max-width:1050px){.my-team-ranks{grid-template-columns:repeat(3,1fr)}.my-team-intel-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.my-team-intel-grid article:last-child{grid-column:1/-1}.my-team-exposure{grid-template-columns:repeat(2,minmax(0,1fr))}}
       @media(max-width:650px){.my-team-intel-head{display:block}.my-team-intel-head small{display:block;margin-top:4px}.my-team-ranks{grid-template-columns:repeat(2,1fr)}.my-team-intel-grid{grid-template-columns:1fr}.my-team-intel-grid article:last-child{grid-column:auto}.my-team-exposure{grid-template-columns:1fr}}
     `}</style>
-  </section>;
+    </section>
+  );
 }

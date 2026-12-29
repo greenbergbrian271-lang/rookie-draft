@@ -11,7 +11,12 @@ export async function GET() {
     const dismissed = Object.fromEntries(Object.entries(state.dismissed).filter(([, week]) => week === current));
     return Response.json({ intents: state.intents, dismissed, weekKey: current });
   } catch (error) {
-    return Response.json({ intents: {}, dismissed: {}, weekKey: weekKey(new Date()), error: error instanceof Error ? error.message : "State unavailable" });
+    return Response.json({
+      intents: {},
+      dismissed: {},
+      weekKey: weekKey(new Date()),
+      error: error instanceof Error ? error.message : "State unavailable",
+    });
   }
 }
 

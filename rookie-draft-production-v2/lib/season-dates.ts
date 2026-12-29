@@ -18,7 +18,8 @@ export const cfbSeasonStart = (year: number) => fromLaborDay(year, -12);
 
 /** Whether a YYYYMMDD day is in an NFL regular season or playoffs, rather than preseason or the offseason. */
 export function inNflSeason(day: string) {
-  const year = Number(day.slice(0, 4)), month = Number(day.slice(4, 6));
+  const year = Number(day.slice(0, 4)),
+    month = Number(day.slice(4, 6));
   return month <= 2 || day >= dateKey(nflSeasonStart(year));
 }
 
@@ -29,6 +30,9 @@ export function weeksSince(start: Date, now: Date, weeks: number) {
 
 /** First and last Thursday of the full-season college schedule load (Week 0 through mid-December), in UTC. */
 export function cfbSeasonThursdays(year: number) {
-  const at = (days: number) => { const d = fromLaborDay(year, days); return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), 16)); };
+  const at = (days: number) => {
+    const d = fromLaborDay(year, days);
+    return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), 16));
+  };
   return { first: at(-11), last: at(101) };
 }
