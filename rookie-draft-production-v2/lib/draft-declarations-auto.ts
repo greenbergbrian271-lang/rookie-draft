@@ -1,4 +1,5 @@
 import { ensureTursoSchema, rows } from "@/lib/turso";
+import { WATCH_TAG } from "@/lib/returning-watch-rules";
 import { trackerMatches, searchDecisions, searchHeadlines } from "@/lib/draft-declarations-scan";
 import { saveDecisionSources, decisionDates, ensureDecisionSources } from "@/lib/draft-declarations";
 import { recordAudit } from "@/lib/audit";
@@ -247,6 +248,17 @@ async function handleFinding(
   state: AutoRunState,
   applied: Set<number>,
 ) {
+  // Returning, still watching: his return is settled, so only news that he's declaring matters, and Brian decides that.
+  const watching = rows(
+    await c.execute({
+      sql: "select 1 from workflow_tags where player_id=? and tag=?",
+      args: [Number(r?.playerId), WATCH_TAG],
+    }),
+  ).length;
+  if (watching) {
+    if (r?.decision === "DECLARED" && (await recordFinding(c, draftClass, r, via))) state.newFindings++;
+    return;
+  }
   const name = await autoDeclare(c, draftClass, r, via);
   if (name != null) {
     state.autoDeclared++;

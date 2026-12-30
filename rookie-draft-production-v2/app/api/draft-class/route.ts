@@ -1,6 +1,7 @@
 import { ensureTursoSchema, rows } from "@/lib/turso";
 import { recordAudit } from "@/lib/audit";
 import { getDraftClassContext } from "@/lib/draft-context";
+import { loadStillWatching } from "@/lib/returning-watch";
 
 const FALLBACK_DRAFT_CLASS = 2027;
 
@@ -51,6 +52,15 @@ export async function POST(req: Request) {
     if (Number(nextState.rows[0]?.is_locked || 0) === 1)
       return Response.json(
         { error: `${nextDraftClass} is already a locked archive and cannot become the active class.` },
+        { status: 409 },
+      );
+    // Locking this class would strand anyone still waiting to move out of it.
+    const waiting = await loadStillWatching(c, activeDraftClass);
+    if (waiting.length)
+      return Response.json(
+        {
+          error: `Still marked Returning, still watching: ${waiting.map(p => p.name).join(", ")}. Move them to ${nextDraftClass} from the homepage first.`,
+        },
         { status: 409 },
       );
     const fromContext = await getDraftClassContext(c, activeDraftClass),

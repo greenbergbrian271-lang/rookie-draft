@@ -5,6 +5,7 @@ import { schoolStyle } from "@/lib/school-colors";
 import { usePlayerProfile } from "@/components/PlayerProfile";
 import PlayerImage from "@/components/PlayerImage";
 import DraftDeclarationsModal, { type DeclarationsStart } from "@/components/DraftDeclarationsModal";
+import { useStillWatching } from "@/components/StillWatchingList";
 import styles from "@/app/home.module.css";
 
 // Command Center panel for declaration season (Dec 1 – Jan 31, Eastern time).
@@ -77,11 +78,15 @@ export default function DraftDeclarationsPanel({ players, draftClass }: { player
   }, [load]);
 
   const declaredIds = useMemo(() => new Set((decided?.declared || []).map(x => String(x.playerId))), [decided]);
-  // Same definition the Draft Declarations popup uses: anyone still in this class without a declared/all-star tag.
-  const undecided = useMemo(
-    () => players.filter(p => p.draft_class === draftClass && !declaredIds.has(String(p.id))).length,
-    [players, draftClass, declaredIds],
-  );
+  // Same definition the Draft Declarations popup uses: anyone still in this class without a declared/all-star tag, and
+  // not marked Returning, still watching.
+  const { players: watching } = useStillWatching(draftClass);
+  const undecided = useMemo(() => {
+    const kept = new Set(watching.map(p => String(p.playerId)));
+    return players.filter(
+      p => p.draft_class === draftClass && !declaredIds.has(String(p.id)) && !kept.has(String(p.id)),
+    ).length;
+  }, [players, draftClass, declaredIds, watching]);
   const seenAt: string | null = overnight?.feed?.seenAt || null,
     seenTs = seenAt ? tsOf(seenAt) : 0;
   const recent = useMemo<Decision[]>(() => {
@@ -164,7 +169,7 @@ export default function DraftDeclarationsPanel({ players, draftClass }: { player
       key: "returning",
       label: "Returning",
       value: decided ? decided.returning.length : "—",
-      sub: "Moved to " + (draftClass + 1),
+      sub: "Moved to " + (draftClass + 1) + (watching.length ? ` · ${watching.length} still watching` : ""),
       icon: Undo2,
     },
     { key: "undecided", label: "Undecided", value: decided ? undecided : "—", sub: "No decision yet", icon: Users },

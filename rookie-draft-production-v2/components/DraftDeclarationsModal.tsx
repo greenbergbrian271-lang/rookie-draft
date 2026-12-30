@@ -17,7 +17,10 @@ import {
   RefreshCw,
   CalendarClock,
   UserSearch,
+  Eye,
 } from "lucide-react";
+import { WATCH_TAG } from "@/lib/returning-watch-rules";
+import StillWatchingList, { useStillWatching } from "@/components/StillWatchingList";
 import styles from "./DraftDeclarationsModal.module.css";
 import { useDraftClass, setDraftClass } from "@/lib/use-draft-class";
 import { schoolStyle } from "@/lib/school-colors";
@@ -33,7 +36,7 @@ type Player = {
   watch_order?: number | null;
   headshot_url?: string | null;
 };
-type Mode = "home" | "scan" | "manual" | "undecided" | "decided" | "timeline";
+type Mode = "home" | "scan" | "manual" | "watching" | "undecided" | "decided" | "timeline";
 type DecidedSource = { outlet: string; url: string; headline?: string };
 type Decided = {
   playerId: number;
@@ -46,7 +49,7 @@ type Decided = {
   toDraftClass?: number;
   sources?: DecidedSource[];
 };
-type Call = "DECLARED" | "RETURNING" | "SKIP";
+type Call = "DECLARED" | "RETURNING" | "WATCHING" | "SKIP";
 type Evidence = {
   outlet: string;
   url: string;
@@ -181,6 +184,7 @@ export default function DraftDeclarationsModal({
   const [mode, setMode] = useState<Mode>("home"),
     [players, setPlayers] = useState<Player[]>([]),
     [declared, setDeclared] = useState<Set<string>>(new Set()),
+    [watching, setWatching] = useState<Set<string>>(new Set()),
     [search, setSearch] = useState(""),
     [undecidedPos, setUndecidedPos] = useState("ALL"),
     [undecidedSort, setUndecidedSort] = useState<"SCOUT" | "AZ">("SCOUT"),
@@ -207,9 +211,9 @@ export default function DraftDeclarationsModal({
     [fromOvernight, setFromOvernight] = useState(false),
     [runningNow, setRunningNow] = useState(false),
     [overnightMsg, setOvernightMsg] = useState("");
-  const [entries, setEntries] = useState<{ playerId: string; decision: "DECLARED" | "RETURNING"; source: string }[]>([
-    { playerId: "", decision: "DECLARED", source: "" },
-  ]);
+  const [entries, setEntries] = useState<
+    { playerId: string; decision: "DECLARED" | "RETURNING" | "WATCHING"; source: string }[]
+  >([{ playerId: "", decision: "DECLARED", source: "" }]);
   const [recheck, setRecheck] = useState(false),
     [movedTo, setMovedTo] = useState<number | null>(null); // movedTo: class that Returning players went to (offer to switch there) // re-checking Returning players: only "is he declaring now?" matters
   const runId = useRef(0),
@@ -587,13 +591,17 @@ export default function DraftDeclarationsModal({
     setBusy(true);
     setError("");
     try {
-      const [p, t, a] = await Promise.all([
+      const [p, t, a, w] = await Promise.all([
         fetch("/api/players", { cache: "no-store" }).then(r => r.json()),
         fetch("/api/workflow-tags?tag=DECLARES", { cache: "no-store" }).then(r => r.json()),
         fetch("/api/workflow-tags?tag=ALL_STAR", { cache: "no-store" })
           .then(r => r.json())
           .catch(() => []),
+        fetch("/api/workflow-tags?tag=" + WATCH_TAG, { cache: "no-store" })
+          .then(r => r.json())
+          .catch(() => []),
       ]);
+      setWatching(new Set((Array.isArray(w) ? w : []).map((x: any) => String(x.playerId))));
       setPlayers(Array.isArray(p) ? p : []);
       /* an accepted all-star invite counts as declared */ setDeclared(
         new Set([...(Array.isArray(t) ? t : []), ...(Array.isArray(a) ? a : [])].map((x: any) => String(x.playerId))),
@@ -645,12 +653,23 @@ export default function DraftDeclarationsModal({
   }, [open, draftClass]);
 
   const current = useMemo(() => players.filter(p => p.draft_class === draftClass), [players, draftClass]);
+  const stillWatching = useStillWatching(draftClass, open);
+  // Anyone without a final decision: undecided, plus Returning, still watching (who can still be declared or moved).
+  const openPlayers = useMemo(() => current.filter(p => !declared.has(String(p.id))), [current, declared]);
+  const watchingCount = stillWatching.players.length;
+  // "Move now" and "Undo Returning" change who is undecided.
+  useEffect(() => {
+    if (!open || mode !== "watching") return;
+    const h = () => void load();
+    window.addEventListener("rookie-draft:players-changed", h);
+    return () => window.removeEventListener("rookie-draft:players-changed", h);
+  }, [open, mode]);
   const undecidedAll = useMemo(
     () =>
       current
-        .filter(p => !declared.has(String(p.id)))
+        .filter(p => !declared.has(String(p.id)) && !watching.has(String(p.id)))
         .sort((a, b) => a.position.localeCompare(b.position) || a.name.localeCompare(b.name)),
-    [current, declared],
+    [current, declared, watching],
   );
   const undecided = useMemo(
     () =>
@@ -1009,7 +1028,7 @@ export default function DraftDeclarationsModal({
       const s = e.source.trim();
       list.push(
         toRow(p, {
-          assessment: e.decision,
+          assessment: e.decision === "WATCHING" ? "RETURNING" : e.decision,
           confidence: "Manual",
           summary: "Entered by you.",
           call: e.decision,
@@ -1046,7 +1065,8 @@ export default function DraftDeclarationsModal({
   }
   const pending = rows.filter(r => r.call !== "SKIP" && r.state !== "ok");
   const nDecl = pending.filter(r => r.call === "DECLARED").length,
-    nRet = pending.filter(r => r.call === "RETURNING").length;
+    nRet = pending.filter(r => r.call === "RETURNING").length,
+    nWatch = pending.filter(r => r.call === "WATCHING").length;
 
   function saveSources(r: Row, decision: "DECLARED" | "RETURNING") {
     const sources = r.evidence
@@ -1110,6 +1130,26 @@ export default function DraftDeclarationsModal({
           void saveSources(r, "DECLARED");
           setRows(rs =>
             rs.map(x => (x.playerId === r.playerId ? { ...x, state: "ok", message: "Saved as Declared" } : x)),
+          );
+        } else if (r.call === "WATCHING") {
+          const src = [...new Set(r.evidence.map(e => e.outlet))].join(", ") || r.source || "";
+          const res = await fetch("/api/workflow-tags", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              playerId: r.playerId,
+              tag: WATCH_TAG,
+              detail: ((src ? src + " · " : "") + new Date().toISOString().slice(0, 10)).slice(0, 300),
+            }),
+          });
+          if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Could not save status");
+          void saveSources(r, "RETURNING");
+          setRows(rs =>
+            rs.map(x =>
+              x.playerId === r.playerId
+                ? { ...x, state: "ok", message: `Returning, still watching · moves to ${draftClass + 1} on February 1` }
+                : x,
+            ),
           );
         } else {
           const res = await fetch("/api/returning-player", {
@@ -1444,7 +1484,7 @@ export default function DraftDeclarationsModal({
                 <p className="muted">
                   {busy
                     ? "Loading…"
-                    : `${undecidedAll.length} undecided · ${declared.size ? current.length - undecidedAll.length : 0} declared`}
+                    : `${undecidedAll.length} undecided · ${declared.size ? current.length - openPlayers.length : 0} declared`}
                 </p>
               </button>
               <button
@@ -1461,6 +1501,13 @@ export default function DraftDeclarationsModal({
                 <UserCheck size={18} />
                 <h3>View Decided Players</h3>
                 <p className="muted">Everyone declared or returning; overturn a call.</p>
+              </button>
+              <button className={"card " + styles.tile} onClick={() => setMode("watching")}>
+                <Eye size={18} />
+                <h3>Returning, still watching</h3>
+                <p className="muted">
+                  {watchingCount} in {draftClass}, moving to {draftClass + 1} on February 1.
+                </p>
               </button>
               <button
                 className={"card " + styles.tile}
@@ -1636,6 +1683,27 @@ export default function DraftDeclarationsModal({
               </>
             );
           })()}
+
+        {mode === "watching" && (
+          <>
+            <h3>
+              Returning, still watching <span className="muted">· {stillWatching.players.length}</span>
+            </h3>
+            <p className="muted">
+              Going back to school, but still in your {draftClass} class. Each one moves to {draftClass + 1} on February
+              1, or once his team&apos;s games are out of In Progress and Need to Grade.
+            </p>
+            {stillWatching.failed ? (
+              <div className="notice" role="alert">
+                Couldn&apos;t load this list. Close and reopen to try again.
+              </div>
+            ) : stillWatching.players.length ? (
+              <StillWatchingList players={stillWatching.players} />
+            ) : (
+              stillWatching.loaded && <p className="muted">Nobody is on this list.</p>
+            )}
+          </>
+        )}
 
         {mode === "undecided" && (
           <>
@@ -2080,7 +2148,7 @@ export default function DraftDeclarationsModal({
                 <PlayerPicker
                   value={e.playerId}
                   onChange={id => setEntries(es => es.map((x, j) => (j === i ? { ...x, playerId: id } : x)))}
-                  options={undecidedAll.filter(
+                  options={openPlayers.filter(
                     p => String(p.id) === e.playerId || !entries.some((x, j) => j !== i && x.playerId === String(p.id)),
                   )}
                 />
@@ -2092,6 +2160,7 @@ export default function DraftDeclarationsModal({
                 >
                   <option value="DECLARED">Declared</option>
                   <option value="RETURNING">Returning</option>
+                  <option value="WATCHING">Returning, still watching</option>
                 </select>
                 <input
                   value={e.source}
@@ -2120,7 +2189,7 @@ export default function DraftDeclarationsModal({
           </div>
         )}
 
-        {phase === "review" && mode !== "home" && mode !== "undecided" && (
+        {phase === "review" && mode !== "home" && mode !== "undecided" && mode !== "watching" && (
           <div>
             {recheck ? (
               <>
@@ -2258,6 +2327,7 @@ export default function DraftDeclarationsModal({
                               <>
                                 <option value="DECLARED">Declared</option>
                                 <option value="RETURNING">Returning → {draftClass + 1}</option>
+                                <option value="WATCHING">Returning, still watching</option>
                                 <option value="SKIP">Skip</option>
                               </>
                             )}
@@ -2291,6 +2361,12 @@ export default function DraftDeclarationsModal({
                 Hide players {recheck ? "still returning" : "with no decision"}
               </button>
             )}
+            {nWatch > 0 && (
+              <div className={"notice " + styles.gapTopLarge}>
+                {nWatch} player{nWatch === 1 ? "" : "s"} will stay in {draftClass} with a Returning tag, then move to{" "}
+                {draftClass + 1} on February 1, or once his team&apos;s games are out of In Progress and Need to Grade.
+              </div>
+            )}
             {nRet > 0 && (
               <div className={"notice " + styles.gapTopLarge}>
                 <AlertTriangle size={14} /> {nRet} player{nRet === 1 ? "" : "s"} will move to the {draftClass + 1} class
@@ -2301,7 +2377,7 @@ export default function DraftDeclarationsModal({
               <span className="muted">
                 {recheck
                   ? `${nDecl} to move back to ${draftClass} as Declared`
-                  : `${nDecl} to mark Declared · ${nRet} to move to ${draftClass + 1}`}
+                  : `${nDecl} to mark Declared · ${nRet} to move to ${draftClass + 1}${nWatch ? ` · ${nWatch} to keep watching` : ""}`}
               </span>
               <span className={styles.actions}>
                 {movedTo && !applying && (

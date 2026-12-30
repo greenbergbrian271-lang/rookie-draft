@@ -1,4 +1,5 @@
 "use client";
+import ReturningTag from "@/components/ReturningTag";
 import { capDecimals, grade2 } from "@/lib/format-number";
 import { useReadOnly } from "./read-only";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -1084,6 +1085,7 @@ export function ScoutingPlayerHero({
           {player.jersey_number ? " · #" + player.jersey_number : ""}
         </div>
         <h1>{onOpen ? <PlayerName id={player.id}>{player.name}</PlayerName> : player.name}</h1>
+        <ReturningTag id={player.id} />
         <div className="qb-hero-meta">
           <span>{age ? "Age " + age : "Age —"}</span>
           <span>{classLabel || "Class —"}</span>

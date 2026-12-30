@@ -353,3 +353,98 @@ test("iPhone: the PDF upload says to remove the password, and a locked file expl
   await page.locator('#analyst-reports input[type="file"]').setInputFiles("e2e/locked.pdf");
   await expect(page.getByRole("alert").filter({ hasText: "locked with a password" })).toBeVisible();
 });
+
+test("iPhone: Returning, still watching shows what holds each player, and Move now asks first", async ({ page }) => {
+  const calls = await mockApi(page);
+  await signIn(page);
+  const person = (playerId: number, name: string, position: string, college: string, extra = {}) => ({
+    playerId,
+    name,
+    position,
+    college,
+    headshotUrl: "",
+    draftClass: 2027,
+    detail: "",
+    moveOn: "2027-02-01",
+    due: true,
+    blockedBy: [],
+    error: "",
+    ...extra,
+  });
+  await page.route("**/api/draft-declarations/still-watching*", r =>
+    r.fulfill({
+      json: {
+        players: [
+          person(901, "Marcus Testwell", "WR", "Army", {
+            blockedBy: [{ id: 5, title: "Army vs Navy", kickoff: "", status: "NEED_TO_GRADE" }],
+          }),
+          person(902, "Dante Fixture", "RB", "Navy"),
+        ],
+      },
+    }),
+  );
+  await page.goto("/");
+  const list = page.getByRole("region", { name: "Returning, still watching" });
+  await expect(list.getByText(/Waiting on Game Notes: Army vs Navy \(Need to Grade\)/)).toBeVisible();
+  await expect(list.getByText("Moves to 2028 tonight.")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  if (process.env.SHOTS) await list.screenshot({ path: process.env.SHOTS + "/watch.png" });
+  await list.getByRole("button", { name: "Move now" }).last().click();
+  expect(calls.some(c => c.path === "/api/returning-player" && c.method === "POST")).toBe(false);
+  await list.getByRole("button", { name: "Yes, move to 2028" }).click();
+  await expect.poll(() => calls.filter(c => c.path === "/api/returning-player" && c.method === "POST").length).toBe(1);
+  expect(calls.find(c => c.path === "/api/returning-player" && c.method === "POST")!.body).toEqual({
+    playerId: 902,
+    fromDraftClass: 2027,
+  });
+});
+
+test("iPhone: a Returning finding can be kept as Returning, still watching", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-30T14:00:00Z"));
+  const calls = await mockApi(page);
+  await signIn(page);
+  await page.route("**/api/draft-declarations/overnight*", r =>
+    r.request().method() === "GET"
+      ? r.fulfill({
+          json: {
+            draftClass: 2027,
+            inWindow: true,
+            feed: { seenAt: null, newSince: 0 },
+            lastRun: null,
+            light: null,
+            pending: [
+              {
+                playerId: 901,
+                name: "Marcus Testwell",
+                position: "WR",
+                college: "Army",
+                decision: "RETURNING",
+                confidence: "High",
+                summary: "",
+                evidence: [
+                  {
+                    outlet: "ESPN",
+                    url: "https://espn.com/a",
+                    headline: "Testwell returning to Army",
+                    date: "2026-12-29",
+                    claim: "",
+                    kind: "news",
+                    grounded: true,
+                  },
+                ],
+              },
+            ],
+          },
+        })
+      : r.fallback(),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: /Needs your review/ }).click();
+  await page.getByLabel("Your call for Marcus Testwell").selectOption("WATCHING");
+  await expect(page.getByText(/will stay in 2027 with a Returning tag/)).toBeVisible();
+  await page.getByRole("button", { name: "Apply 1 decision" }).click();
+  await expect(page.getByText(/moves to 2028 on February 1/).last()).toBeVisible();
+  const saved = calls.filter(c => c.path === "/api/workflow-tags" && c.method === "POST");
+  expect(saved.map(c => [c.body.playerId, c.body.tag])).toEqual([[901, "RETURNING_WATCH"]]);
+  expect(calls.some(c => c.path === "/api/returning-player" && c.method === "POST")).toBe(false);
+});

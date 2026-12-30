@@ -1,5 +1,6 @@
 import { ensureTursoSchema, rows } from "@/lib/turso";
 import { recordAudit } from "@/lib/audit";
+import { WATCH_TAG } from "@/lib/returning-watch-rules";
 
 export async function GET(req: Request) {
   try {
@@ -31,6 +32,12 @@ export async function POST(req: Request) {
       sql: "insert into workflow_tags(player_id,tag,detail,updated_at) values(?,?,?,?) on conflict(player_id,tag) do update set detail=excluded.detail,updated_at=excluded.updated_at",
       args: [Number(playerId), String(tag), detail == null ? null : String(detail), now],
     });
+    // Declaring ends "Returning, still watching".
+    if (String(tag) === "DECLARES")
+      await c.execute({
+        sql: "delete from workflow_tags where player_id=? and tag=?",
+        args: [Number(playerId), WATCH_TAG],
+      });
     const player = rows(
       await c.execute({ sql: "select name from players where id=?", args: [Number(playerId)] }),
     )[0] as any;

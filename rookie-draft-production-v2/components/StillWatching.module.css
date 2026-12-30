@@ -1,0 +1,12 @@
+.tag{display:inline-flex;align-items:center;min-height:20px;padding:2px 7px;border:1px solid var(--yellow);border-radius:6px;color:var(--yellow);font-size:10px;font-weight:900;line-height:1;white-space:nowrap;vertical-align:middle}
+.list{display:grid;gap:8px;margin:10px 0 0;padding:0;list-style:none}
+.row{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 10px;border:1px solid var(--line);border-radius:var(--radius-md)}
+.row.held{border-color:var(--yellow)}
+.photo{width:40px;height:40px;border-radius:50%;object-fit:cover}
+.who{display:grid;gap:4px;min-width:0;justify-items:start}
+.name{padding:0;border:0;background:none;cursor:pointer;text-align:left}
+.status{font-size:12px;line-height:1.4;color:var(--muted)}
+.status b{color:var(--yellow)}
+.link{align-self:center;padding:4px 6px;font-size:12px;font-weight:800;text-decoration:underline}
+.actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+@media(max-width:700px){.row{grid-template-columns:40px minmax(0,1fr)}.actions{grid-column:1/-1;justify-content:flex-start}}

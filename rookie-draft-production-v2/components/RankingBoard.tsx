@@ -1,5 +1,6 @@
 "use client";
 // The ranked player table used by both the Final Draft Board and Historical Rankings, so the two always match.
+import ReturningTag from "@/components/ReturningTag";
 import { Fragment, useState, type CSSProperties, type ReactNode } from "react";
 import PlayerImage from "@/components/PlayerImage";
 import PlayerName from "@/components/PlayerName";
@@ -146,6 +147,7 @@ export default function RankingBoard<T extends BoardRow>({
                               <span className="board-college" style={schoolStyle(row.college)}>
                                 {row.college || "—"}
                               </span>
+                              <ReturningTag id={row.id} />
                               {row.provisional && (
                                 <button
                                   type="button"

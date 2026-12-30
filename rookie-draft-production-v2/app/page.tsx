@@ -16,6 +16,7 @@ import { useDraftClassState } from "@/lib/use-draft-class";
 import { usePlayerProfile } from "@/components/PlayerProfile";
 import { useNflPlayerCard } from "@/components/NflPlayerCard";
 import NextInQueueSection from "@/components/NextInQueueSection";
+import StillWatchingPanel from "@/components/StillWatchingPanel";
 import DraftDeclarationsPanel, { inDeclarationSeason } from "@/components/DraftDeclarationsPanel";
 const ALIAS: Record<string, string> = {
   "miami fl": "miami florida",
@@ -1129,6 +1130,7 @@ export default function Home() {
             </article>
           </section>
           {declSeason && !isLocked && <DraftDeclarationsPanel players={players} draftClass={draftClass} />}
+          {!isLocked && <StillWatchingPanel draftClass={draftClass} />}
           {!isLocked && <NextInQueueSection players={players} draftClass={draftClass} isLocked={isLocked} />}
         </>
       )}

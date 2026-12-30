@@ -174,6 +174,13 @@ export async function GET(req: Request) {
         36 * HOUR,
         { offseason: !inDeclarationSeason() },
       ),
+      scheduled(
+        "returning-moves",
+        "Returning, still watching: move to next class",
+        "Nightly ~5:30 AM ET (moves start Feb 1)",
+        runs["returning-moves"],
+        36 * HOUR,
+      ),
       scheduled("ktc", "KTC dynasty values", "Every day ~6:30 AM ET", runs.ktc, 36 * HOUR, {
         lastSuccessAt: toIso(ktcRow?.d),
         detail: ktcRow?.n ? `${ktcRow.n} daily snapshots stored` : null,

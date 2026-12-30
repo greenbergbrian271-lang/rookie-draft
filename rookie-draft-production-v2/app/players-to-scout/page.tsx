@@ -1,4 +1,5 @@
 "use client";
+import ReturningTag from "@/components/ReturningTag";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { schoolStyle } from "@/lib/school-colors";
 import PlayerName from "@/components/PlayerName";
@@ -257,6 +258,7 @@ export default function Page() {
                       <PlayerName id={p.id} className="name">
                         {p.name}
                       </PlayerName>
+                      <ReturningTag id={p.id} />
                       <div className="college-card-school">
                         {p.college || "College not set"}
                         {p.jersey_number || media[String(p.id)]?.jersey
@@ -317,6 +319,7 @@ export default function Page() {
                     <PlayerName id={p.id} className="name">
                       {p.name}
                     </PlayerName>
+                    <ReturningTag id={p.id} />
                     <div className="college-card-school">
                       {p.position} · {p.college || "College not set"}
                       {p.jersey_number || media[String(p.id)]?.jersey

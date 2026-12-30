@@ -1,4 +1,5 @@
 "use client";
+import ReturningTag from "@/components/ReturningTag";
 import { grade2 } from "@/lib/format-number";
 import { createContext, useContext, useEffect, useState } from "react";
 import { nflTeamLogo } from "@/app/scouting/ScoutingShared";
@@ -180,6 +181,7 @@ function Profile({
             {d.bio?.weight ? " · " + d.bio.weight : ""}
           </div>
           <h1>{p.name}</h1>
+          {!historical && <ReturningTag id={p.id} />}
           <div className="profile-meta-actions">
             <div className="muted">
               {p.draft_class} Prospect{!historical && projection.value ? ` · Projected ${projection.value}` : ""}
