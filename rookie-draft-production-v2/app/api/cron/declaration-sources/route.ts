@@ -4,7 +4,8 @@ import { withSourceRun } from "@/lib/source-runs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-// Quick check between Automatic Searches in Dec–Jan (see vercel.json): tracker + "check these sources first" only.
+// Automatic Search, quick version: every ~3 hours in Dec–Jan (several daily entries in vercel.json). Tracker, "check these
+// sources first", and recent declare / return headlines.
 async function run(req: Request) {
   try {
     if (process.env.CRON_SECRET && req.headers.get("authorization") !== `Bearer ${process.env.CRON_SECRET}`)

@@ -5,7 +5,7 @@ import {
   parseSourceInput,
   priorityMatches,
 } from "@/lib/draft-declarations-priority";
-import { searchBackSource } from "@/lib/draft-declarations-scan";
+import { searchBackSource, searchHeadlines } from "@/lib/draft-declarations-scan";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -16,6 +16,16 @@ export async function GET(req: Request) {
   try {
     const u = new URL(req.url),
       t = u.searchParams.get("try");
+    // Previews only: a dry run of the daytime headline search, decided players included, to see what it catches.
+    if (t === "headlines" && process.env.VERCEL_ENV === "preview") {
+      const day = (back: number) => new Date(Date.now() - back * 86400_000).toISOString().slice(0, 10);
+      const back = Math.min(14, Math.max(1, Number(u.searchParams.get("days")) || 2));
+      return Response.json(
+        await searchHeadlines(Number(u.searchParams.get("draftClass")) || 2027, day(back), day(0), {
+          includeDecided: true,
+        }),
+      );
+    }
     if (t) {
       const src = parseSourceInput(t);
       if (!src || (src.kind !== "x" && process.env.VERCEL_ENV !== "preview"))

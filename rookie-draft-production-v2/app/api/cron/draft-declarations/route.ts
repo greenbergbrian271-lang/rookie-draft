@@ -5,8 +5,8 @@ import { runAutoCheck, chainNext, inDeclarationWindow, MAX_HOPS } from "@/lib/dr
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-// Automatic Search for Draft Declarations. Scheduled in vercel.json for December and January: about 3 AM, 9 AM, noon,
-// 3 PM and 6 PM Eastern. Confident Declared findings are saved; Returning and uncertain ones wait for review.
+// Automatic Search for Draft Declarations. Scheduled in vercel.json for December and January: about 3 AM
+// Eastern, player by player (the quick searches in between are /api/cron/declaration-sources). Confident Declared findings are saved; Returning and uncertain ones wait for review.
 async function run(req: Request) {
   try {
     if (process.env.CRON_SECRET && req.headers.get("authorization") !== `Bearer ${process.env.CRON_SECRET}`)

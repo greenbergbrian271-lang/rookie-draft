@@ -52,8 +52,8 @@ const checks = [
   ],
   [
     "vercel.json",
-    /draft-declarations\?slot=14"[\s\S]*draft-declarations\?slot=17"[\s\S]*draft-declarations\?slot=20"[\s\S]*draft-declarations\?slot=23"/,
-    "Automatic Search also runs four times through the day",
+    /declaration-sources\?slot=14"[\s\S]*declaration-sources\?slot=17"[\s\S]*declaration-sources\?slot=20"[\s\S]*declaration-sources\?slot=23"/,
+    "Automatic Search's quick version runs through the day",
   ],
   [
     "lib/draft-declarations-auto.ts",
@@ -69,6 +69,11 @@ const checks = [
     "app/api/draft-declarations/scan/route.ts",
     /draft-declarations-scan/,
     "popup scan and overnight check share one rule set",
+  ],
+  [
+    "lib/draft-declarations-auto.ts",
+    /searchHeadlines\(draftClass, day\(HEADLINE_DAYS\)/,
+    "daytime searches use a fixed number of news requests, not one per player",
   ],
   ["lib/draft-declarations-auto.ts", /draft_declaration_pending/, "overnight findings are queued for review"],
   ["lib/backup-data.ts", /historical_rankings/, "backup covers historical rankings"],

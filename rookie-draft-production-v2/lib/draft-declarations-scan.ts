@@ -257,14 +257,13 @@ export async function searchDecisions(playerIds: number[]): Promise<{ results: R
   return { results, searchesRun: todo.length };
 }
 
-// "Search back" for one date window: every declare / return headline from those dates, matched against the undecided players.
-// X posts can't be searched for free, so an X account's window is covered through the news instead (reporters' posts are
-// written up quickly). A web source also gets a search limited to its own site. Everything found goes to the review table.
-export async function searchBackSource(
-  src: { kind: "x" | "web"; value: string; url: string; label: string },
+// Every declare / return headline from a span of dates, matched against the undecided players. It takes the same handful of
+// searches however many players there are, so it can run through the day; the 3 AM run still searches player by player.
+export async function searchHeadlines(
   draftClass: number,
   from: string,
   to: string,
+  opts: { site?: string; includeDecided?: boolean } = {},
 ) {
   const season = draftClass - 1,
     when = `after:${from} before:${new Date(Date.parse(to + "T00:00:00Z") + 86400000).toISOString().slice(0, 10)}`;
@@ -276,19 +275,22 @@ export async function searchBackSource(
     ...["quarterback", "running back", "wide receiver", "tight end"].map(
       pos => `"transfer portal" "${pos}" enters ${when}`,
     ),
-    ...(src.kind === "web" ? [`site:${hostOf(src.url)} ("NFL draft" OR returning OR portal) ${when}`] : []),
+    ...(opts.site ? [`site:${opts.site} ("NFL draft" OR returning OR portal) ${when}`] : []),
   ];
   const seen = new Map<string, NewsItem>();
   for (let i = 0; i < queries.length; i += 4)
     for (const list of await Promise.all(queries.slice(i, i + 4).map(q => searchNews(q))))
       for (const it of list) seen.set(it.url, it);
-  const own = hostOf(src.url),
-    learned = [...(await loadLearnedHosts()), ...(src.kind === "web" && own ? [own] : [])];
+  const learned = [...(await loadLearnedHosts()), ...(opts.site ? [opts.site] : [])];
   const items = [...seen.values()].filter(x => x.date >= from);
   const c = await ensureTursoSchema();
   const players = rows(
     await c.execute({
-      sql: "select id,name,position,college,draft_class from players where draft_class=? and id not in (select player_id from workflow_tags where tag in ('DECLARES','ALL_STAR'))",
+      sql:
+        "select id,name,position,college,draft_class from players where draft_class=?" +
+        (opts.includeDecided
+          ? ""
+          : " and id not in (select player_id from workflow_tags where tag in ('DECLARES','ALL_STAR'))"),
       args: [draftClass],
     }),
   ) as any[];
@@ -312,3 +314,12 @@ export async function searchBackSource(
     searchesRun: queries.length,
   };
 }
+
+// "Search back" for one source and date window. X posts can't be searched for free, so an X account's window is covered
+// through the news instead (reporters' posts are written up quickly). A web source also gets a search of its own site.
+export const searchBackSource = (
+  src: { kind: "x" | "web"; value: string; url: string; label: string },
+  draftClass: number,
+  from: string,
+  to: string,
+) => searchHeadlines(draftClass, from, to, { site: src.kind === "web" ? hostOf(src.url) : undefined });

@@ -1380,16 +1380,16 @@ export default function DraftDeclarationsModal({
                 </div>
               </div>
               <span className={"muted " + styles.meta}>
-                Dec 1 – Jan 31, about 3 AM, 9 AM, noon, 3 PM and 6 PM ET: reads the underclassmen tracker and your
-                priority sources, then searches the news for every undecided player. The tracker and your sources also
-                get a quick check at about 9 PM, midnight and 6 AM. Declared players are saved automatically and show up
-                in the Decision Timeline; Returning or uncertain findings wait here for your review.
+                Dec 1 – Jan 31: every ~3 hours it reads the underclassmen tracker, your priority sources and the latest
+                declare / return headlines; around 3 AM it also searches the news for every undecided player. Declared
+                players are saved automatically and show up in the Decision Timeline; Returning or uncertain findings
+                wait here for your review.
                 {overnight?.lastRun?.finishedAt
                   ? ` Last run ${new Date(overnight.lastRun.finishedAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}: tracker ${overnight.lastRun.tracker?.ok ? `matched ${overnight.lastRun.tracker.matched} of ${overnight.lastRun.tracker.count}` : "unreadable"} · ${overnight.lastRun.webSearched || 0} searched ${overnight.lastRun.priority?.sources ? ` · your sources ${overnight.lastRun.priority.found} found` : ""} · ${overnight.lastRun.autoDeclared || 0} auto-declared · ${overnight.lastRun.newFindings || 0} for review.`
                   : " No run yet."}
                 {overnight?.lastRun?.stopped ? " " + overnight.lastRun.stopped : ""}
                 {overnight?.light?.finishedAt
-                  ? ` Last quick check ${new Date(overnight.light.finishedAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}: your sources ${overnight.light.priority?.found ?? 0} found${overnight.light.priority?.failed?.length ? " (couldn't read " + overnight.light.priority.failed.join(", ") + ")" : ""}.`
+                  ? ` Last quick search ${new Date(overnight.light.finishedAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}: your sources ${overnight.light.priority?.found ?? 0} found${overnight.light.priority?.failed?.length ? " (couldn't read " + overnight.light.priority.failed.join(", ") + ")" : ""}.`
                   : ""}
               </span>
               {!!overnight?.lastRun?.errors?.length && (

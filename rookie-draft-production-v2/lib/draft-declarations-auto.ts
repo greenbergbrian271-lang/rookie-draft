@@ -1,10 +1,10 @@
 import { ensureTursoSchema, rows } from "@/lib/turso";
-import { trackerMatches, searchDecisions } from "@/lib/draft-declarations-scan";
+import { trackerMatches, searchDecisions, searchHeadlines } from "@/lib/draft-declarations-scan";
 import { saveDecisionSources, decisionDates, ensureDecisionSources } from "@/lib/draft-declarations";
 import { recordAudit } from "@/lib/audit";
 import { priorityMatches, isPortalEntry } from "@/lib/draft-declarations-priority";
 
-// Automatic Search for Draft Declarations (Dec 1 – Jan 31): around 3 AM ET, then four times through the day.
+// Automatic Search for Draft Declarations (Dec 1 – Jan 31): player by player around 3 AM ET, plus a quick search every ~3 hours.
 // Same rules as the "Scan for draft decisions" button: the master underclassmen tracker first, then a trusted-source
 // web search only for players the tracker did not cover. Nothing is ever applied automatically: every finding waits
 // Declared findings with High/Medium confidence are applied automatically (same save as approving in the popup, with an audit
@@ -727,8 +727,9 @@ export async function markFeedSeen(c: any, draftClass: number) {
   return now;
 }
 
-// Quick check (about 9 PM, midnight and 6 AM ET, Dec–Jan): only the master tracker and "check these sources first". No web search, so no
-// search quota. X profiles only show their most recent posts, so reading them often is what catches a busy reporter's news.
+// Quick search (every ~3 hours, Dec–Jan): the master tracker, "check these sources first", and the last few days' declare /
+// return headlines. That's a fixed 8 news searches however many players there are, to stay well clear of Google's limits.
+const HEADLINE_DAYS = 2;
 export const LIGHT_KEY = "draft_declarations_light_last_run";
 export async function runLightPass() {
   const c = await ensureTursoSchema();
@@ -789,6 +790,18 @@ export async function runLightPass() {
     };
   } catch (e: any) {
     state.errors.push("Priority sources: " + (e?.message || "failed"));
+  }
+  try {
+    const day = (back: number) => nightKey(new Date(Date.now() - back * 86400_000));
+    const news = await searchHeadlines(draftClass, day(HEADLINE_DAYS), day(0));
+    state.webCalls = news.searchesRun;
+    // A player his tracker or sources already decided this run, or who is already waiting, keeps that finding.
+    const waiting = new Set((await loadPending(c, draftClass)).map(p => p.playerId));
+    for (const r of news.results)
+      if (!applied.has(Number(r.playerId)) && (r.decision === "DECLARED" || !waiting.has(Number(r.playerId))))
+        await handleFinding(c, draftClass, r, "web", state, applied);
+  } catch (e: any) {
+    state.errors.push("News search: " + String(e?.message || "failed").slice(0, 160));
   }
   state.finishedAt = new Date().toISOString();
   await c.execute({
