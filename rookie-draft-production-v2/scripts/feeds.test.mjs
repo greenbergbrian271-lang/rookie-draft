@@ -278,3 +278,15 @@ assert.deepEqual(parseNewsFeed(xml), [
   },
 ]);
 console.log("Feed tests passed");
+
+// An offer to come back is a rumor, not his decision.
+{
+  const { callFor: call } = await import("../lib/draft-declarations-news.ts");
+  assert.equal(
+    call(
+      "Ex-star says Example State is putting together a historic offer for Jordan Testman to return",
+      "Jordan Testman",
+    ).call,
+    null,
+  );
+}

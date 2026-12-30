@@ -52,7 +52,7 @@ export async function searchNews(query: string, retry = true): Promise<NewsItem[
 
 // Not an announcement: questions, opinion, speculation, mock drafts, and stories about someone else's decision.
 const NOT_NEWS =
-  /\?|\bvs\.?(\s|$)|\b(should|could|might|may|would|if|expected|likely|considering|weighing|undecided|rumou?rs?|predict(s|ion|ions|ing)?|mock|projection|projected|profile|scouting report|big board|deadline|tracker|list of|must do|needs? to|wants?|hopes?|hoping|urges?|trying|convince|replac(e|es|ing|ement)|without|after losing|before declaring|teammates?|father|brother|former|hints?|possible|potential(ly)?|destinations?|landing spots?|best career move|means? for|calls? for|door open|claims?|claimed|linked|discuss(es|ed|ing)?|dilemma|future|whether|pays off|paying off|insider|said after|what .{1,40} said|buzz|questions)\b/i;
+  /\?|\bvs\.?(\s|$)|\b(should|could|might|may|would|if|expected|likely|considering|weighing|undecided|rumou?rs?|predict(s|ion|ions|ing)?|mock|projection|projected|profile|scouting report|big board|deadline|tracker|list of|must do|needs? to|wants?|offers?|hopes?|hoping|urges?|trying|convince|replac(e|es|ing|ement)|without|after losing|before declaring|teammates?|father|brother|former|hints?|possible|potential(ly)?|destinations?|landing spots?|best career move|means? for|calls? for|door open|claims?|claimed|linked|discuss(es|ed|ing)?|dilemma|future|whether|pays off|paying off|insider|said after|what .{1,40} said|buzz|questions)\b/i;
 const STAYS =
   /\b(forgo(es|ing)?|skip(s|ping)?|bypass(es|ing)?|pass(es|ing)? on|put(s|ting)? off|delay(s|ing)?|withdraw(s|ing)? from|(does|did|will) not (enter|declare)|(won|doesn|didn)'?t (enter|declare)|not (entering|declaring)|instead of)\b.{0,30}\b(nfl|draft)\b/i;
 const DECLARES =
