@@ -23,6 +23,7 @@ import { WATCH_TAG } from "@/lib/returning-watch-rules";
 import StillWatchingList, { useStillWatching } from "@/components/StillWatchingList";
 import styles from "./DraftDeclarationsModal.module.css";
 import { useDraftClass, setDraftClass } from "@/lib/use-draft-class";
+import { useScrollLock } from "@/lib/use-scroll-lock";
 import { schoolStyle } from "@/lib/school-colors";
 import PlayerImage from "@/components/PlayerImage";
 
@@ -181,6 +182,7 @@ export default function DraftDeclarationsModal({
   startAt?: DeclarationsStart;
 }) {
   const draftClass = useDraftClass();
+  useScrollLock(open);
   const [mode, setMode] = useState<Mode>("home"),
     [players, setPlayers] = useState<Player[]>([]),
     [declared, setDeclared] = useState<Set<string>>(new Set()),
@@ -215,7 +217,7 @@ export default function DraftDeclarationsModal({
     { playerId: string; decision: "DECLARED" | "RETURNING" | "WATCHING"; source: string }[]
   >([{ playerId: "", decision: "DECLARED", source: "" }]);
   const [recheck, setRecheck] = useState(false),
-    [movedTo, setMovedTo] = useState<number | null>(null); // movedTo: class that Returning players went to (offer to switch there) // re-checking Returning players: only "is he declaring now?" matters
+    [applied, setApplied] = useState<{ done: string[]; failed: string[]; movedTo: number | null } | null>(null); // applied: what the last Apply did, for the popup // re-checking Returning players: only "is he declaring now?" matters
   const runId = useRef(0),
     cancel = useRef(false),
     [startedAt, setStartedAt] = useState(0);
@@ -634,7 +636,7 @@ export default function DraftDeclarationsModal({
       setDecidedMsg(null);
       setFromOvernight(false);
       setRecheck(false);
-      setMovedTo(null);
+      setApplied(null);
       setOvernightMsg("");
       void load();
       void loadTracker();
@@ -1083,7 +1085,10 @@ export default function DraftDeclarationsModal({
   async function applyAll() {
     setApplying(true);
     setError("");
-    let any = false;
+    let any = false,
+      movedTo: number | null = null;
+    const done: string[] = [],
+      failed: string[] = [];
     const failedIds = new Set<number>();
     for (const r of rows) {
       if (r.call === "SKIP" || r.state === "ok") continue;
@@ -1160,7 +1165,7 @@ export default function DraftDeclarationsModal({
           const j = await res.json();
           if (!res.ok) throw new Error(j.error || j.detail || "Returning-player move failed");
           void saveSources(r, "RETURNING");
-          setMovedTo(Number(j.toDraftClass) || draftClass + 1);
+          movedTo = Number(j.toDraftClass) || draftClass + 1;
           setRows(rs =>
             rs.map(x =>
               x.playerId === r.playerId
@@ -1174,7 +1179,18 @@ export default function DraftDeclarationsModal({
           );
         }
         any = true;
+        done.push(
+          `${r.name} ` +
+            (recheck
+              ? `marked declared, back in ${draftClass}`
+              : r.call === "DECLARED"
+                ? "marked declared"
+                : r.call === "WATCHING"
+                  ? "marked returning, still watching"
+                  : `moved to ${movedTo}`),
+        );
       } catch (e: any) {
+        failed.push(`${r.name}: ${e?.message || "couldn't be saved"}`);
         failedIds.add(r.playerId);
         setRows(rs =>
           rs.map(x => (x.playerId === r.playerId ? { ...x, state: "error", message: e?.message || "Failed" } : x)),
@@ -1194,10 +1210,12 @@ export default function DraftDeclarationsModal({
     if (any) {
       window.dispatchEvent(new Event("rookie-draft:players-changed"));
       onDone?.();
-      await load();
+      void load();
     }
-    if (fromOvernight) await markOvernightReviewed(rows.map(r => r.playerId).filter(id => !failedIds.has(id)));
+    // Everything is saved by now; the lists behind the popup catch up on their own.
+    if (fromOvernight) void markOvernightReviewed(rows.map(r => r.playerId).filter(id => !failedIds.has(id)));
     setApplying(false);
+    setApplied({ done, failed, movedTo });
   }
 
   function home() {
@@ -2380,18 +2398,6 @@ export default function DraftDeclarationsModal({
                   : `${nDecl} to mark Declared · ${nRet} to move to ${draftClass + 1}${nWatch ? ` · ${nWatch} to keep watching` : ""}`}
               </span>
               <span className={styles.actions}>
-                {movedTo && !applying && (
-                  <button
-                    className="ghost"
-                    onClick={() => {
-                      setDraftClass(movedTo);
-                      cancel.current = true;
-                      onClose();
-                    }}
-                  >
-                    Switch to {movedTo}
-                  </button>
-                )}
                 {fromOvernight && (
                   <button
                     className="ghost"
@@ -2426,6 +2432,57 @@ export default function DraftDeclarationsModal({
         {error && (
           <div className={"notice " + styles.gapTop} role="alert">
             {error}
+          </div>
+        )}
+        {applied && (
+          <div className={styles.confirmBackdrop}>
+            <div
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="declarations-applied"
+              className={"card " + styles.confirm + " " + styles.applied}
+            >
+              <h3 id="declarations-applied" className={styles.flush}>
+                {!applied.failed.length ? "Saved" : applied.done.length ? "Some didn't save" : "Nothing was saved"}
+              </h3>
+              <ul className={styles.appliedList}>
+                {applied.done.map(x => (
+                  <li key={x}>
+                    <CheckCircle2 size={16} className={styles.good} /> <span>{x}</span>
+                  </li>
+                ))}
+                {applied.failed.map(x => (
+                  <li key={x}>
+                    <AlertTriangle size={16} className={styles.bad} /> <span>{x}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className={styles.appliedActions}>
+                <button autoFocus onClick={closeAll}>
+                  Close
+                </button>
+                {applied.movedTo && (
+                  <button
+                    className="ghost"
+                    onClick={() => {
+                      setDraftClass(applied.movedTo!);
+                      closeAll();
+                    }}
+                  >
+                    Switch to {applied.movedTo}
+                  </button>
+                )}
+                <button
+                  className="ghost"
+                  onClick={() => {
+                    if (!applied.failed.length) home();
+                    setApplied(null);
+                  }}
+                >
+                  {applied.failed.length ? "Back to review" : "More decisions"}
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </div>

@@ -1,4 +1,5 @@
 "use client";
+import { useScrollLock } from "@/lib/use-scroll-lock";
 import { useEffect, useState } from "react";
 
 type ImportState = {
@@ -17,6 +18,7 @@ type ImportState = {
 };
 
 export default function CombineStatusModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  useScrollLock(open);
   const [url, setUrl] = useState(""),
     [status, setStatus] = useState<ImportState | null>(null),
     [preview, setPreview] = useState<ImportState | null>(null),

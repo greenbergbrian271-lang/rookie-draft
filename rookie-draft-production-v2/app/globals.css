@@ -1017,9 +1017,9 @@ body.scouting-compact-tabs .qb-prospect-rail{top:100px;max-height:calc(100vh - 1
 @media(max-width:800px){.audit-row{grid-template-columns:minmax(0,1fr) auto}.audit-row>b{grid-column:1/-1}.audit-row>div:nth-child(2){grid-column:1/-1}.history-row{grid-template-columns:auto 1fr auto}.history-row>:nth-child(4){grid-column:1/-1;grid-row:2}}
 /* Dialog frame. */
 .dialog-backdrop{position:fixed;inset:0;z-index:1500;display:grid;place-items:center;padding:18px;background:rgba(2,8,18,.78);backdrop-filter:blur(4px)}
-.dialog-panel{width:min(760px,96vw);max-height:90vh;overflow:auto;padding:24px;background:var(--sidebar);border:1px solid var(--line-strong);border-radius:var(--radius-lg);box-shadow:0 28px 80px rgba(0,0,0,.58)}
+.dialog-panel{width:min(760px,96vw);max-height:90vh;max-height:90dvh;overflow:auto;overscroll-behavior:contain;padding:24px;background:var(--sidebar);border:1px solid var(--line-strong);border-radius:var(--radius-lg);box-shadow:0 28px 80px rgba(0,0,0,.58)}
 .dialog-panel.wide{width:min(1120px,96vw)}
-@media(max-width:800px){.side-by-side{grid-template-columns:minmax(0,1fr)}.stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dialog-backdrop{padding:8px}.dialog-panel{padding:16px;max-height:94vh}}
+@media(max-width:800px){.side-by-side{grid-template-columns:minmax(0,1fr)}.stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dialog-backdrop{padding:8px}.dialog-panel{padding:16px;max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px)}}
 /* Keeps the dropdowns level whether or not a field has a source tag. */
 .qb-field>span{min-height:22px;align-items:center}
 

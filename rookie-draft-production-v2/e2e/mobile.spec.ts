@@ -443,8 +443,79 @@ test("iPhone: a Returning finding can be kept as Returning, still watching", asy
   await page.getByLabel("Your call for Marcus Testwell").selectOption("WATCHING");
   await expect(page.getByText(/will stay in 2027 with a Returning tag/)).toBeVisible();
   await page.getByRole("button", { name: "Apply 1 decision" }).click();
-  await expect(page.getByText(/moves to 2028 on February 1/).last()).toBeVisible();
+  const done = page.getByRole("alertdialog", { name: "Saved" });
+  await expect(done.getByText("Marcus Testwell marked returning, still watching")).toBeVisible();
+  await expect(done.getByRole("button", { name: /Switch to/ })).toHaveCount(0); // he stays in this class
+  await done.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("dialog", { name: "Draft Declarations" })).toHaveCount(0);
   const saved = calls.filter(c => c.path === "/api/workflow-tags" && c.method === "POST");
   expect(saved.map(c => [c.body.playerId, c.body.tag])).toEqual([[901, "RETURNING_WATCH"]]);
   expect(calls.some(c => c.path === "/api/returning-player" && c.method === "POST")).toBe(false);
+});
+
+test("iPhone: applying decisions ends in a popup to close or switch year, and the page behind stays put", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date("2026-12-30T14:00:00Z"));
+  const calls = await mockApi(page);
+  await signIn(page);
+  const finding = (playerId: number, name: string) => ({
+    playerId,
+    name,
+    position: "WR",
+    college: "Army",
+    decision: "RETURNING",
+    confidence: "High",
+    summary: "",
+    evidence: [],
+  });
+  await page.route("**/api/draft-declarations/overnight*", r =>
+    r.request().method() === "GET"
+      ? r.fulfill({
+          json: {
+            pending: [finding(901, "Marcus Testwell"), finding(902, "Dante Fixture")],
+            lastRun: null,
+            light: null,
+          },
+        })
+      : r.fallback(),
+  );
+  let fail = true;
+  await page.route("**/api/returning-player", r => {
+    const { playerId } = r.request().postDataJSON();
+    return playerId === 902 && fail
+      ? r.fulfill({ status: 500, json: { error: "Try again" } })
+      : r.fulfill({ json: { toDraftClass: 2028 } });
+  });
+  await page.goto("/");
+  const review = page.getByRole("button", { name: /Needs your review/ });
+  await review.scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.scrollBy(0, 60));
+  const y = await page.evaluate(() => window.scrollY);
+  expect(y).toBeGreaterThan(0);
+  await review.click();
+  const dialog = page.getByRole("dialog", { name: "Draft Declarations" });
+  await expect(dialog).toBeVisible();
+  // The page can't move under the popup, and the popup fits the screen.
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight)).toBe(true);
+  expect(await dialog.evaluate(d => d.firstElementChild!.getBoundingClientRect().bottom <= window.innerHeight)).toBe(
+    true,
+  );
+  await page.getByRole("button", { name: "Apply 2 decisions" }).click();
+  const partial = page.getByRole("alertdialog", { name: "Some didn't save" });
+  await expect(partial.getByText("Marcus Testwell moved to 2028")).toBeVisible();
+  await expect(partial.getByText("Dante Fixture: Try again")).toBeVisible();
+  await partial.getByRole("button", { name: "Back to review" }).click();
+  fail = false;
+  await page.getByRole("button", { name: "Apply 1 decision" }).click();
+  const done = page.getByRole("alertdialog", { name: "Saved" });
+  await expect(done.getByText("Dante Fixture moved to 2028")).toBeVisible();
+  await expect(done.getByText(/Marcus Testwell/)).toHaveCount(0);
+  for (const b of await done.getByRole("button").all()) await expect(b).toBeInViewport({ ratio: 1 });
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/saved.png" });
+  await done.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(Math.abs((await page.evaluate(() => window.scrollY)) - y)).toBeLessThan(3);
+  expect(await page.evaluate(() => localStorage.getItem("rookie-draft.class"))).not.toBe("2028");
+  expect(calls.length).toBeGreaterThan(0);
 });

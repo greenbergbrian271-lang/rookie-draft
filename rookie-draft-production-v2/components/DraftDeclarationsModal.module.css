@@ -15,6 +15,12 @@
 .root .confirmList{display:flex;flex-direction:column;gap:6px;max-height:40vh;overflow-y:auto;padding-right:4px}
 .root .confirmName{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;column-gap:10px}
 .root .confirmText{margin:0;font-size:13px}
+.root .applied{width:min(420px,100%);max-height:80vh;max-height:80dvh}
+.root .appliedList{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.root .appliedList li{display:flex;gap:8px;align-items:flex-start;line-height:1.35}
+.root .appliedList svg{flex:0 0 auto;margin-top:2px}
+.root .appliedActions{display:grid;gap:8px}
+.root .appliedActions button{width:100%;min-height:44px}
 .root .count{display:inline-flex;gap:8px;align-items:center}
 .root .countValue{opacity:.85}
 .root .day{margin-bottom:14px}

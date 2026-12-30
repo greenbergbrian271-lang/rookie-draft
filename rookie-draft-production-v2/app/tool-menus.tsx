@@ -1,6 +1,6 @@
 "use client";
 import { grade2 } from "@/lib/format-number";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Binoculars, Briefcase, Check, Home, Lock, RefreshCw, Table2, TriangleAlert, UserSearch } from "lucide-react";
@@ -65,6 +65,8 @@ const HISTORICAL_SHEET_URLS: Record<number, string> = {
 };
 export default function ToolMenus() {
   const { draftClass, activeDraftClass, isLocked } = useDraftClassState();
+  // The menu that hovering just opened: the click that follows keeps it open instead of closing it.
+  const hovered = useRef<string | null>(null);
   const [open, setOpen] = useState<string | null>(null),
     [tool, setTool] = useState<Item | null>(null),
     [addOpen, setAddOpen] = useState(false),
@@ -428,10 +430,16 @@ export default function ToolMenus() {
                 className={`tool-menu-button${open === g.label ? " open" : ""}${groupIndex === 1 ? " scouting-tools" : ""}`}
                 onClick={() => {
                   window.dispatchEvent(new Event("close-section-menus"));
-                  setOpen(open === g.label ? null : g.label);
+                  setOpen(open === g.label && hovered.current !== g.label ? null : g.label);
+                  hovered.current = null;
                 }}
                 onKeyDown={e => openMenuFromKeyboard(e, g.label)}
-                onMouseEnter={() => open && setOpen(g.label)}
+                onMouseEnter={() => {
+                  hovered.current = null;
+                  if (!open || open === g.label) return;
+                  hovered.current = g.label;
+                  setOpen(g.label);
+                }}
               >
                 <span className="tool-menu-label-wrap">
                   <span aria-hidden="true" className="tool-menu-icon">

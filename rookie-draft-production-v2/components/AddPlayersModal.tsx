@@ -1,4 +1,5 @@
 "use client";
+import { useScrollLock } from "@/lib/use-scroll-lock";
 import { useEffect, useState } from "react";
 import { schoolStyle } from "@/lib/school-colors";
 import {
@@ -39,6 +40,7 @@ export default function AddPlayersModal({
   onDone?: () => void;
   seed?: Array<{ name: string; position: string; college: string; allStarGame?: string }>;
 }) {
+  useScrollLock(open);
   const [tab, setTab] = useState<"single" | "position" | "college">("single"),
     [queue, setQueue] = useState<AddPlayerInput[]>([]),
     [review, setReview] = useState<Review[] | null>(null),
