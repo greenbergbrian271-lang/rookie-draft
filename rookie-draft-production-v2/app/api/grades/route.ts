@@ -1,6 +1,6 @@
 import { ensureTursoSchema, rows } from "@/lib/turso";
 import { loadScoutingGlossary } from "@/lib/scouting-glossary-store";
-import { buildBoardGradeRows, type BoardPlayer } from "@/lib/scouting-board-grades";
+import { loadBoardGradeRows } from "@/lib/scouting-board-grades";
 import { findHistoricalScoutingSnapshot, historicalGradeData } from "@/lib/historical-scouting";
 import { getNflDraftPicks, normalizeDraftName } from "@/lib/nfl-draft-results";
 
@@ -54,32 +54,7 @@ export async function GET(req: Request) {
         .filter((p: any) => draftClass <= 2021 || p.hasHistoricalSnapshot);
       return Response.json(historical);
     }
-    const [glossary, playersRaw, evaluationsRaw, sessionsRaw] = await Promise.all([
-      loadScoutingGlossary(db),
-      db.execute({
-        sql: "select id,name,position,college,draft_class,scouting_status,watch_order,headshot_url from players where draft_class=? and scouting_status='WATCHED' and position in ('QB','RB','WR','TE') order by position,watch_order,name",
-        args: [draftClass],
-      }),
-      db.execute({
-        sql: "select e.player_id,e.category,e.value,e.commentary from evaluations e join players p on p.id=e.player_id where p.draft_class=? and p.scouting_status='WATCHED' and p.position in ('QB','RB','WR','TE')",
-        args: [draftClass],
-      }),
-      db.execute({
-        sql: "select s.player_id,count(*) as game_count from scouting_sessions s join players p on p.id=s.player_id where p.draft_class=? and p.scouting_status='WATCHED' and p.position in ('QB','RB','WR','TE') group by s.player_id",
-        args: [draftClass],
-      }),
-    ]);
-    const players = rows(playersRaw) as BoardPlayer[];
-    return Response.json(
-      await buildBoardGradeRows({
-        db,
-        draftClass,
-        players,
-        evaluations: rows(evaluationsRaw),
-        sessions: rows(sessionsRaw),
-        glossary,
-      }),
-    );
+    return Response.json(await loadBoardGradeRows(db, draftClass, await loadScoutingGlossary(db)));
   } catch (e: unknown) {
     return Response.json({ error: e instanceof Error ? e.message : "Could not calculate grades" }, { status: 500 });
   }

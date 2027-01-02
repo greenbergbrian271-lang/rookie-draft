@@ -227,3 +227,104 @@ export async function historyStatus(c: Db, draftClass: number) {
     return { draftClass, boards: [], lastRun };
   }
 }
+
+/** Runs a read that should come back empty until the first save has created the tables. */
+async function read(c: Db, statement: any): Promise<Record<string, any>[]> {
+  try {
+    return rowsOf(await c.execute(statement));
+  } catch (e) {
+    if (isMissingTable(e)) return [];
+    throw e;
+  }
+}
+
+/** Saved days for one board, oldest first. */
+export async function historyDays(c: Db, draftClass: number, boardKey: string) {
+  return (await read(c, {
+    sql: "select day,saved_at as savedAt from board_history where draft_class=? and board_key=? order by day",
+    args: [draftClass, boardKey],
+  })) as { day: string; savedAt: string }[];
+}
+
+export async function savedBoard(c: Db, draftClass: number, boardKey: string, day: string) {
+  const r = (
+    await read(c, {
+      sql: "select h.day,h.saved_at as savedAt,h.label,h.te_premium as tePremium,h.players,h.glossary_hash as glossaryHash,g.cells from board_history h left join board_history_glossary g on g.hash=h.glossary_hash where h.draft_class=? and h.board_key=? and h.day=?",
+      args: [draftClass, boardKey, day],
+    })
+  )[0];
+  if (!r) return null;
+  return {
+    day: String(r.day),
+    savedAt: String(r.savedAt),
+    label: String(r.label),
+    tePremium: Boolean(Number(r.tePremium)),
+    glossary: r.cells ? JSON.parse(String(r.cells)) : null,
+    players: unpackPlayers(String(r.players)),
+  };
+}
+
+// Each player is stored as an array that starts with his ID, so SQLite can pull one player out of a day's board.
+const ONE_PLAYER = "(select j.value from json_each(h.players,'$.r') j where json_extract(j.value,'$[0]')=? limit 1)";
+
+/** One player's place on one board, a point per saved day. He is null on days the board was saved without him. */
+export async function playerHistory(c: Db, draftClass: number, boardKey: string, playerId: number) {
+  const list = await read(c, {
+    sql: `select h.day,json_extract(h.players,'$.f') as fields,${ONE_PLAYER} as player from board_history h where h.draft_class=? and h.board_key=? order by h.day`,
+    args: [playerId, draftClass, boardKey],
+  });
+  return list.map(r => {
+    const values = r.player ? (JSON.parse(String(r.player)) as any[]) : null,
+      at = (f: string) => values?.[(JSON.parse(String(r.fields)) as string[]).indexOf(f)] ?? null;
+    return {
+      day: String(r.day),
+      rank: at("overallRank") as number | null,
+      positionRank: at("positionRank") as number | null,
+      tier: at("tier") as number | null,
+      grade: at("boardGrade") as number | null,
+    };
+  });
+}
+
+/** For players missing from `since`: the first later day each was saved, and whether he was ever saved before it. */
+export async function arrivals(c: Db, draftClass: number, boardKey: string, since: string, ids: number[]) {
+  const out = new Map<string, { firstDay: string | null; earlier: boolean }>();
+  await Promise.all(
+    ids.map(async id => {
+      const r = (
+        await read(c, {
+          sql: `select min(case when h.day>? then h.day end) as firstDay,min(h.day) as ever from board_history h where h.draft_class=? and h.board_key=? and ${ONE_PLAYER} is not null`,
+          args: [since, draftClass, boardKey, id],
+        })
+      )[0];
+      out.set(String(id), { firstDay: r?.firstDay ?? null, earlier: Boolean(r?.ever && r.ever < since) });
+    }),
+  );
+  return out;
+}
+
+const VISIT_KEY = "board_history_visit";
+const VISIT_GAP = 4 * 3600 * 1000; // opening the board again within this long is the same visit
+export type Visit = { previous: string | null; last: string };
+export async function readVisit(c: Db): Promise<Visit | null> {
+  const r = rowsOf(await c.execute({ sql: "select value from settings where key=?", args: [VISIT_KEY] }))[0];
+  try {
+    return r ? JSON.parse(String(r.value)) : null;
+  } catch {
+    return null;
+  }
+}
+/** Notes that the board was opened. `previous` stays put for the whole visit, so the arrows don't vanish on a reload. */
+export async function recordVisit(c: Db, now = new Date()): Promise<Visit> {
+  const v = await readVisit(c),
+    at = now.toISOString();
+  const next: Visit = {
+    previous: !v ? null : now.getTime() - Date.parse(v.last) > VISIT_GAP ? v.last : v.previous,
+    last: at,
+  };
+  await c.execute({
+    sql: "insert into settings(key,value,updated_at) values(?,?,?) on conflict(key) do update set value=excluded.value,updated_at=excluded.updated_at",
+    args: [VISIT_KEY, JSON.stringify(next), at],
+  });
+  return next;
+}

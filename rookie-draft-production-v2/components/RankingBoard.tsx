@@ -4,6 +4,8 @@ import ReturningTag from "@/components/ReturningTag";
 import { Fragment, useState, type CSSProperties, type ReactNode } from "react";
 import PlayerImage from "@/components/PlayerImage";
 import PlayerName from "@/components/PlayerName";
+import { MoveArrows } from "@/components/BoardHistory";
+import type { Move } from "@/lib/board-moves";
 import { grade2 } from "@/lib/format-number";
 import { schoolStyle } from "@/lib/school-colors";
 
@@ -27,6 +29,10 @@ export type BoardRow = {
   provisional?: string | null;
   /** Replaces the default tier description. */
   tierLabel?: string;
+  /** Movement since an earlier save, shown under the rank. */
+  move?: Move;
+  /** True when he is no longer in the site, so his name can't open a card. */
+  noCard?: boolean;
   /** Colour for the row's left edge. */
   accent?: string;
 };
@@ -55,6 +61,8 @@ export default function RankingBoard<T extends BoardRow>({
   empty,
   phoneChips,
   phoneDetail,
+  controls,
+  past,
 }: {
   rows: T[];
   columns?: BoardColumn<T>[];
@@ -66,11 +74,15 @@ export default function RankingBoard<T extends BoardRow>({
   empty: string;
   phoneChips?: (row: T) => ReactNode;
   phoneDetail?: (row: T) => string;
+  /** Extra controls under the title. */
+  controls?: ReactNode;
+  /** An earlier saved board: tags about today are left off. */
+  past?: boolean;
 }) {
   const [openNote, setOpenNote] = useState<string | null>(null);
   return (
     <section className="board-card">
-      <div className="board-card-head">
+      <div className={"board-card-head" + (controls ? " has-controls" : "")}>
         <div>
           <span className="ey">{eyebrow}</span>
           <h2>{title}</h2>
@@ -79,6 +91,7 @@ export default function RankingBoard<T extends BoardRow>({
           <span className="board-auto-note">Automatically sorted by grade</span>
           <span className="board-tier-note">{tierNote}</span>
         </div>
+        {controls && <div className="board-controls">{controls}</div>}
       </div>
       {loading ? (
         <div className="board-loading">Building the board…</div>
@@ -125,7 +138,10 @@ export default function RankingBoard<T extends BoardRow>({
                       className={row.accent ? "board-accent-row" : undefined}
                       style={row.accent ? ({ "--row-accent": row.accent } as CSSProperties) : undefined}
                     >
-                      <td className="overall-rank">{row.rank ?? "—"}</td>
+                      <td className="overall-rank">
+                        {row.rank ?? "—"}
+                        <MoveArrows move={row.move} />
+                      </td>
                       <td className="board-desktop-only">
                         <span className={posClass(row.position)}>
                           {row.position}
@@ -137,9 +153,13 @@ export default function RankingBoard<T extends BoardRow>({
                           <PlayerImage player={row} className="board-photo" initialsClassName="board-photo" />
                           <div className="board-player-copy">
                             <div className="board-player-main">
-                              <PlayerName id={row.id} className="board-player-name">
-                                {row.name}
-                              </PlayerName>
+                              {row.noCard ? (
+                                <span className="board-player-name">{row.name}</span>
+                              ) : (
+                                <PlayerName id={row.id} className="board-player-name">
+                                  {row.name}
+                                </PlayerName>
+                              )}
                               <span className={posClass(row.position) + " board-phone-only"}>
                                 {row.position}
                                 {row.positionRank ?? "—"}
@@ -147,7 +167,7 @@ export default function RankingBoard<T extends BoardRow>({
                               <span className="board-college" style={schoolStyle(row.college)}>
                                 {row.college || "—"}
                               </span>
-                              <ReturningTag id={row.id} />
+                              {!past && <ReturningTag id={row.id} />}
                               {row.provisional && (
                                 <button
                                   type="button"
@@ -247,6 +267,8 @@ export function BoardStyles() {
   .board-card{overflow:hidden;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--sidebar);box-shadow:0 16px 40px rgba(0,0,0,.16)}
   .board-card-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px 17px;background:linear-gradient(180deg,var(--panel2),var(--panel));border-bottom:1px solid var(--line)}
   .board-card-head h2{margin:2px 0 0;font-size:20px}
+  .board-card-head.has-controls{flex-wrap:wrap}
+  .board-controls{flex:1 0 100%;max-width:620px}
   .board-auto-stack{display:grid;justify-items:end;gap:4px}
   .board-auto-note{color:#7f98ba;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.065em}
   .board-tier-note{color:var(--pos-wr);font-size:10px;font-weight:850}
@@ -332,7 +354,7 @@ export function BoardStyles() {
   @media(max-width:700px){
     .final-board-table,.final-board-table tbody{display:block;min-width:0}
     .final-board-table thead{display:none}
-    .final-board-table tr{display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;column-gap:8px;padding:10px 11px 10px 9px;border-bottom:1px solid #172d4d}
+    .final-board-table tr{display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:center;column-gap:7px;padding:10px 11px 10px 6px;border-bottom:1px solid #172d4d}
     .final-board-table tbody tr:not(.board-tier-row):nth-child(even){background:var(--panel)}
     .final-board-table td,.final-board-table tbody tr:not(.board-tier-row):nth-child(even) td,.final-board-table tbody tr:not(.board-tier-row):hover td{display:block;padding:0;border:0;background:none}
     .final-board-table td.overall-rank{width:auto;font-size:15px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}

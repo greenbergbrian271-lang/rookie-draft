@@ -5,6 +5,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { nflTeamLogo } from "@/app/scouting/ScoutingShared";
 import PlayerImage from "@/components/PlayerImage";
 import PlayerComps from "@/components/PlayerComps";
+import RankHistoryChart from "@/components/RankHistoryChart";
 import PlayerXSearch, { XSearchField, saveXQuery, useXQuery } from "@/components/PlayerXSearch";
 
 import AnalystReports from "@/components/AnalystReports";
@@ -592,6 +593,7 @@ function Timeline({ d }: { d: any }) {
   const events = Array.isArray(d.timeline) ? d.timeline : [];
   return (
     <div className="profile-pane profile-timeline-pane">
+      {Number(d.player.draft_class) >= 2027 && <RankHistoryChart playerId={d.player.id} position={d.player.position} />}
       <div className="profile-grade-detail-intro">
         <span className="ey">PROSPECT HISTORY</span>
         <h2>Timeline</h2>

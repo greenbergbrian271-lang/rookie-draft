@@ -5,7 +5,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createClient } from "@libsql/client";
 import { buildFinalBoardRows } from "../lib/final-board.ts";
-import { historyDay, historyProblem, historyStatus, saveBoardHistory, unpackPlayers } from "../lib/board-history.ts";
+import {
+  arrivals,
+  historyDay,
+  historyDays,
+  historyProblem,
+  historyStatus,
+  playerHistory,
+  recordVisit,
+  saveBoardHistory,
+  savedBoard,
+  unpackPlayers,
+} from "../lib/board-history.ts";
 
 // 1 AM belongs to the day that just ended, in winter and summer time; a daytime save belongs to today.
 assert.equal(historyDay(new Date("2027-01-03T06:10:00Z")), "2027-01-02");
@@ -64,6 +75,9 @@ try {
   const count = async (t = "board_history") => Number((await c.execute("select count(*) n from " + t)).rows[0].n);
 
   // Before anything is saved, reading works and says so.
+  assert.deepEqual(await historyDays(c, 2027, "base"), []);
+  assert.equal(await savedBoard(c, 2027, "base", "2027-01-02"), null);
+  assert.deepEqual(await playerHistory(c, 2027, "base", 1), []);
   assert.deepEqual((await historyStatus(c, 2027)).boards, []);
 
   // Night 1: every board, with exactly the ranks the page shows.
@@ -180,6 +194,31 @@ try {
   const base = (await historyStatus(c, 2027)).boards.find(b => b.key === "base");
   assert.equal(base.firstDay, "2027-01-02");
   assert.equal(base.lastDay, "2027-01-11");
+
+  // One player's line: a point per saved day, and no point made up for the night nothing was saved (Jan 6).
+  const line = await playerHistory(c, 2027, "base", 1);
+  assert.deepEqual(
+    line.slice(0, 5).map(x => [x.day, x.rank]),
+    [
+      ["2027-01-02", 2],
+      ["2027-01-03", 2],
+      ["2027-01-04", 3],
+      ["2027-01-05", null],
+      ["2027-01-07", null],
+    ],
+  );
+  const came = await arrivals(c, 2027, "base", "2027-01-03", [21, 1, 99]);
+  assert.deepEqual(came.get("21"), { firstDay: "2027-01-04", earlier: false });
+  assert.equal(came.get("1").earlier, true);
+  assert.deepEqual(came.get("99"), { firstDay: null, earlier: false });
+  assert.deepEqual((await savedBoard(c, 2027, "base", "2027-01-11")).glossary, { 4: 1.05 });
+
+  // A visit lasts until four hours pass. Reloading doesn't reset what "last visit" compares with.
+  const visit = iso => recordVisit(c, new Date(iso));
+  assert.equal((await visit("2027-01-10T15:00:00Z")).previous, null);
+  assert.equal((await visit("2027-01-10T16:00:00Z")).previous, null);
+  assert.equal((await visit("2027-01-11T15:00:00Z")).previous, "2027-01-10T16:00:00.000Z");
+  assert.equal((await visit("2027-01-11T15:30:00Z")).previous, "2027-01-10T16:00:00.000Z");
   c.close();
 } finally {
   rmSync(dir, { recursive: true, force: true });

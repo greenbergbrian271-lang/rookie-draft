@@ -1,10 +1,12 @@
 "use client";
 
 import { grade2 } from "@/lib/format-number";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import RankingBoard, { BoardStyles, posClass, type BoardColumn, type BoardRow } from "@/components/RankingBoard";
 import { LEAGUE_SHORT_LABELS, provisionalNote } from "@/lib/final-board";
-import { useDraftClass } from "@/lib/use-draft-class";
+import { useDraftClassState } from "@/lib/use-draft-class";
+import { HistoryControls, PastBanner, WhatChanged, type Moves } from "@/components/BoardHistory";
+import type { Since } from "@/lib/board-moves";
 
 type Pos = "QB" | "RB" | "WR" | "TE";
 type GradeRow = {
@@ -24,6 +26,8 @@ type GradeRow = {
   draftTeam?: string | null;
   scoutingGradeOrigin?: string;
   hasFilmGrade?: boolean;
+  /** Saved boards only: false when he has since been archived. */
+  hasCard?: boolean;
 };
 type HandcuffItem = { slot: string; name: string; team?: string };
 type RosterView = {
@@ -126,7 +130,8 @@ function coverageHasTeam(items: HandcuffItem[] | undefined, slot: string | undef
   });
 }
 export default function Page() {
-  const draftClass = useDraftClass();
+  const { draftClass, activeDraftClass, loading: classLoading } = useDraftClassState();
+  const live = draftClass === activeDraftClass;
   const [scored, setScored] = useState<ScoredRow[]>([]);
   const [leagues, setLeagues] = useState<League[]>(FALLBACK_LEAGUES);
   const [viewKey, setViewKey] = useState("base");
@@ -136,6 +141,72 @@ export default function Page() {
   const [compactTiers, setCompactTiers] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  // Board history: arrows compare with an earlier save; asOf shows a saved board instead of today's.
+  const [since, setSince] = useState<Since>("week");
+  const [moves, setMoves] = useState<Moves | null>(null);
+  const [movesFailed, setMovesFailed] = useState(false);
+  const [days, setDays] = useState<string[]>([]);
+  const [asOf, setAsOf] = useState<string | null>(null);
+  const [showChanges, setShowChanges] = useState(false);
+  const visit = useRef<Promise<unknown> | null>(null);
+
+  useEffect(() => {
+    const saved = localStorage.getItem("rookie-draft.board-since");
+    if (saved === "month" || saved === "visit") setSince(saved);
+  }, []);
+  const changeSince = (next: Since) => {
+    setSince(next);
+    localStorage.setItem("rookie-draft.board-since", next);
+  };
+  const closeChanges = useCallback(() => setShowChanges(false), []);
+  useEffect(() => setAsOf(null), [draftClass]);
+
+  useEffect(() => {
+    let on = true;
+    setDays([]);
+    if (classLoading || draftClass < 2027) return;
+    fetch(`/api/board-history/board?view=${encodeURIComponent(viewKey)}&draftClass=${draftClass}`, {
+      cache: "no-store",
+    })
+      .then(r => (r.ok ? r.json() : null))
+      .then(j => {
+        if (on) setDays(Array.isArray(j?.days) ? j.days : []);
+      })
+      .catch(() => {});
+    return () => {
+      on = false;
+    };
+  }, [viewKey, draftClass, classLoading]);
+
+  useEffect(() => {
+    let on = true;
+    const load = async () => {
+      try {
+        // Opening today's board is the visit that "Last visit" compares with next time.
+        await (visit.current ??= fetch("/api/board-history/visit", { method: "POST" }).catch(() => null));
+        const r = await fetch(`/api/board-history/moves?view=${encodeURIComponent(viewKey)}&since=${since}`, {
+          cache: "no-store",
+        });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j?.error);
+        if (on) setMoves(j?.moves ? j : null);
+      } catch {
+        if (on) setMovesFailed(true);
+      }
+    };
+    setMoves(null);
+    setMovesFailed(false);
+    setShowChanges(false);
+    if (classLoading || !live) return;
+    void load();
+    window.addEventListener("rookie-draft:players-changed", load);
+    window.addEventListener("rookie-draft:archives-changed", load);
+    return () => {
+      on = false;
+      window.removeEventListener("rookie-draft:players-changed", load);
+      window.removeEventListener("rookie-draft:archives-changed", load);
+    };
+  }, [viewKey, since, live, classLoading]);
 
   useEffect(() => {
     if (draftClass < 2027) {
@@ -164,14 +235,20 @@ export default function Page() {
       setError("");
       try {
         const r = await fetch(
-          "/api/final-board/live?view=" + encodeURIComponent(viewKey) + "&draftClass=" + draftClass,
+          (asOf ? `/api/board-history/board?day=${asOf}&` : "/api/final-board/live?") +
+            "view=" +
+            encodeURIComponent(viewKey) +
+            "&draftClass=" +
+            draftClass,
           { cache: "no-store" },
         );
         const data = await r.json();
         if (!r.ok) throw new Error(data?.error || "Could not load Final Draft Board");
         if (live) setScored(Array.isArray(data?.rows) ? data.rows : []);
       } catch (e: any) {
-        if (live) setError(e?.message || "Could not load Final Draft Board");
+        if (!live) return;
+        setError(e?.message || "Could not load Final Draft Board");
+        if (asOf) setScored([]); // never leave another day's rows under this date
       } finally {
         if (live) setLoading(false);
       }
@@ -185,7 +262,7 @@ export default function Page() {
       window.removeEventListener("rookie-draft:players-changed", refresh);
       window.removeEventListener("rookie-draft:archives-changed", refresh);
     };
-  }, [viewKey, draftClass]);
+  }, [viewKey, draftClass, asOf]);
 
   const views = useMemo<BoardView[]>(() => {
     const leagueViews = leagues
@@ -298,7 +375,13 @@ export default function Page() {
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "rookie-draft-" + draftClass + "-final-board-" + activeView.key.replace(/[^a-z0-9]+/gi, "-") + ".csv";
+    a.download =
+      "rookie-draft-" +
+      draftClass +
+      "-final-board-" +
+      activeView.key.replace(/[^a-z0-9]+/gi, "-") +
+      (asOf ? "-" + asOf : "") +
+      ".csv";
     a.click();
     URL.revokeObjectURL(a.href);
   }
@@ -396,6 +479,8 @@ export default function Page() {
 
       {error && <div className="board-error">{error}</div>}
 
+      {asOf && <PastBanner day={asOf} onBack={() => setAsOf(null)} />}
+
       <RankingBoard
         rows={visible.map(row => ({
           ...row,
@@ -403,16 +488,35 @@ export default function Page() {
           rank: row.overallRank,
           grade: row.boardGrade,
           detail: row.gradeSource === "Final" ? row.draftResult : null,
-          provisional: provisionalNote(row),
+          provisional: asOf ? null : provisionalNote(row),
+          move: asOf || moves?.view !== viewKey ? undefined : moves.moves[String(row.id)],
+          noCard: row.hasCard === false,
         }))}
         columns={columns}
         eyebrow={activeView.label}
         title={draftClass + " Big Board"}
         compactTiers={compactTiers}
+        past={Boolean(asOf)}
+        controls={
+          draftClass >= 2027 && (live || days.length > 0) ? (
+            <HistoryControls
+              since={since}
+              onSince={changeSince}
+              moves={moves}
+              failed={movesFailed}
+              onOpen={() => setShowChanges(true)}
+              days={days}
+              asOf={asOf}
+              onDate={setAsOf}
+              live={live}
+            />
+          ) : null
+        }
         loading={loading}
         tierNote={`Auto tiers · new tier at a ${TIER_GAP}+ point drop · tiers over ${MAX_TIER_SIZE} split at their biggest drop`}
         empty="No scouting-tab prospects match this filter."
       />
+      {showChanges && moves?.changes && <WhatChanged label={activeView.label} moves={moves} onClose={closeChanges} />}
       <BoardStyles />
     </div>
   );

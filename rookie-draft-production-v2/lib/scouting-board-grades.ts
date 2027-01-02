@@ -26,7 +26,7 @@ export type BoardPlayer = {
 type DbClient = { execute: (statement: any) => Promise<any> };
 
 const POSITIONS: BoardPosition[] = ["QB", "RB", "WR", "TE"];
-const FILM: Record<BoardPosition, string[]> = {
+export const FILM: Record<BoardPosition, string[]> = {
   QB: [
     "Arm Strength",
     "Arm Velocity",
@@ -811,4 +811,30 @@ export async function buildBoardGradeRows(input: {
     });
   }
   return out;
+}
+
+/** Every watched player's grades for a class. Pass an older glossary to see what the same players would grade under it. */
+export async function loadBoardGradeRows(db: DbClient, draftClass: number, glossary: GlossaryRows) {
+  const [players, evaluations, sessions] = await Promise.all([
+    db.execute({
+      sql: "select id,name,position,college,draft_class,scouting_status,watch_order,headshot_url from players where draft_class=? and scouting_status='WATCHED' and position in ('QB','RB','WR','TE') order by position,watch_order,name",
+      args: [draftClass],
+    }),
+    db.execute({
+      sql: "select e.player_id,e.category,e.value,e.commentary from evaluations e join players p on p.id=e.player_id where p.draft_class=? and p.scouting_status='WATCHED' and p.position in ('QB','RB','WR','TE')",
+      args: [draftClass],
+    }),
+    db.execute({
+      sql: "select s.player_id,count(*) as game_count from scouting_sessions s join players p on p.id=s.player_id where p.draft_class=? and p.scouting_status='WATCHED' and p.position in ('QB','RB','WR','TE') group by s.player_id",
+      args: [draftClass],
+    }),
+  ]);
+  return buildBoardGradeRows({
+    db,
+    draftClass,
+    players: rows(players) as BoardPlayer[],
+    evaluations: rows(evaluations),
+    sessions: rows(sessions),
+    glossary,
+  });
 }
