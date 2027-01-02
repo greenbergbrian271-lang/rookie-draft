@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useDraftClassState } from "@/lib/use-draft-class";
 import DataSourcesPanel from "@/components/DataSourcesPanel";
+import BoardHistoryPanel from "@/components/BoardHistoryPanel";
 
 const tone = (s: string) => (s === "error" ? "#ff8291" : s === "warning" ? "#ffd166" : "var(--green)");
 const fmt = (v: any) => (v == null ? "—" : String(v));
@@ -13,7 +14,8 @@ export default function Page() {
     [audit, setAudit] = useState<any[]>([]),
     [loading, setLoading] = useState(true),
     [msg, setMsg] = useState(""),
-    [season, setSeason] = useState("");
+    [season, setSeason] = useState(""),
+    [historySaves, setHistorySaves] = useState(0);
   async function load(deep = false) {
     setLoading(true);
     setMsg("");
@@ -155,7 +157,8 @@ export default function Page() {
         )}
       </div>
 
-      <DataSourcesPanel draftClass={draftClass} />
+      <DataSourcesPanel draftClass={draftClass} key={"sources-" + historySaves} />
+      <BoardHistoryPanel onSaved={() => setHistorySaves(n => n + 1)} />
 
       <div className="side-by-side">
         <div className="card">

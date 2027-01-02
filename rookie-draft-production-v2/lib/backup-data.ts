@@ -33,6 +33,8 @@ export const CORE_TABLES = [
   "combine_invite_sources",
   "combine_invites",
   "analyst_reports",
+  "board_history",
+  "board_history_glossary",
 ] as const;
 
 // Large, import-driven tables (PFF and NFL grade imports). Written only when they change.

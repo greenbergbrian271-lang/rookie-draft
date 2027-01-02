@@ -3,7 +3,7 @@
 import { grade2 } from "@/lib/format-number";
 import { useEffect, useMemo, useState } from "react";
 import RankingBoard, { BoardStyles, posClass, type BoardColumn, type BoardRow } from "@/components/RankingBoard";
-import { provisionalNote } from "@/lib/final-board";
+import { LEAGUE_SHORT_LABELS, provisionalNote } from "@/lib/final-board";
 import { useDraftClass } from "@/lib/use-draft-class";
 
 type Pos = "QB" | "RB" | "WR" | "TE";
@@ -58,12 +58,6 @@ const FALLBACK_LEAGUES: League[] = [
   { key: "last-man-standing", name: "Last Man Standing", tePremium: true, enabled: true },
   { key: "last-minute-dynasty", name: "Last Minute", tePremium: true, enabled: true },
 ];
-const SHORT_LABELS: Record<string, string> = {
-  "one-league": "One League",
-  "drew-ross": "D+R",
-  "last-man-standing": "Last Man Standing",
-  "last-minute-dynasty": "Last Minute",
-};
 const NFL_TEAM_ALIASES: Record<string, string[]> = {
   "49ers": ["49ers", "san francisco 49ers"],
   bears: ["bears", "chicago bears"],
@@ -198,7 +192,7 @@ export default function Page() {
       .filter(x => x.enabled !== false)
       .map(x => ({
         key: "league:" + x.key,
-        label: SHORT_LABELS[x.key] || x.name,
+        label: LEAGUE_SHORT_LABELS[x.key] || x.name,
         tePremium: Boolean(x.tePremium),
         rosterKey: x.key,
       }));

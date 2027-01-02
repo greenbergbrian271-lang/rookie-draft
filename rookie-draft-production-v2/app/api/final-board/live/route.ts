@@ -2,15 +2,13 @@ import { GET as getGrades } from "@/app/api/grades/route";
 import { GET as getGlossary } from "@/app/api/scouting-glossary/route";
 import { GET as getRosters } from "@/app/api/dynasty-rosters/route";
 import { getIntegrations } from "@/lib/integrations";
-import { buildFinalBoardRows, type FinalBoardGradeRow, type FinalBoardRoster } from "@/lib/final-board";
+import {
+  buildFinalBoardRows,
+  LEAGUE_SHORT_LABELS,
+  type FinalBoardGradeRow,
+  type FinalBoardRoster,
+} from "@/lib/final-board";
 import { type GlossaryRows } from "@/lib/scouting-formulas";
-
-const SHORT_LABELS: Record<string, string> = {
-  "one-league": "One League",
-  "drew-ross": "D+R",
-  "last-man-standing": "Last Man Standing",
-  "last-minute-dynasty": "Last Minute",
-};
 
 export const dynamic = "force-dynamic";
 
@@ -103,7 +101,7 @@ export async function GET(req: Request) {
       const league = integrations.sleeper.leagues.find(x => x.key === rosterKey);
       if (!league) return Response.json({ error: "League board not found" }, { status: 404 });
       tePremium = Boolean(league.tePremium);
-      label = SHORT_LABELS[league.key] || league.name;
+      label = LEAGUE_SHORT_LABELS[league.key] || league.name;
     }
 
     const [gradesData, glossaryData, rosterData] = await Promise.all([

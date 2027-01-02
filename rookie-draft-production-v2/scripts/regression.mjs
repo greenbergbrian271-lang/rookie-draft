@@ -228,6 +228,17 @@ const checks = [
   ["app/data-health/page.tsx", /DataSourcesPanel/, "Data Health shows the data sources panel"],
   ["app/api/cron/critical-backup/route.ts", /withSourceRun\("backup"/, "Backup job records each run"],
   ["app/api/cron/dynasty-market-daily/route.ts", /withSourceRun\("ktc"/, "KTC job records each run"],
+  ["app/api/cron/board-history/route.ts", /withSourceRun\("board-history"/, "Board history job records each run"],
+  [
+    "app/api/cron/board-history/route.ts",
+    /!process\.env\.CRON_SECRET \|\|[\s\S]*VERCEL_ENV === "preview"/,
+    "Board history job needs the cron secret and never saves from a preview",
+  ],
+  [
+    "vercel.json",
+    /"\/api\/cron\/board-history",\s*"schedule": "0 6 \* \* \*"/,
+    "Board history is saved nightly, before the 9:00 UTC backup",
+  ],
   [
     "app/api/cron/college-football-weekly/route.ts",
     /withSourceRun\("college-football"/,

@@ -56,6 +56,14 @@ export type FinalBoardScoredRow = FinalBoardGradeRow & {
   tierGapBefore: number | null;
 };
 
+/** The short league names on the board tabs. */
+export const LEAGUE_SHORT_LABELS: Record<string, string> = {
+  "one-league": "One League",
+  "drew-ross": "D+R",
+  "last-man-standing": "Last Man Standing",
+  "last-minute-dynasty": "Last Minute",
+};
+
 export const FINAL_BOARD_POSITIONS: FinalBoardPos[] = ["QB", "RB", "WR", "TE"];
 export const FINAL_BOARD_TIER_GAP = 2.5;
 // Tiers larger than this are split at their biggest internal grade drop (repeatedly) so a dense

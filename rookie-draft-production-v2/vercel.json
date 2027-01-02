@@ -1,6 +1,10 @@
 {
   "crons": [
     {
+      "path": "/api/cron/board-history",
+      "schedule": "0 6 * * *"
+    },
+    {
       "path": "/api/cron/critical-backup",
       "schedule": "0 9 * * *"
     },

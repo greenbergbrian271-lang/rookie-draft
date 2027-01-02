@@ -181,6 +181,13 @@ export async function GET(req: Request) {
         runs["returning-moves"],
         36 * HOUR,
       ),
+      scheduled(
+        "board-history",
+        "Final Draft Board history",
+        "Nightly ~1 AM ET, before the backup",
+        runs["board-history"],
+        36 * HOUR,
+      ),
       scheduled("ktc", "KTC dynasty values", "Every day ~6:30 AM ET", runs.ktc, 36 * HOUR, {
         lastSuccessAt: toIso(ktcRow?.d),
         detail: ktcRow?.n ? `${ktcRow.n} daily snapshots stored` : null,

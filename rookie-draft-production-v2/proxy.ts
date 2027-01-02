@@ -20,6 +20,7 @@ const PREVIEW_PUBLIC_READ = [
   "analyst-takes",
   "architecture",
   "beast-match",
+  "board-history",
   "college-football",
   "college-logos",
   "college-stats",
